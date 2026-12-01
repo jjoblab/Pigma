@@ -140,6 +140,27 @@ editor.applyTheme(EditorThemes.LIGHT, EditorThemes.LIGHT_BACKGROUND);
 La bascule ne re-lexe RIEN : les jetons restent, seules les
 encres changent (mesurée : aucune retokenisation).
 
+## 4 bis. Les réglages de l'hôte (l'écran de préférences)
+
+Votre écran de préférences parle à la vue au fil de l'eau — chaque
+réglage vit sa propre méthode, la vue redessine seule :
+
+```java
+editor.setTextSizeSp(16.0f);          // la taille du corps du texte
+editor.setSoftWrap(true);             // le retour à la ligne
+editor.setMinimapEnabled(true);      // la carte du document au bord droit
+editor.setTabSize(4);                // le taquet : guides et formatage serveur
+editor.setLineNumbersEnabled(false);  // la numérotation (marqueurs et plis restent)
+```
+
+`setTabSize` borne son compte (2 à 8 — un réglage importé n'y casse
+jamais le dessin) : les guides de structure s'y réalignent, le
+formatage du serveur y règle ses tabulations. `setLineNumbersEnabled`
+ne touche QUE la colonne des numéros — l'erreur, l'ampoule, le point
+d'arrêt et les plis y restent (vingt dp rendus au texte). La valeur
+courante se relit : `getTextSizeSp()`, `isSoftWrap()`,
+`isMinimapEnabled()`, `tabSize()`, `isLineNumbersEnabled()`.
+
 ## 5. Le serveur de langage (facultatif, trois lignes)
 
 La façade `LspEditor` câble TOUT à votre place — la synchronisation

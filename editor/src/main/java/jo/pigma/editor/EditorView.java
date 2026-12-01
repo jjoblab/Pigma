@@ -143,7 +143,15 @@ public final class EditorView extends View {
     private static final float LOUPE_SCALE = 2.0f;
 
     /** Colonnes par niveau d'indentation (les guides de L2). */
-    private static final int GUIDE_COLUMNS = 4;
+    private static final int DEFAULT_TAB_COLUMNS = 4;
+
+    /** Les bornes du taquet (le retour du terrain : moins de 2 le
+     * guide ne distingue plus rien, plus de 8 l'exilerait hors du
+     * corps du texte). */
+    private static final int MIN_TAB_COLUMNS = 2;
+
+    /** La borne haute du taquet (cf. MIN_TAB_COLUMNS). */
+    private static final int MAX_TAB_COLUMNS = 8;
 
     /**
      * L'ombre de structure des guides (l'alpha porte la discrétion —
@@ -772,6 +780,18 @@ public final class EditorView extends View {
      * la trouvait envahissante, l'hôte seul la demande). */
     private boolean minimapEnabled = false;
 
+    /** Les colonnes d'un niveau de tabulation (le taquet de l'hôte —
+     * les guides de L2 s'y alignent, le formatage du serveur y règle
+     * ses tabulations). La constante vit au berceau, le réglage
+     * n'y touche jamais. */
+    private int tabColumns = DEFAULT_TAB_COLUMNS;
+
+    /** Les numéros de ligne se dessinent-ils dans la gouttière (le
+     * réglage de l'hôte — les marqueurs et les plis y restent : la
+     * gouttière garde ses colonnes vivantes, seule la NUMÉROTATION
+     * se retire). */
+    private boolean lineNumbersEnabled = true;
+
     /** Le pont d'accessibilité (le service qui parle y lit la vue — D5). */
     private final jo.pigma.editor.accessibility.EditorAccessibility accessibility =
             jo.pigma.editor.accessibility.EditorAccessibility.of(this);
@@ -1234,7 +1254,7 @@ public final class EditorView extends View {
         // DANS le panneau, à deux dp du filet — le retour du
         // terrain : le filet et son ombre d'élévation mangeaient les
         // icônes de pli ; l'ombre est morte, la colonne rentre)
-        setPadding(dp(64), dp(16), dp(16), dp(16));
+        applyGutterPadding();
         setFocusable(true);
         setFocusableInTouchMode(true);
     }
@@ -2985,6 +3005,35 @@ public final class EditorView extends View {
     }
 
     /**
+     * Les numéros de ligne se dessinent-ils dans la gouttière ?
+     *
+     * @return vrai si la numérotation vit au panneau
+     */
+    public boolean isLineNumbersEnabled() {
+        return lineNumbersEnabled;
+    }
+
+    /**
+     * La numérotation de la gouttière se pose ou se retire (le
+     * réglage de l'hôte — l'écran étroit y rend vingt dp au texte).
+     * Les MARQUEURS y restent (l'erreur, l'ampoule, le point d'arrêt),
+     * les PLIS y restent (le chevron et son filet) : seule la colonne
+     * des numéros meurt — le double-tap qui y posait le point d'arrêt
+     * part avec elle (le panneau sans numéros n'offre plus rien à
+     * toucher là).
+     *
+     * @param enabled vrai pour dessiner les numéros de ligne
+     */
+    public void setLineNumbersEnabled(boolean enabled) {
+        if (lineNumbersEnabled == enabled) {
+            return;
+        }
+        lineNumbersEnabled = enabled;
+        applyGutterPadding();
+        invalidate();
+    }
+
+    /**
      * La hauteur d'une ligne de texte (marge comprise) — l'hôte et
      * le harnais d'intégration y calculent les ordonnées de contact
      * depuis la géométrie RÉELLE de la police du cadre.
@@ -3002,7 +3051,29 @@ public final class EditorView extends View {
      * @return les colonnes d'un niveau d'indentation
      */
     public int tabSize() {
-        return GUIDE_COLUMNS;
+        return tabColumns;
+    }
+
+    /**
+     * Les colonnes d'un niveau de tabulation se posent (le réglage
+     * de l'hôte — son écran de préférences y vit) : les guides de
+     * L2 s'y réalignent à la trame suivante (la table se rebâtit à
+     * chaque dessin, le taquet y entre vivant), le formatage du
+     * serveur y règle ses tabulations, le compte y reste LISIBLE
+     * (les bornes tiennent le taquet dans le corps du texte). La
+     * valeur hors bornes s'y resserre, pas d'exception — un réglage
+     * importé ou restauré n'y casse jamais le dessin.
+     *
+     * @param columns les colonnes d'un niveau de tabulation
+     */
+    public void setTabSize(int columns) {
+        int clamped = Math.max(MIN_TAB_COLUMNS,
+                Math.min(MAX_TAB_COLUMNS, columns));
+        if (tabColumns == clamped) {
+            return;
+        }
+        tabColumns = clamped;
+        invalidate();
     }
 
     /**
@@ -5982,6 +6053,20 @@ public final class EditorView extends View {
     }
 
     /**
+     * La marge gauche du corps selon la numérotation : avec numéros,
+     * la gouttière de 64 dp (marqueurs 0-22, numéros jusqu'à -26,
+     * l'aperçu à -32, les plis à -16) ; sans numéros, elle se
+     * resserre à 44 dp — vingt dp rendus au texte, les marqueurs y
+     * gardent leur colonne (0-22), les plis leur chevron (à -16 du
+     * filet) : les colonnes VIVANTES ne bougent pas d'un pixel,
+     * seul le champ des numéros part.
+     */
+    private void applyGutterPadding() {
+        setPadding(dp(lineNumbersEnabled ? 64 : 44),
+                dp(16), dp(16), dp(16));
+    }
+
+    /**
      * La gouttière : le numéro de chaque ligne visible, aligné à
      * droite avant la zone du marqueur de pli — puis la colonne des
      * MARQUEURS à gauche des numéros : le rond rouge de l'erreur, le
@@ -6002,8 +6087,10 @@ public final class EditorView extends View {
             if (isHidden(line)) {
                 continue;
             }
-            gutter.drawNumber(canvas, line, lineBaseline(line),
-                    getPaddingLeft() - dp(26));
+            if (lineNumbersEnabled) {
+                gutter.drawNumber(canvas, line, lineBaseline(line),
+                        getPaddingLeft() - dp(26));
+            }
             // la sévérité de la ligne — la PIRE y vit (l'erreur domine
             // l'avertissement, l'avertissement domine le
             // renseignement) : l'icône au trait de la référence y
@@ -6035,28 +6122,42 @@ public final class EditorView extends View {
             }
             float cy = lineBaseline(line)
                     + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
+            boolean markerDrawn = false;
             if (error) {
                 gutter.drawMarker(canvas, Gutter.MARKER_ERROR, markerCx, cy);
+                markerDrawn = true;
             } else if (warning) {
                 gutter.drawMarker(canvas, Gutter.MARKER_WARNING, markerCx, cy);
+                markerDrawn = true;
             } else if (info) {
                 gutter.drawMarker(canvas, Gutter.MARKER_INFO, markerCx, cy);
+                markerDrawn = true;
             }
             if (breakpoints.contains(line)) {
                 gutter.drawMarker(canvas, Gutter.MARKER_BREAKPOINT, markerCx, cy);
+                markerDrawn = true;
             }
             if (line == caretLine && !quickActions.isEmpty()) {
                 gutter.drawMarker(canvas, Gutter.MARKER_LIGHTBULB, markerCx, cy);
+                markerDrawn = true;
             }
             // L'APERÇU COMPOSE (la leçon de la référence : son gestionnaire
             // y pose une icône au gutter de chaque fonction @Preview —
             // l'hôte y ouvre son panneau d'aperçu) : sa COLONNE PROPRE
             // vit ENTRE les numéros et le texte — écartée des numéros
             // (le pinch zoom resserre tout : deux dp d'écart au moins y
-            // respirent), le pli demeure au bord du panneau
+            // respirent), le pli demeure au bord du panneau ; SANS les
+            // numéros la colonne n'existe plus : l'icône se rabat sur la
+            // colonne des marqueurs — un marqueur y vivant déjà, le
+            // diagnostic parle plus fort et l'aperçu attend son tour
             if (lineCarriesPreview(line)) {
-                gutter.drawMarker(canvas, Gutter.MARKER_PREVIEW,
-                        getPaddingLeft() - dp(32), cy);
+                if (lineNumbersEnabled) {
+                    gutter.drawMarker(canvas, Gutter.MARKER_PREVIEW,
+                            getPaddingLeft() - dp(32), cy);
+                } else if (!markerDrawn) {
+                    gutter.drawMarker(canvas, Gutter.MARKER_PREVIEW,
+                            markerCx, cy);
+                }
             }
             // LE MARQUEUR DE PLI DE LA GOUTTIÈRE (le retour de
             // terrain : il vivait dans drawStructure, DANS la
@@ -6151,7 +6252,7 @@ public final class EditorView extends View {
             return;
         }
         StructureGuides table = StructureGuides.of(buffer, syntax, structure,
-                first, Math.min(last, count - 1));
+                first, Math.min(last, count - 1), tabColumns);
         if (table.size() == 0) {
             return;
         }

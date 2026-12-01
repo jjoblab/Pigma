@@ -112,6 +112,28 @@ public final class StructureGuides {
      */
     public static StructureGuides of(TextBuffer buffer, SyntaxDocument syntax,
             StructureDocument structure, int fromLine, int toLine) {
+        // le taquet hérité (4 colonnes) : les hôtes qui ne posent pas
+        // leur largeur de tabulation gardent l'alignement d'avant
+        return of(buffer, syntax, structure, fromLine, toLine, 4);
+    }
+
+    /**
+     * La table des guides d'une fenêtre, au taquet de l'hôte — la
+     * variante complète : la tabulation compte au taqueT posé
+     * (l'indentation d'une ligne mixte espaces + tabs s'y aligne au
+     * même niveau que l'éditeur qui la rend).
+     *
+     * @param buffer     le tampon du texte
+     * @param syntax     le document de coloration (les jetons de L1)
+     * @param structure  le document de structure (les profondeurs)
+     * @param fromLine   la première ligne de la fenêtre élargie
+     * @param toLine     la dernière ligne de la fenêtre élargie (inclusive)
+     * @param tabColumns les colonnes d'un niveau de tabulation
+     * @return la table, ou {@link #EMPTY} sans structure
+     */
+    public static StructureGuides of(TextBuffer buffer, SyntaxDocument syntax,
+            StructureDocument structure, int fromLine, int toLine,
+            int tabColumns) {
         if (structure == null || syntax == null) {
             return EMPTY;
         }
@@ -158,7 +180,7 @@ public final class StructureGuides {
                         int lineEnd = buffer.getLineEnd(opened[0]);
                         found.add(new Guide(
                                 indentationOf(buffer, lineStartOf(buffer,
-                                        opened[0]), lineEnd),
+                                        opened[0]), lineEnd, tabColumns),
                                 opened[1], opened[0], line));
                     }
                 }
@@ -219,17 +241,18 @@ public final class StructureGuides {
 
     /**
      * L'indentation visuelle d'une ligne : l'espace compte un, la
-     * tabulation au taquet de 4 (le fil se tient à la marge du texte
+     * tabulation au taquet de l'hôte (le fil se tient à la marge du texte
      * qui ouvre le bloc, comme le premier caractère de sa ligne).
      */
-    private static int indentationOf(TextBuffer buffer, int start, int end) {
+    private static int indentationOf(TextBuffer buffer, int start, int end,
+            int tabColumns) {
         int width = 0;
         for (int at = start; at < end; at++) {
             char c = buffer.charAt(at);
             if (c == ' ') {
                 width++;
             } else if (c == '\t') {
-                width += 4 - (width % 4);
+                width += tabColumns - (width % tabColumns);
             } else {
                 break;
             }
