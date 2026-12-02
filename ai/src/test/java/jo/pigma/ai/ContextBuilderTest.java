@@ -106,6 +106,53 @@ public class ContextBuilderTest {
     }
 
     /**
+     * CHANTIER 113 (P-1 de JoIDE) : LES POSITIONS ABSOLUES voyagent —
+     * le caret et le début de sélection se lisent DANS LE TAMPON, pas
+     * relatifs au préfixe TRONQUÉ (la coupure du budget se perdait) ;
+     * {@code -1} quand elles sont absentes ; la fin de sélection se
+     * DÉDUIT du texte sélectionné ; le FILET PAR DÉFAUT reporte la
+     * géométrie (le masque change le texte, jamais la position).
+     */
+    @Test
+    public void theAbsolutePositionsTravel() {
+        ContextBuilder builder = new ContextBuilder(null, null);
+        String text = longText();
+        // sélection [20, 30), curseur 25, budget 12 : le préfixe se
+        // tronque — la position ABSOLUE, elle, ne se tronque JAMAIS
+        AiRequest request = builder.prepare(AiTask.EDIT_SELECTION, "corrige",
+                new ContextBuilder.Source("A.java", "java", text, 25,
+                        20, 30, List.of(), ""), 12, null);
+        assertEquals("le caret absolu voyage", 25, request.caret());
+        assertEquals("le début de sélection absolu voyage", 20,
+                request.selectionStart());
+        assertEquals("la fin se déduit du texte sélectionné", 30,
+                request.selectionStart() + request.selection().length());
+        assertTrue("le préfixe se tronque, la position non : 25 > budget",
+                request.caret() > request.prefix().length());
+
+        // SANS sélection : -1, le caret demeure
+        AiRequest bare = builder.prepare(AiTask.EXPLAIN, "",
+                new ContextBuilder.Source("A.java", "java", text, 40,
+                        -1, -1, List.of(), ""), 20, null);
+        assertEquals(40, bare.caret());
+        assertEquals("pas de sélection : -1", -1, bare.selectionStart());
+
+        // LE FILET PAR DÉFAUT : le secret masque le TEXTE, la
+        // GÉOMÉTRIE se reporte
+        ContextBuilder masked = new ContextBuilder(null,
+                new DefaultContextFilter());
+        AiRequest through = masked.prepare(AiTask.EDIT_SELECTION, "corrige",
+                new ContextBuilder.Source("A.java", "java",
+                        "password=hunter2", 9, 0, 16, List.of(), ""),
+                100, null);
+        assertEquals("le filet reporte le caret", 9, through.caret());
+        assertEquals("le filet reporte le début de sélection", 0,
+                through.selectionStart());
+        assertTrue("le secret masqué ne voyage pas entier",
+                !through.selection().equals("password=hunter2"));
+    }
+
+    /**
      * LE BLOC ENGLobANT ABSENT voyage vide — et présent, il voyage
      * tel quel (la profondeur d'accolades le déduit en amont).
      */

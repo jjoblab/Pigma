@@ -208,13 +208,20 @@ public final class ContextBuilder {
                 Math.max(prefixSpan, maxContextChars - suffixSpan));
         String prefix = text.subSequence(from - prefixSpan, from).toString();
         String suffix = text.subSequence(to, to + suffixSpan).toString();
+        // CHANTIER 113 (P-1 de JoIDE) : les positions ABSOLUES voyagent —
+        // l'hôte qui applique ses remplacements (offsets absolus) et plante
+        // sa complétion (le caret est le point d'insertion) n'a plus à les
+        // déduire d'un préfixe TRONQUÉ (la coupure se perdait au budget) ;
+        // le début de sélection vit, la fin se déduit de la longueur du
+        // texte sélectionné.
         AiRequest request = new AiRequest(
                 "pigma-" + REQUESTS.incrementAndGet(), task,
                 source.languageId(), source.documentName(),
                 prefix, suffix,
                 selection, instruction == null ? "" : instruction,
                 source.diagnostics(), source.enclosingBlock(),
-                excerpts, maxContextChars);
+                excerpts, maxContextChars,
+                caret, source.selectionStart() >= 0 ? from : -1);
         if (filter == null) {
             return request;
         }

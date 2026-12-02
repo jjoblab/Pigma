@@ -46,13 +46,20 @@ public final class DefaultContextFilter implements ContextBuilder.ContextFilter 
      */
     @Override
     public AiRequest filter(AiRequest request) {
+        // CHANTIER 113 : les positions ABSOLUES (caret, début de
+        // sélection) se REPORTENT — le filet masque le texte du
+        // contexte, jamais la géométrie de la demande (la fin de
+        // sélection se déduit de la longueur du texte : masquer la
+        // sélection CHANGERAIT la plage déduite — c'est voulu, le
+        // texte masqué ne doit pas se ré-écrire au tampon).
         return new AiRequest(request.requestId(), request.task(),
                 request.languageId(), request.documentName(),
                 mask(request.prefix()), mask(request.suffix()),
                 mask(request.selection()), mask(request.instruction()),
                 request.diagnostics(), mask(request.enclosingBlock()),
                 maskExcerpts(request.otherDocuments()),
-                request.maxContextChars());
+                request.maxContextChars(),
+                request.caret(), request.selectionStart());
     }
 
     /** Masque les formes communes d'un texte de contexte. */

@@ -241,6 +241,26 @@ ai.setTestListener(test -> { /* vous seul créez le fichier */ });
   contexte ne se lise, le filtre masque ce qui resterait ;
   `DefaultContextFilter`, le filet par défaut, ne remplace jamais
   une politique sérieuse).
+- **Les positions ABSOLUES voyagent (chantier 113)** :
+  `AiRequest.caret()` et `AiRequest.selectionStart()` portent les
+  positions DANS LE TAMPON (`-1` quand absentes ; la fin de la
+  sélection se déduit : `selectionStart + selection.length()`).
+  Un hôte qui n'en a pas que faire construit avec l'ANCIENNE
+  signature (sans les deux entiers) : elle demeure. Un remplacement
+  `AiResult.Replacement` cible des offsets absolus — le caret de la
+  complétion en ligne est le point d'insertion : désormais la
+  demande le dit, le préfixe TRONQUÉ au budget ne suffit plus à
+  votre moteur pour les déduire.
+- **Quand `capabilities()` se relit** : à CHAQUE moment qui
+  compte — l'ouverture de l'ampoule (`quickActionsAt`), la barre
+  d'instruction (`openEditBar`), l'envol même (`start` : une tâche
+  non déclarée au départ ne part pas), et `refreshEditAction()`
+  quand l'hôte la rappelle (au branchement, à chaque
+  `setDocument`, et quand VOS réglages changent d'avis — c'est LE
+  moment de la rappeler). Vous n'avez PAS à recréer l'assistant
+  quand les capacités de votre moteur changent à la course :
+  l'entrée suivante les relit — la pastille « Modifier avec
+  l'IA… » se repose par `refreshEditAction()` SEULEMENT.
 - Les chaînes se localisent (`setPopupStrings` — les vingt-huit
   chaînes de l'assistant y vivent avec toutes les autres).
 
