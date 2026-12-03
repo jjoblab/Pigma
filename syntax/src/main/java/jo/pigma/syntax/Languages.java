@@ -12,6 +12,8 @@ import jo.pigma.syntax.lexer.JavascriptLexerAdapter;
 import jo.pigma.syntax.lexer.KotlinLexerAdapter;
 import jo.pigma.syntax.lexer.LuaLexerAdapter;
 import jo.pigma.syntax.lexer.PythonLexerAdapter;
+import jo.pigma.syntax.lexers.generated.CssLexer;
+import jo.pigma.syntax.lexers.generated.HtmlLexer;
 import jo.pigma.syntax.lexers.generated.JavaLexer;
 import jo.pigma.syntax.lexers.generated.JsonLexer;
 import jo.pigma.syntax.lexers.generated.XmlLexer;
@@ -158,6 +160,46 @@ public final class Languages {
                     Scope.of("string.regexp"),
                     Scope.of("operator"),
                     Scope.of("punct"),
+                    null
+            },
+            LanguageSyntax.initialStateOnly());
+
+    /** Langage HTML (lexeur généré, balises et attributs). */
+    public static final LanguageSyntax HTML = new LanguageSyntax(
+            "HTML", List.of("html", "htm"),
+            () -> new FlexLexerAdapter(
+                    () -> new HtmlLexer(new StringReader(""))),
+            new Scope[] {
+                    null,
+                    Scope.of("punct"),
+                    Scope.of("tag"),
+                    Scope.of("string"),
+                    Scope.of("comment"),
+                    null,
+                    Scope.of("comment"),
+                    Scope.of("entity"),
+                    null,
+                    null
+            },
+            LanguageSyntax.initialStateOnly());
+
+    /** Langage CSS (lexeur généré, sélecteurs, déclarations, valeurs). */
+    public static final LanguageSyntax CSS = new LanguageSyntax(
+            "CSS", List.of("css"),
+            () -> new FlexLexerAdapter(
+                    () -> new CssLexer(new StringReader(""))),
+            new Scope[] {
+                    null,
+                    Scope.of("keyword"),
+                    null,
+                    Scope.of("number"),
+                    Scope.of("string"),
+                    Scope.of("comment"),
+                    Scope.of("operator"),
+                    Scope.of("punct"),
+                    Scope.of("key"),
+                    Scope.of("entity"),
+                    Scope.of("number"),
                     null
             },
             LanguageSyntax.initialStateOnly());

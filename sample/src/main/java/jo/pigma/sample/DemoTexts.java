@@ -257,6 +257,56 @@ public final class DemoTexts {
             }
             """;
 
+    public static final String HTML = """
+            <!DOCTYPE html>
+            <!-- La page du panier : la démo traverse les lignes. -->
+            <html lang="fr">
+            <head>
+              <meta charset="utf-8">
+              <title>Panier &amp; Caisse</title>
+              <link rel="stylesheet" href="panier.css">
+            </head>
+            <body class="page" data-role="main">
+              <h1 id="titre">Le panier</h1>
+              <input type="text" name="ligne" value="pommes" disabled>
+              <button type="button" onclick="ajoute()">Ajouter &nbsp;&mdash; 2&nbsp;&euro;</button>
+              <my-panier data-open />
+            </body>
+            </html>
+            """;
+
+    public static final String CSS = """
+            /* La feuille du panier : la démo traverse les lignes. */
+            @import url("base.css");
+
+            :root {
+              --marge: 1.5rem;
+              --accent: #0af;
+            }
+
+            .page, .panier {
+              margin: 0 auto;
+              padding: calc(var(--marge) * 2) 0;
+              max-width: 48em;
+            }
+
+            #titre::after {
+              content: " :";
+              color: #ff5733;
+            }
+
+            a:hover, a:focus {
+              text-decoration: underline dotted;
+            }
+
+            @media screen and (min-width: 600px) {
+              .page .colonne {
+                display: grid;
+                gap: 0.75rem 1rem;
+              }
+            }
+            """;
+
     /**
      * Gros fichier Java de démonstration, généré : environ deux mille
      * lignes, une ligne monstre au milieu (hors plafond moteur de

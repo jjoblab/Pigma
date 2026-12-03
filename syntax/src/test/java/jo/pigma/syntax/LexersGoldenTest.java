@@ -102,6 +102,26 @@ public class LexersGoldenTest {
                 "javascript-golden.txt");
     }
 
+    /**
+     * Le doré HTML se reproduit à l'identique.
+     *
+     * @throws IOException si un fichier ne se lit pas
+     */
+    @Test
+    public void htmlGoldenMatches() throws IOException {
+        checkGolden(Languages.HTML, "html-reference.html", "html-golden.txt");
+    }
+
+    /**
+     * Le doré CSS se reproduit à l'identique.
+     *
+     * @throws IOException si un fichier ne se lit pas
+     */
+    @Test
+    public void cssGoldenMatches() throws IOException {
+        checkGolden(Languages.CSS, "css-reference.css", "css-golden.txt");
+    }
+
     private void checkGolden(LanguageSyntax language, String referenceName,
             String goldenName) throws IOException {
         String text = Files.readString(resource("data/" + referenceName),

@@ -70,7 +70,12 @@ public final class MainActivity extends Activity {
 
     /** Les étiquettes des onglets de documents. */
     private static final String[] TAB_LABELS =
-            {"Java", "XML", "JSON", "Kotlin", "Lua", "Python", "JavaScript", "SQL", "Tests"};
+            {"Java", "XML", "HTML", "CSS", "JSON", "Kotlin", "Lua", "Python", "JavaScript", "SQL", "Tests"};
+
+    /** L'indice de l'onglet Tests (le harnais le demande — le dernier de la rangée). */
+    static int testsTabIndex() {
+        return TAB_LABELS.length - 1;
+    }
 
     /** L'onglet choisi et son texte : l'état sauvegardé s'y pose. */
     private static final String STATE_TAB = "pigma.tab";
@@ -191,6 +196,8 @@ public final class MainActivity extends Activity {
     private static String uriOf(String name) {
         return "file:///demo." + switch (name) {
             case "XML" -> "xml";
+            case "HTML" -> "html";
+            case "CSS" -> "css";
             case "JSON" -> "json";
             case "Kotlin" -> "kt";
             case "Lua" -> "lua";
@@ -211,6 +218,8 @@ public final class MainActivity extends Activity {
     private static String languageIdOf(String name) {
         return switch (name) {
             case "XML" -> "xml";
+            case "HTML" -> "html";
+            case "CSS" -> "css";
             case "JSON" -> "json";
             case "Kotlin" -> "kotlin";
             case "Lua" -> "lua";
@@ -621,6 +630,10 @@ public final class MainActivity extends Activity {
                 return DemoTexts.PYTHON;
             case "JavaScript":
                 return DemoTexts.JAVASCRIPT;
+            case "HTML":
+                return DemoTexts.HTML;
+            case "CSS":
+                return DemoTexts.CSS;
             case "SQL":
                 return DemoTexts.SQL;
             case "Tests":
@@ -1026,6 +1039,10 @@ public final class MainActivity extends Activity {
                 return Languages.PYTHON;
             case "JavaScript":
                 return Languages.JAVASCRIPT;
+            case "HTML":
+                return Languages.HTML;
+            case "CSS":
+                return Languages.CSS;
             case "SQL":
                 return Languages.SQL;
             default:

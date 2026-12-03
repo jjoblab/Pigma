@@ -106,6 +106,29 @@ public class LexersRestartTest {
         checkRestart(Languages.JAVASCRIPT, "data/javascript-reference.js");
     }
 
+    /**
+     * Le lexeur HTML redémarre proprement : la balise ouverte et le
+     * commentaire traversent les fenêtres par l'entier d'état.
+     *
+     * @throws IOException si un corpus ne se lit pas
+     */
+    @Test
+    public void htmlRestartsFromInitialLines() throws IOException {
+        checkRestart(Languages.HTML, "data/html-reference.html");
+    }
+
+    /**
+     * Le lexeur CSS redémarre proprement : le commentaire, le
+     * préambule et le corps de déclaration traversent les fenêtres
+     * par l'entier d'état.
+     *
+     * @throws IOException si un corpus ne se lit pas
+     */
+    @Test
+    public void cssRestartsFromInitialLines() throws IOException {
+        checkRestart(Languages.CSS, "data/css-reference.css");
+    }
+
     private void checkRestart(LanguageSyntax language, String corpusName)
             throws IOException {
         String text = Files.readString(LexersGoldenTest.resource(corpusName),

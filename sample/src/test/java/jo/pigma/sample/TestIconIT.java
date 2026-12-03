@@ -70,7 +70,7 @@ public final class TestIconIT {
     public void theRunArrowTakesItsLine() {
         MainActivity screen = (MainActivity) activity;
         // l'onglet Tests ouvre son document (le dernier de la rangée)
-        screen.harnessSelectTab(8);
+        screen.harnessSelectTab(screen.testsTabIndex());
         idle();
         frame();
         idle();
