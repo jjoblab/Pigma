@@ -7,6 +7,7 @@ import jo.pigma.editor.folding.StructureGuides;
 import jo.pigma.editor.folding.StructureGuides.Guide;
 import jo.pigma.editor.folding.WrapModel;
 import jo.pigma.editor.gutter.Gutter;
+import jo.pigma.editor.gutter.GutterColumns;
 import jo.pigma.editor.gutter.Minimap;
 import jo.pigma.editor.input.EditorContract;
 import jo.pigma.editor.input.EditorInputConnection;
@@ -772,6 +773,13 @@ public final class EditorView extends View {
     /** La gouttière — les numéros de ligne, au paquet du même nom. */
     private Gutter gutter;
 
+    /**
+     * La géométrie délimitée des colonnes de la gouttière : la
+     * source unique des bornes — le padding de la vue, la colonne de
+     * chaque dessin, la zone de chaque geste.
+     */
+    private final GutterColumns columns;
+
     /** La minimap — la carte du document au bord droit, ses pastilles d'annulation en tête. */
     private Minimap minimap;
 
@@ -1217,6 +1225,7 @@ public final class EditorView extends View {
         quickActionCard = new QuickActionCard(dp(1));
         registerPopups();
         gutter = new Gutter(dp(1));
+        columns = new GutterColumns(dp(1));
         // le panneau de la gouttière part à la teinte du fond courant
         gutter.setPanelColor(themeBackground);
         // la minimap au bord droit : la carte du document, sa BARRE
@@ -4993,7 +5002,7 @@ public final class EditorView extends View {
                     requestFocus();
                     int line = lineOfVisibleIndex(
                             (int) ((event.getY() - getPaddingTop() + scrollY) / lineHeight));
-                    if (event.getX() < dp(24)
+                    if (event.getX() < columns.markersZoneRight()
                             && handleGutterMarkerTap(line)) {
                         clearComposing();
                         touch.forgetTap();
@@ -5005,8 +5014,9 @@ public final class EditorView extends View {
                     // les marqueurs et le bord du panneau : la colonne
                     // des plis garde son pli au double-tap)
                     if (touch.tappedTwice(event.getX(), event.getY(), touchSlop())
-                            && event.getX() > dp(24)
-                            && event.getX() < getPaddingLeft() - dp(26)) {
+                            && lineNumbersEnabled
+                            && event.getX() > columns.markersZoneRight()
+                            && event.getX() < columns.numbersRight()) {
                         toggleBreakpoint(line);
                         clearComposing();
                         touch.forgetTap();
@@ -6053,30 +6063,28 @@ public final class EditorView extends View {
     }
 
     /**
-     * La marge gauche du corps selon la numérotation : avec numéros,
-     * la gouttière de 64 dp (marqueurs 0-22, numéros jusqu'à -26,
-     * l'aperçu à -32, les plis à -16) ; sans numéros, elle se
-     * resserre à 44 dp — vingt dp rendus au texte, les marqueurs y
-     * gardent leur colonne (0-22), les plis leur chevron (à -16 du
-     * filet) : les colonnes VIVANTES ne bougent pas d'un pixel,
-     * seul le champ des numéros part.
+     * La marge gauche du corps selon la numérotation : la largeur
+     * délimitée des colonnes ({@link GutterColumns}) — avec numéros
+     * le champ y vit le sien, sans numéros il rend sa place au
+     * texte. Les colonnes VIVANTES ne bougent pas d'un pixel (les
+     * icônes gardent leur centre), les plis suivent le filet.
      */
     private void applyGutterPadding() {
-        setPadding(dp(lineNumbersEnabled ? 64 : 44),
+        setPadding((int) columns.width(lineNumbersEnabled),
                 dp(16), dp(16), dp(16));
     }
 
     /**
      * La gouttière : le numéro de chaque ligne visible, aligné à
-     * droite avant la zone du marqueur de pli — puis la colonne des
-     * MARQUEURS à gauche des numéros : le rond rouge de l'erreur, le
-     * triangle ambre de l'avertissement (la ligne qui porte un
-     * diagnostic), l'ampoule jaune (les actions rapides de la ligne
-     * du curseur) — le pinceau vit au paquet, la vue ne fournit que
-     * la géométrie.
+     * droite dans son champ délimité — puis la colonne des ICÔNES à
+     * gauche des numéros, UN SEUL GLYPHE par ligne (le rond rouge de
+     * l'erreur, le triangle ambre de l'avertissement, l'ampoule
+     * jaune des actions rapides de la ligne du curseur) — le pinceau
+     * vit au paquet, la vue ne fournit que la géométrie nommée
+     * ({@link GutterColumns}).
      */
     private void drawGutter(Canvas canvas, int first, int last, int count) {
-        float markerCx = dp(12);
+        float markerCx = columns.iconsCenter();
         // le panneau d'abord : le fond translucide et l'ombre
         // d'élévation (la gouttière flotte au-dessus du texte — les
         // numéros et marqueurs s'y dessinent dessus)
@@ -6089,75 +6097,18 @@ public final class EditorView extends View {
             }
             if (lineNumbersEnabled) {
                 gutter.drawNumber(canvas, line, lineBaseline(line),
-                        getPaddingLeft() - dp(26));
-            }
-            // la sévérité de la ligne — la PIRE y vit (l'erreur domine
-            // l'avertissement, l'avertissement domine le
-            // renseignement) : l'icône au trait de la référence y
-            // suit sa couleur (rouge, ambre, accent)
-            boolean error = false;
-            boolean warning = false;
-            boolean info = false;
-            if (diagnostics != null && analysisRevision == buffer.getRevision()) {
-                for (DiagnosticsDocument.Diagnostic diagnostic
-                        : diagnostics.betweenLines(line, line)) {
-                    if (diagnostic.start() >= buffer.getLineStart(line)
-                            && diagnostic.start() < buffer.getLineEnd(line)) {
-                        error = true;
-                    }
-                }
-            }
-            if (diagnosticProvider != null) {
-                for (DiagnosticCard.Entry hosted
-                        : diagnosticsOfLine(line)) {
-                    if (hosted.severity() == DiagnosticCard.SEVERITY_ERROR) {
-                        error = true;
-                    } else if (hosted.severity()
-                            == DiagnosticCard.SEVERITY_WARNING) {
-                        warning = true;
-                    } else {
-                        info = true;
-                    }
-                }
+                        columns.numbersRight());
             }
             float cy = lineBaseline(line)
                     + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
-            boolean markerDrawn = false;
-            if (error) {
-                gutter.drawMarker(canvas, Gutter.MARKER_ERROR, markerCx, cy);
-                markerDrawn = true;
-            } else if (warning) {
-                gutter.drawMarker(canvas, Gutter.MARKER_WARNING, markerCx, cy);
-                markerDrawn = true;
-            } else if (info) {
-                gutter.drawMarker(canvas, Gutter.MARKER_INFO, markerCx, cy);
-                markerDrawn = true;
-            }
-            if (breakpoints.contains(line)) {
-                gutter.drawMarker(canvas, Gutter.MARKER_BREAKPOINT, markerCx, cy);
-                markerDrawn = true;
-            }
-            if (line == caretLine && !quickActions.isEmpty()) {
-                gutter.drawMarker(canvas, Gutter.MARKER_LIGHTBULB, markerCx, cy);
-                markerDrawn = true;
-            }
-            // L'APERÇU COMPOSE (la leçon de la référence : son gestionnaire
-            // y pose une icône au gutter de chaque fonction @Preview —
-            // l'hôte y ouvre son panneau d'aperçu) : sa COLONNE PROPRE
-            // vit ENTRE les numéros et le texte — écartée des numéros
-            // (le pinch zoom resserre tout : deux dp d'écart au moins y
-            // respirent), le pli demeure au bord du panneau ; SANS les
-            // numéros la colonne n'existe plus : l'icône se rabat sur la
-            // colonne des marqueurs — un marqueur y vivant déjà, le
-            // diagnostic parle plus fort et l'aperçu attend son tour
-            if (lineCarriesPreview(line)) {
-                if (lineNumbersEnabled) {
-                    gutter.drawMarker(canvas, Gutter.MARKER_PREVIEW,
-                            getPaddingLeft() - dp(32), cy);
-                } else if (!markerDrawn) {
-                    gutter.drawMarker(canvas, Gutter.MARKER_PREVIEW,
-                            markerCx, cy);
-                }
+            // UN GLYPHE PAR LIGNE dans la colonne délimitée des
+            // icônes : la discipline de l'éditeur de référence — sa
+            // gouttière n'y tient qu'un glyphe, les empilements
+            // d'hier s'y recouvraient (le dernier dessiné cachait
+            // les autres). La priorité vit au glyphe
+            int glyph = gutterGlyph(line, caretLine);
+            if (glyph != 0) {
+                gutter.drawMarker(canvas, glyph, markerCx, cy);
             }
             // LE MARQUEUR DE PLI DE LA GOUTTIÈRE (le retour de
             // terrain : il vivait dans drawStructure, DANS la
@@ -6168,6 +6119,67 @@ public final class EditorView extends View {
                 drawFoldMarker(canvas, line, folds.isFolded(line));
             }
         }
+    }
+
+    /**
+     * LE GLYPHE de la colonne des icônes d'une ligne — UN SEUL y vit
+     * (la discipline de l'éditeur de référence : sa gouttière n'y
+     * tient qu'un glyphe, la marque de l'ordre le plus haut y
+     * gagne). La priorité y parle : le point d'arrêt (l'état que le
+     * doigt y a posé ne se cache pas), l'ampoule de la ligne du
+     * curseur (l'appel à l'action), la sévérité (la pire y vit :
+     * l'erreur domine l'avertissement), l'aperçu Compose, le
+     * renseignement.
+     *
+     * @param line      l'indice de la ligne
+     * @param caretLine l'indice de la ligne du curseur
+     * @return le code du marqueur, zéro quand la colonne reste vide
+     */
+    private int gutterGlyph(int line, int caretLine) {
+        if (breakpoints.contains(line)) {
+            return Gutter.MARKER_BREAKPOINT;
+        }
+        if (line == caretLine && !quickActions.isEmpty()) {
+            return Gutter.MARKER_LIGHTBULB;
+        }
+        boolean error = false;
+        boolean warning = false;
+        boolean info = false;
+        if (diagnostics != null && analysisRevision == buffer.getRevision()) {
+            for (DiagnosticsDocument.Diagnostic diagnostic
+                    : diagnostics.betweenLines(line, line)) {
+                if (diagnostic.start() >= buffer.getLineStart(line)
+                        && diagnostic.start() < buffer.getLineEnd(line)) {
+                    error = true;
+                }
+            }
+        }
+        if (diagnosticProvider != null) {
+            for (DiagnosticCard.Entry hosted
+                    : diagnosticsOfLine(line)) {
+                if (hosted.severity() == DiagnosticCard.SEVERITY_ERROR) {
+                    error = true;
+                } else if (hosted.severity()
+                        == DiagnosticCard.SEVERITY_WARNING) {
+                    warning = true;
+                } else {
+                    info = true;
+                }
+            }
+        }
+        if (error) {
+            return Gutter.MARKER_ERROR;
+        }
+        if (warning) {
+            return Gutter.MARKER_WARNING;
+        }
+        if (lineCarriesPreview(line)) {
+            return Gutter.MARKER_PREVIEW;
+        }
+        if (info) {
+            return Gutter.MARKER_INFO;
+        }
+        return 0;
     }
 
     /**
@@ -6319,12 +6331,12 @@ public final class EditorView extends View {
         // joints par le filet vertical pointillé
         float baseline = lineBaseline(line);
         float mid = baseline + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
-        // LA COLONNE DES PLIS RENTRE (le retour du terrain : le
-        // chevron vivait à -10, son carré de 12 dp DÉBARDAIT du
-        // panneau sur le filet et son ombre — le doigt y voyait des
-        // icônes coupées) : le centre à -16 garde tout le carré
-        // DANS le panneau, à deux dp du filet
-        float cx = getPaddingLeft() - dp(16);
+        // LA COLONNE DES PLIS (la géométrie délimitée porte son
+        // centre : l'ancre à 16 dp du filet — le retour du terrain
+        // avait porté le carré de 12 dp DANS le panneau, à deux dp du
+        // filet) : le centre suit le filet, la mise en page sans
+        // numéros resserre la gouttière et le chevron y suit
+        float cx = columns.foldCenter(lineNumbersEnabled);
         if (isFolded) {
             gutter.drawFoldAnchor(canvas, Gutter.FOLD_COLLAPSED, cx, mid);
             return;

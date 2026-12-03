@@ -509,7 +509,7 @@ public final class RobolectricHarness {
             return;
         }
         float y = lineTop(foldLine) + editor.lineHeight() / 2.0f;
-        float gutterX = editor.getPaddingLeft() * 0.3f;
+        float gutterX = editor.getPaddingLeft() - 16.0f;
         check("le pli ouvert ne cache rien",
                 editor.hiddenLineCount() == 0);
         tap(gutterX, y);
@@ -622,7 +622,7 @@ public final class RobolectricHarness {
                 editor.getBuffer().getLineStart(foldLine),
                 editor.getBuffer().getLineEnd(foldLine)).toString();
         float y = lineTop(foldLine) + editor.lineHeight() / 2.0f;
-        tap(editor.getPaddingLeft() * 0.3f, y);
+        tap(editor.getPaddingLeft() - 16.0f, y);
         check("le pli replié cache des lignes",
                 editor.hiddenLineCount() > 0);
         int openerColumn = -1;

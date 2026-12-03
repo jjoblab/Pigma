@@ -120,8 +120,17 @@ l'ampoule.
 | 112 | LES RÉGLAGES DE L'HÔTE (la demande du propriétaire pour JoIDE v1.1.2 — son écran de préférences en couches y veut sa section éditeur) : le TAQUET se pose et se lit (`setTabSize`/`tabSize` — borné deux à huit, les guides de L2 s'y réalignent, le formatage du serveur les réglait déjà, `StructureGuides.of` gagne la variante à six arguments, l'ancienne garde le taquet de quatre) ; la NUMÉROTATION se retire seule (`setLineNumbersEnabled` — la gouttière se resserre de 64 à 44 dp, les marqueurs et les plis y restent au pixel près, l'icône d'aperçu se rabat sur la colonne des marqueurs, le double-tap du point d'arrêt part avec la colonne morte) ; INTEGRATION.md y gagne « les réglages de l'hôte » | — | **fait** | `docs/chantiers/112.md` | `v1.0.1` |
 
 | 113 | LES POSITIONS ABSOLUES DANS LA DEMANDE (P-1 de JoIDE, PIGMA-CHANGEMENTS) : `AiRequest` gagne `caret` et `selectionStart` (entiers ABSOLUS dans le tampon, -1 quand absents, la fin se déduit du texte sélectionné ; l'ANCIENNE signature demeure et délègue aux absents — compatibilité source) ; `ContextBuilder.prepare` les pose (le ghost text y trouve son point d'insertion — la complétion en ligne côté hôte se débloque) ; le FILET PAR DÉFAUT reporte la géométrie (le masque change le texte, jamais la position) ; INTEGRATION.md y gagne le mot noir sur blanc du P-2 : QUAND `capabilities()` se relit (à l'ampoule, à la barre, à l'envol, à `refreshEditAction` — jamais besoin de recréer l'assistant) | P-1, P-2 | **fait** | `docs/chantiers/113.md` | `v1.0.2` |
+| 114 | LA GÉOMÉTRIE DÉLIMITÉE DES COLONNES DE LA GOUTTIÈRE (la demande du propriétaire avant les barres de changement) : `GutterColumns` — la source unique des bornes (les icônes [3, 21], le champ des numéros [23, 50] à son budget de quatre glyphes, l'interstice RÉSERVÉ à la barre de changement [52, 56], les plis à 16 dp du filet ; les largeurs 80/52 dp, au moins deux points d'air entre zones voisines) ; UN SEUL GLYPHE par ligne (le point d'arrêt, l'ampoule, la sévérité, l'aperçu — la cascade remplace l'empilement qui se recouvrait) ; le double-tap du point d'arrêt vit explicitement dans le champ des numéros ; le harnais tape la colonne des plis au lieu du pourcent du padding | — | **fait** | `docs/chantiers/114.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-03 — chantier 114 fermé : LA GÉOMÉTRIE DÉLIMITÉE DES COLONNES —
+  `GutterColumns` porte les bornes nommées (le défaut du terrain : un
+  numéro à quatre chiffres recouvrait les icônes, l'icône d'aperçu vivait
+  dans le champ des numéros, les icônes s'empilaient au même centre) ;
+  la gouttière passe à 80/52 dp, l'interstice de la barre de changement
+  s'y réserve sa place (le chantier suivant y peindra la barre) ; au
+  passage, huit commentaires du module d'IA rendent la politique de
+  langue (les mentions de suivi partent, un commit propre).
 - 2026-12-02 — chantier 113 fermé, `v1.0.2` posée : P-1 de JoIDE — LES POSITIONS ABSOLUES (`caret`, `selectionStart` à -1 près, l'ancienne
   signature demeure, le filet reporte la géométrie) et P-2 — le mot noir
   sur blanc sur `capabilities()` dans INTEGRATION.md. JoIDE peut

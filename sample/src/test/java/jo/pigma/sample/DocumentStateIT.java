@@ -84,7 +84,7 @@ public final class DocumentStateIT {
         // le pli d'une ligne (le tap à la gouttière replie)
         int foldLine = firstFoldLine();
         assertTrue("un pli existe dans la démo (pré-requis)", foldLine >= 0);
-        tap(editor.getPaddingLeft() * 0.3f,
+        tap(editor.getPaddingLeft() - 16.0f,
                 lineTop(foldLine) + editor.lineHeight() / 2.0f);
         frame();
         assertTrue("la ligne se replie (pré-requis)",

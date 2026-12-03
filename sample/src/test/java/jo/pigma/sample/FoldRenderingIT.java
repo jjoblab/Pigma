@@ -195,7 +195,10 @@ public final class FoldRenderingIT {
         int foldLine = openerFoldLine();
         assertTrue("un pli à en-tête ouvrant existe dans la démo", foldLine >= 0);
         float y = lineTop(foldLine) + editor.lineHeight() / 2.0f;
-        float gutterX = editor.getPaddingLeft() * 0.3f;
+        // la COLONNE DES PLIS (le chevron à 16 du filet) : le tap du
+        // pli vise le chevron, le champ des numéros garde son
+        // double-tap à lui (le point d'arrêt)
+        float gutterX = editor.getPaddingLeft() - 16.0f;
         // LE PLI OUVERT : son chevron haut teinte la boîte — le panneau
         // nu n'y vit pas (le filet pointillé ne l'atteint pas : il naît
         // au bas de la boîte)
@@ -241,7 +244,7 @@ public final class FoldRenderingIT {
         // de gouttière) et la coupe (le curseur ne vit jamais caché)
         editor.setSelection(0, 0);
         float y = lineTop(foldLine) + editor.lineHeight() / 2.0f;
-        float gutterX = editor.getPaddingLeft() * 0.3f;
+        float gutterX = editor.getPaddingLeft() - 16.0f;
         tap(gutterX, y);
         frame();
         assertTrue("le pli replié cache des lignes",
@@ -298,7 +301,7 @@ public final class FoldRenderingIT {
         editor.setSelection(editor.getBuffer().length(),
                 editor.getBuffer().length());
         float y = lineTop(0) + editor.lineHeight() / 2.0f;
-        float gutterX = editor.getPaddingLeft() * 0.3f;
+        float gutterX = editor.getPaddingLeft() - 16.0f;
         tap(gutterX, y);
         frame();
         assertTrue("le pli sans ouvrant cache la ligne vide",
