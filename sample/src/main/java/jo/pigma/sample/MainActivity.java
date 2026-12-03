@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
 
     /** Les étiquettes des onglets de documents. */
     private static final String[] TAB_LABELS =
-            {"Java", "XML", "JSON", "Kotlin", "Lua", "SQL"};
+            {"Java", "XML", "JSON", "Kotlin", "Lua", "SQL", "Tests"};
 
     /** L'onglet choisi et son texte : l'état sauvegardé s'y pose. */
     private static final String STATE_TAB = "pigma.tab";
@@ -337,6 +337,12 @@ public final class MainActivity extends Activity {
         // la démo — l'ouvreur d'onglet la pose aux passages, le
         // démarrage la pose à l'ouverture)
         editorView.setChangeBase(DemoTexts.JAVA);
+        // LA FLÈCHE D'EXÉCUTION DES TESTS (l'onglet Tests la porte) :
+        // le tap à la gouttière y dit sa ligne — l'hôte du sample y
+        // dit la sienne (le sien exécuterait, le toaste)
+        editorView.setTestLineListener(line -> Toast.makeText(this,
+                "Exécution du test — ligne " + (line + 1),
+                Toast.LENGTH_SHORT).show());
         // le premier onglet vit : son document porte son URI (les
         // passages suivants y sauvegarderont son état)
         currentTab = "Java";
@@ -597,6 +603,8 @@ public final class MainActivity extends Activity {
                 return DemoTexts.LUA;
             case "SQL":
                 return DemoTexts.SQL;
+            case "Tests":
+                return DemoTexts.TESTS;
             default:
                 return DemoTexts.JAVA;
         }

@@ -30,6 +30,37 @@ public final class DemoTexts {
             }
             """;
 
+    /** Démonstration Tests : les annotations de test, la flèche d'exécution à la gouttière. */
+    public static final String TESTS = """
+            package exemple;
+
+            import org.junit.jupiter.api.Test;
+            import org.junit.jupiter.api.RepeatedTest;
+
+            import static org.junit.jupiter.api.Assertions.assertEquals;
+
+            /**
+             * Les essais du lot (la flèche d'exécution vit à la
+             * gouttière, à la ligne de l'annotation).
+             */
+            public final class LotTest {
+                @Test
+                void leTotalSuitLaTaille() {
+                    assertEquals(2.0, Lot.total(4, 2));
+                }
+
+                @Test
+                void leTotalPlafonne() {
+                    assertEquals(0.5, Lot.total(4, 4));
+                }
+
+                @RepeatedTest(3)
+                void leTotalRepete() {
+                    assertEquals(1.0, Lot.total(2, 2));
+                }
+            }
+            """;
+
     /** Démonstration XML : commentaire, CDATA, entités, attributs. */
     public static final String XML = """
             <?xml version="1.0" encoding="UTF-8"?>

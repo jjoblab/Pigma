@@ -3095,6 +3095,36 @@ public final class EditorView extends View {
         return changeStretches.size();
     }
 
+    /** L'écouteur de la flèche d'exécution d'un test (l'hôte y lance le sien). */
+    private TestLineListener testLineListener;
+
+    /**
+     * L'écouteur du tap sur la flèche d'exécution d'un test : la
+     * gouttière pose la flèche à la ligne de l'annotation de test,
+     * le tap y dit la ligne à l'hôte — l'hôte qui n'en veut pas n'y
+     * branche rien, la flèche demeure une indication muette.
+     *
+     * @param listener l'écouteur, {@code null} pour rien
+     */
+    public void setTestLineListener(TestLineListener listener) {
+        testLineListener = listener;
+    }
+
+    /**
+     * L'écouteur du tap sur la flèche d'exécution d'un test : la
+     * ligne de l'annotation touchée y voyage (l'hôte y lance le test
+     * qu'il connaît — Pigma n'en exécute aucun, il décore).
+     */
+    public interface TestLineListener {
+
+        /**
+         * La flèche d'exécution d'un test s'est tapée.
+         *
+         * @param line l'indice de la ligne de l'annotation
+         */
+        void onTestLineTapped(int line);
+    }
+
     /**
      * Arme le recalcul différé des étirements : la PAUSE de frappe
      * seule le déclenche (le doigt qui court ne paie pas de diff).
@@ -6352,6 +6382,9 @@ public final class EditorView extends View {
         if (lineCarriesPreview(line)) {
             return Gutter.MARKER_PREVIEW;
         }
+        if (lineCarriesTest(line)) {
+            return Gutter.MARKER_RUN;
+        }
         if (info) {
             return Gutter.MARKER_INFO;
         }
@@ -6592,6 +6625,12 @@ public final class EditorView extends View {
         if (line == caretLine() && !quickActions.isEmpty()) {
             return openQuickActionsAtLine(line);
         }
+        if (lineCarriesTest(line) && testLineListener != null) {
+            // LA FLÈCHE D'EXÉCUTION du test : l'hôte y lance le sien
+            // (la ligne touchée lui voyage — Pigma n'exécute rien)
+            testLineListener.onTestLineTapped(line);
+            return true;
+        }
         return false;
     }
 
@@ -6625,6 +6664,30 @@ public final class EditorView extends View {
             }
         }
         return false;
+    }
+
+    /**
+     * La ligne porte-t-elle une annotation de TEST (la flèche
+     * d'exécution s'y pose, à la ligne de l'annotation même — la
+     * référence y pose la sienne au test) : les annotations de test
+     * connues s'y lisent (le test, le test paramétré, le test répété,
+     * la fabrique de tests).
+     *
+     * @param line l'indice de la ligne
+     * @return vrai quand une annotation de test y vit
+     */
+    private boolean lineCarriesTest(int line) {
+        if (line < 0 || line >= buffer.getLineCount()) {
+            return false;
+        }
+        String text = buffer.getText(buffer.getLineStart(line),
+                buffer.getLineEnd(line)).toString().strip();
+        if (!text.startsWith("@")) {
+            return false;
+        }
+        return text.contains("@Test") || text.contains("@ParameterizedTest")
+                || text.contains("@RepeatedTest")
+                || text.contains("@TestFactory");
     }
 
     /**

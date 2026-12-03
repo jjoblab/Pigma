@@ -60,6 +60,13 @@ public final class Gutter {
     public static final int MARKER_INFO = 6;
 
     /**
+     * Le code du marqueur d'EXÉCUTION DU TEST (la leçon de la
+     * référence : sa gouttière y pose la flèche de lecture à la
+     * ligne du test — le triangle pointé, le vert de l'exécution).
+     */
+    public static final int MARKER_RUN = 7;
+
+    /**
      * Le code du marqueur d'APERÇU (la leçon de la référence : son
      * ComposePreviewManager y pose une icône au gutter de chaque
      * fonction @Preview — le carré arrondi à la petite fente, la
@@ -409,6 +416,19 @@ public final class Gutter {
             // du débogueur — l'hôte y connectera le sien)
             markerPaint.setColor(style.accentArgb());
             canvas.drawCircle(cx, cy, dp(MARKER_SIDE_DP) / 2.0f, markerPaint);
+        } else if (kind == MARKER_RUN) {
+            // L'EXÉCUTION DU TEST (la leçon de la référence : sa
+            // gouttière y pose la flèche de lecture à la ligne du
+            // test) : le triangle pointé, le vert de l'ajouté (un
+            // seul vert sémantique à la gouttière — la teinte suit
+            // les barres de changement)
+            float half = dp(MARKER_SIDE_DP) * 0.42f;
+            Path play = new Path();
+            play.moveTo(cx - half * 0.7f, cy - half);
+            play.lineTo(cx - half * 0.7f, cy + half);
+            play.lineTo(cx + half, cy);
+            play.close();
+            canvas.drawPath(play, addedPaint);
         } else if (kind == MARKER_PREVIEW) {
             // L'APERÇU COMPOSE à la référence : le petit ÉCRAN (le
             // carré arrondi, la fente en bas — l'icône de son
