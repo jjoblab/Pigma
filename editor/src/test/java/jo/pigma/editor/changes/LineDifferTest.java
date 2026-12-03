@@ -171,4 +171,27 @@ public class LineDifferTest {
         assertEquals(2, only.oldStart());
         assertEquals(3, only.oldEnd());
     }
+
+    /** La ligne de la base sous une ligne du tampon : les étirements portent le décalage. */
+    @Test
+    public void baseLineWalksTheStretches() {
+        // deux lignes ajoutées au sommet : tout glisse de deux, la
+        // première ligne AVANT l'étirement reste elle-même (les
+        // lignes du tampon vivent sous les leurs)
+        List<LineChange> head = LineDiffer.lineChanges("a\nb\nc", "x\ny\na\nb\nc", 100);
+        assertEquals(-1, LineDiffer.baseLineOf(head, 0));
+        assertEquals(-1, LineDiffer.baseLineOf(head, 1));
+        assertEquals(0, LineDiffer.baseLineOf(head, 2));
+        assertEquals(2, LineDiffer.baseLineOf(head, 4));
+        // une ligne remplacée : la ligne DANS l'étirement n'a pas de
+        // ligne sous elle (-1), celle d'après glisse du compte
+        List<LineChange> mid = LineDiffer.lineChanges("a\nb\nc", "a\nB\nc", 100);
+        assertEquals(0, LineDiffer.baseLineOf(mid, 0));
+        assertEquals(-1, LineDiffer.baseLineOf(mid, 1));
+        assertEquals(2, LineDiffer.baseLineOf(mid, 2));
+        // une ligne partie : celles d'après glissent d'une
+        List<LineChange> gone = LineDiffer.lineChanges("a\nb\nc", "a\nc", 100);
+        assertEquals(0, LineDiffer.baseLineOf(gone, 0));
+        assertEquals(2, LineDiffer.baseLineOf(gone, 1));
+    }
 }

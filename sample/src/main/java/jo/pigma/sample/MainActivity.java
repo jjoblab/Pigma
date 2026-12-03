@@ -559,6 +559,18 @@ public final class MainActivity extends Activity {
         // démo — les barres vivent à la frappe : le vert de l'ajouté,
         // l'ambre du modifié, le chevron de la suppression)
         editorView.setChangeBase(textOf(name));
+        // LE BLAME SUIT LA RÉFÉRENCE : le récit factice de la démo y
+        // vit (l'auteur, l'âge, le geste) ; la ligne reposée du caret
+        // y lit le sien, la ligne changée y lit son non déposé
+        editorView.setBlameProvider(line -> {
+            if (line % 12 == 11) {
+                return null;
+            }
+            return (line % 3 == 0 ? "jo, il y a 2 jours"
+                    : line % 3 == 1 ? "jo, il y a 3 semaines"
+                            : "jo, hier · la réglette")
+                    + " · ligne " + line;
+        });
         // LE SERVEUR SUIT L'ONGLET : la liaison ne parle que le
         // langage de son document — même langage, le document change
         // de côté protocole ; autre langage, la liaison se débranche

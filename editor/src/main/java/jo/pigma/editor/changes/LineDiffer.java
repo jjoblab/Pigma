@@ -37,6 +37,33 @@ public final class LineDiffer {
     private static final byte INSERT = 2;
 
     /**
+     * La ligne de la BASE qui vit sous une ligne du tampon : les
+     * étirements qu'elle traverse portent le décalage (les lignes
+     * d'avant se suivent, celles d'après glissent du compte des
+     * leurs). Une ligne DANS un étirement n'a pas de ligne sous
+     * elle — l'ajout comme le remplacement y écrivent du neuf : -1
+     * le dit (le blame en ligne y dit le non déposé).
+     *
+     * @param changes les étirements, dans l'ordre du document
+     * @param line    l'indice de la ligne du tampon
+     * @return la ligne de la base, -1 quand la ligne n'y vit pas
+     */
+    public static int baseLineOf(List<LineChange> changes, int line) {
+        int delta = 0;
+        for (LineChange change : changes) {
+            if (line < change.newStart()) {
+                break;
+            }
+            if (line < change.newEnd()) {
+                return -1;
+            }
+            delta += (change.oldEnd() - change.oldStart())
+                    - (change.newEnd() - change.newStart());
+        }
+        return line + delta;
+    }
+
+    /**
      * Les étirements qui mènent de base à current, dans l'ordre du
      * document. La convention des lignes suit le tampon : le saut de
      * fin de document n'ouvre pas de ligne vide après lui.

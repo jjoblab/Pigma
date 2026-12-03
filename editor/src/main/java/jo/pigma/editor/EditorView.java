@@ -805,6 +805,41 @@ public final class EditorView extends View {
     /** Les étirements changés contre la référence, peints à l'interstice. */
     private List<LineChange> changeStretches = List.of();
 
+    /** LE BLAME D'UNE LIGNE DE LA RÉFÉRENCE : l'hôte le lit à son
+     * dépôt (l'auteur, l'âge, le récit du geste) — la vue le pose
+     * à la fin de la ligne du caret, au REPOS du curseur. */
+    public interface BlameProvider {
+
+        /**
+         * Le texte du blame d'une ligne de la référence.
+         *
+         * @param line l'indice de la ligne dans le texte de référence
+         * @return le texte (null : aucun blame à cette ligne)
+         */
+        String blameOf(int line);
+    }
+
+    /** Le fournisseur de blames de l'hôte (null : aucun blame en ligne). */
+    private BlameProvider blameProvider;
+
+    /** La ligne du caret suivie par le repos du blame (le repos seul le montre). */
+    private int blameTrackedLine = -1;
+
+    /** La ligne où le caret REPOSE — le seul endroit où le blame se lit. */
+    private int blameShownLine = -1;
+
+    /** Le repos du caret (450 ms) : le blame y paraît, la marche du code ne le fait pas clignoter. */
+    private final Runnable blameRest = () -> {
+        if (blameProvider != null && changeBase != null
+                && blameTrackedLine == caretLine() && !hasSelection()) {
+            blameShownLine = blameTrackedLine;
+            invalidate();
+        }
+    };
+
+    /** L'encre du blame en ligne (discrète, à la fin de la ligne). */
+    private final Paint blamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     /** Le recalcul différé des étirements (la pause de frappe l'arme). */
     private final Runnable changeRecompute = this::recomputeChangeStretches;
 
@@ -1592,6 +1627,11 @@ public final class EditorView extends View {
         // effacée — l'indication du style posé)
         ghostPaint.setColor(popupStyle.hintArgb());
         ghostPaint.setTextSkewX(-0.25f);
+        // l'encre du blame en ligne : la teinte du fantôme, sans son
+        // italique, plus effacée encore (le récit du dépôt se lit
+        // sans crier)
+        blamePaint.setColor((popupStyle.hintArgb() & 0x00FFFFFF) | 0x73000000);
+        blamePaint.setTextSize(textPaint.getTextSize() * 0.86f);
         infoPopup.setStyle(popupStyle);
         completionCard.setStyle(popupStyle);
         signatureCard.setStyle(popupStyle);
@@ -3115,6 +3155,26 @@ public final class EditorView extends View {
             return;
         }
         post(changeRecompute);
+    }
+
+    /**
+     * LE FOURNISSEUR DE BLAMES de l'hôte : le récit du dépôt se lit
+     * à la fin de la ligne du caret, au REPOS du curseur (450 ms —
+     * la marche du code ne le fait pas clignoter). Une ligne DANS un
+     * étirement de changement n'a pas de ligne sous elle : le « non
+     * déposé » s'y lit. La référence des barres porte la
+     * correspondance — sans elle (ou sans fournisseur), aucun blame
+     * en ligne.
+     *
+     * @param provider le fournisseur (une ligne de la référence y
+     *                 dit son texte), null pour ranger le récit
+     */
+    public void setBlameProvider(BlameProvider provider) {
+        blameProvider = provider;
+        removeCallbacks(blameRest);
+        blameTrackedLine = -1;
+        blameShownLine = -1;
+        invalidate();
     }
 
     /**
@@ -5701,6 +5761,10 @@ public final class EditorView extends View {
             }
         }
         drawStructure(canvas, first, last, count);
+        // LE BLAME EN LIGNE : le récit du dépôt à la fin de la ligne
+        // où le caret repose (la marche du code ne le fait pas
+        // clignoter — le repos seul le montre)
+        drawInlineBlame(canvas);
         drawCaret(canvas);
         drawGhostText(canvas);
         drawSelectionHandles(canvas);
@@ -9975,6 +10039,59 @@ public final class EditorView extends View {
         }
         painter.drawComposeUnderline(canvas, from - start, to - start,
                 getPaddingLeft(), baseline);
+    }
+
+    /**
+     * LE BLAME EN LIGNE : le récit du dépôt (l'auteur, l'âge, le
+     * geste) se lit à la fin de la ligne où le caret REPOSE — 450 ms
+     * sans bouger (la marche du code ne le fait pas clignoter), la
+     * sélection le range. Une ligne DANS un étirement de changement
+     * n'a pas de ligne sous elle : le « non déposé » s'y lit. La
+     * ligne coupée par le repli doux ne le porte pas (sa fin
+     * visuelle n'est pas la fin de sa ligne).
+     */
+    private void drawInlineBlame(Canvas canvas) {
+        if (blameProvider == null || changeBase == null || hasSelection()) {
+            blameShownLine = -1;
+            return;
+        }
+        int line = caretLine();
+        if (line != blameTrackedLine) {
+            blameTrackedLine = line;
+            blameShownLine = -1;
+            removeCallbacks(blameRest);
+            postDelayed(blameRest, 450);
+        }
+        if (blameShownLine < 0 || blameShownLine != line
+                || line < firstVisibleLine() || line > lastVisibleLine()
+                || isHidden(line)) {
+            return;
+        }
+        // la ligne coupée ne porte pas de fin unique — le récit y
+        // attendrait sa dernière rangée
+        if (softWrap && wrapModel.rowsOf(line) > 1) {
+            return;
+        }
+        int baseLine = LineDiffer.baseLineOf(changeStretches, line);
+        String text = baseLine < 0 ? "non déposé"
+                : blameProvider.blameOf(baseLine);
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        int lineStart = buffer.getLineStart(line);
+        int lineEnd = buffer.getLineEnd(line);
+        LinePlan plan = renderCache.frame(line, syntax.lineTokens(line),
+                fusionLabel(line),
+                () -> buffer.getText(lineStart, lineEnd), this::bakeLine);
+        String[] pieces = plan.texts();
+        if (pieces.length == 0) {
+            return;
+        }
+        float[] xs = plan.xs();
+        float endX = getPaddingLeft() + xs[xs.length - 1]
+                + textPaint.measureText(pieces[pieces.length - 1])
+                - scrollX + dp(24);
+        canvas.drawText(text, endX, lineBaseline(line), blamePaint);
     }
 
     private void drawCaret(Canvas canvas) {
