@@ -85,9 +85,9 @@ public final class LineDiffer {
      * Les lignes d'un texte : le découpage au saut de ligne, moins la
      * ligne vide qu'un saut FINAL ne fait qu'achever (la convention du
      * tampon — un document fini par son saut n'y compte pas de ligne
-     * vide après lui).
+     * vide après lui). La carte de retour y lit les lignes d'avant.
      */
-    private static String[] linesOf(String text) {
+    public static String[] linesOf(String text) {
         if (text.isEmpty()) {
             return new String[0];
         }

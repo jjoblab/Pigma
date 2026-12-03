@@ -21,6 +21,7 @@ import jo.pigma.editor.ai.GhostTextState;
 import jo.pigma.editor.popups.KeyboardCard;
 import jo.pigma.editor.popups.GotoBar;
 import jo.pigma.editor.popups.HistoryCard;
+import jo.pigma.editor.popups.RevertCard;
 import jo.pigma.editor.popups.UsageCard;
 import jo.pigma.editor.popups.ColorPickerCard;
 import jo.pigma.editor.popups.InfoPopup;
@@ -534,6 +535,10 @@ public final class EditorView extends View {
     /** La carte de l'historique local — l'histoire d'une plage de lignes. */
     private HistoryCard historyCard;
 
+    /** La carte de retour d'un changement (les anciennes lignes, la
+     * restauration en une unité d'annulation). */
+    private RevertCard revertCard;
+
     /** La carte des usages — les références d'un symbole. */
     private UsageCard usageCard;
 
@@ -1020,8 +1025,13 @@ public final class EditorView extends View {
             // l'odomètre l'a vu (moteur 9,2 ms à l'ouverture du gros
             // fichier) — ensureFill, en fin de trame, s'en chargera
             // LES BARRES DE CHANGEMENT suivent l'édition à distance
-            // (la pause de frappe l'arme — jamais à chaque caractère)
+            // (la pause de frappe l'arme — jamais à chaque caractère) ;
+            // LA CARTE DE RETOUR meurt à l'édition (une ligne bougée
+            // n'est plus celle d'alors)
             scheduleChangeRecompute();
+            if (revertCard.isShown()) {
+                revertCard.close();
+            }
             invalidate();
         }
     };
@@ -1262,6 +1272,8 @@ public final class EditorView extends View {
         localHistory = new LocalHistory();
         historyCard = new HistoryCard(dp(1));
         historyCard.bind(this);
+        revertCard = new RevertCard(dp(1));
+        revertCard.bind(this);
         usageCard = new UsageCard(dp(1));
         usageCard.bind(this);
         colorPickerCard = new ColorPickerCard(dp(1));
@@ -1586,6 +1598,7 @@ public final class EditorView extends View {
         selectionBar.setStyle(popupStyle);
         overflowCard.setStyle(popupStyle);
         historyCard.setStyle(popupStyle);
+        revertCard.setStyle(popupStyle);
         usageCard.setStyle(popupStyle);
         colorPickerCard.setStyle(popupStyle);
         diagnosticCard.setStyle(popupStyle);
@@ -2649,6 +2662,7 @@ public final class EditorView extends View {
         removeCallbacks(changeRecompute);
         changeBase = null;
         changeStretches = List.of();
+        revertCard.close();
         // le fil de fond s'arrête avant le détachement : sa tranche en
         // cours finit sur l'ancien document, le nouveau partira sien
         backgroundFill.stop();
@@ -3175,6 +3189,104 @@ public final class EditorView extends View {
         changeStretches = LineDiffer.lineChanges(
                 changeBase, text, CHANGE_MAX_EDITS);
         invalidate();
+    }
+
+    /**
+     * L'étirement qui vit à une ligne : celui qui la COUVRE (sa plage
+     * neuve l'enserre), ou la suppression qui y naît (sa plage neuve
+     * y est vide — le chevron vit à la frontière).
+     *
+     * @param line l'indice de la ligne
+     * @return l'étirement, null quand la ligne ne change pas
+     */
+    private LineChange changeStretchAt(int line) {
+        for (LineChange change : changeStretches) {
+            if (change.newStart() <= line && line < change.newEnd()) {
+                return change;
+            }
+            if (change.newStart() == line && change.newEnd() == line) {
+                return change;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Ouvre la carte de retour d'un étirement : ses anciennes lignes
+     * (celles de la référence) s'y liront, la pastille les y remettra.
+     *
+     * @param change l'étirement ouvert
+     */
+    private void openRevertCard(LineChange change) {
+        if (changeBase == null) {
+            return;
+        }
+        String[] baseLines = LineDiffer.linesOf(changeBase);
+        java.util.ArrayList<String> oldLines = new java.util.ArrayList<>(
+                Math.max(0, change.oldEnd() - change.oldStart()));
+        for (int at = Math.max(0, change.oldStart());
+                at < Math.min(change.oldEnd(), baseLines.length); at++) {
+            oldLines.add(baseLines[at]);
+        }
+        revertCard.open(change, oldLines);
+        invalidate();
+    }
+
+    /**
+     * RESTAURE un étirement : les lignes de la référence qu'il
+     * remplacée y reviennent — UNE unité d'annulation (le retour
+     * s'annule comme il s'est fait). Les lignes parties de la fin du
+     * document y reviennent APRÈS elle ; l'étirement qui court à la
+     * fin s'y remplace jusqu'au bout.
+     *
+     * @param change l'étirement à restaurer
+     */
+    public void revertChangeStretch(LineChange change) {
+        if (changeBase == null || buffer == null || change == null) {
+            return;
+        }
+        String[] baseLines = LineDiffer.linesOf(changeBase);
+        int count = buffer.getLineCount();
+        if (change.newStart() >= count) {
+            // les lignes parties de la FIN : elles reviennent après elle
+            String joined = oldLinesJoined(baseLines, change, true);
+            pendingEditLabel = "retour";
+            applyEdit(buffer.length(), buffer.length(), joined);
+        } else if (change.newEnd() < count) {
+            String joined = oldLinesJoined(baseLines, change, false);
+            pendingEditLabel = "retour";
+            applyEdit(buffer.getLineStart(change.newStart()),
+                    buffer.getLineStart(change.newEnd()), joined);
+        } else {
+            // l'étirement court à la fin du document : la dernière
+            // ligne n'a pas de saut après elle
+            String joined = oldLinesJoined(baseLines, change, false);
+            pendingEditLabel = "retour";
+            applyEdit(buffer.getLineStart(change.newStart()),
+                    buffer.length(), joined);
+        }
+        revertCard.close();
+        invalidate();
+    }
+
+    /**
+     * Les anciennes lignes d'un étirement, jointes : chaque ligne y
+     * porte son saut (le remplacement tombe entre deux débuts de
+     * ligne) — ou chaque saut PRÉCÈDE sa ligne quand les lignes
+     * reviennent à la toute fin du document.
+     */
+    private String oldLinesJoined(String[] baseLines, LineChange change,
+            boolean leading) {
+        StringBuilder out = new StringBuilder();
+        for (int at = Math.max(0, change.oldStart());
+                at < Math.min(change.oldEnd(), baseLines.length); at++) {
+            if (leading) {
+                out.append('\n').append(baseLines[at]);
+            } else {
+                out.append(baseLines[at]).append('\n');
+            }
+        }
+        return out.toString();
     }
 
     /**
@@ -4685,6 +4797,8 @@ public final class EditorView extends View {
                             && signatureCard.onTouchArea(event.getX(), event.getY()))
                     || (historyCard != null && historyCard.isShown() && selectionAlive
                             && historyCard.onTouchArea(event.getX(), event.getY()))
+                    || (revertCard != null && revertCard.isShown()
+                            && revertCard.onTouchArea(event.getX(), event.getY()))
                     || (usageCard != null && usageCard.isShown()
                             && usageCard.onTouchArea(event.getX(), event.getY()))
                     || (colorPickerCard != null && colorPickerCard.isShown()
@@ -5188,6 +5302,22 @@ public final class EditorView extends View {
                         clearComposing();
                         touch.forgetTap();
                         break;
+                    }
+                    // LA BARRE DE CHANGEMENT touchée : l'étirement qui
+                    // la porte ouvre sa carte — les anciennes lignes, la
+                    // restauration en une unité d'annulation
+                    float stripeLeft = lineNumbersEnabled
+                            ? columns.numbersRight()
+                            : columns.markersZoneRight();
+                    if (event.getX() > stripeLeft
+                            && event.getX() < columns.stripeRight(lineNumbersEnabled)) {
+                        LineChange touched = changeStretchAt(line);
+                        if (touched != null) {
+                            openRevertCard(touched);
+                            clearComposing();
+                            touch.forgetTap();
+                            break;
+                        }
                     }
                     toggleFoldAt(line);
                     clearComposing();
@@ -9235,6 +9365,21 @@ public final class EditorView extends View {
         float centerX = selectionCenterX();
         if (historyCard.isShown()) {
             historyCard.draw(canvas, selectionBar.poseY(), bottom, centerX,
+                    popupMetrics());
+        }
+        // LA CARTE DE RETOUR d'un changement : au bord de la
+        // gouttière, à la première ligne VISIBLE de son étirement (la
+        // carte suit le défilement tant qu'elle vit)
+        if (revertCard.isShown() && revertCard.change() != null) {
+            int from = Math.max(0, Math.min(revertCard.change().newStart(),
+                    buffer.getLineCount() - 1));
+            int to = Math.min(revertCard.change().newEnd() - 1,
+                    buffer.getLineCount() - 1);
+            float revertTop = getPaddingTop()
+                    + visibleIndexOf(from) * lineHeight;
+            float revertBottom = getPaddingTop()
+                    + (visibleIndexOf(to) + 1) * lineHeight;
+            revertCard.draw(canvas, revertTop, revertBottom, getPaddingLeft(),
                     popupMetrics());
         }
         if (overflowCard.isShown()) {
