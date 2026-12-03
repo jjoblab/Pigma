@@ -264,6 +264,60 @@ ai.setTestListener(test -> { /* vous seul créez le fichier */ });
 - Les chaînes se localisent (`setPopupStrings` — les vingt-huit
   chaînes de l'assistant y vivent avec toutes les autres).
 
+## 7. Le pont Compose (une vue interop, trois règles)
+
+`EditorView` est une `View` Android : dans une application Jetpack
+Compose, elle s'embarque telle quelle par `AndroidView` — aucun
+wrapping n'est nécessaire. Trois règles seulement, apprises d'un hôte
+réel (l'appui complet vit dans le tutoriel de JoIDE, étape 44) :
+
+1. **L'usine crée UNE fois** : la vue s'y construit et y reçoit ses
+   écouteurs (le tampon, la sélection). La mise à jour
+   (`update = { … }`) reste **idempotente** — le document ne se
+   REcharge pas à la recomposition : l'URI posée dans
+   `setHostDocument` est l'identité.
+2. **Les rappels toujours frais** : les lambdas capturés dans
+   l'usine dateraient (la valeur d'une composition passée) — ils se
+   reposent dans `update`, à chaque recomposition.
+3. **Chaque effet n'est appliqué que s'il CHANGE** : trois gardes
+   (document par URI, thème/fond par identité, taille par valeur)
+   évitent les retokenisations en boucle.
+
+```kotlin
+@Composable
+fun PigmaEditor(
+    state: EditorHostState,          // détient la vue, expose ses gestes
+    document: Document?,            // uri + langage + contenu initial
+    onText: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
+        factory = { ctx -> EditorView(ctx).also(state::attach) },
+        update = { v ->
+            state.onText = onText                    // frais à chaque passe
+            if (document != null && v.hostDocument() != document.uri) {
+                v.setLanguage(document.language, document.content)
+                v.setHostDocument(document.uri)      // l'identité du document
+            }
+            if (state.appliedTheme !== state.wantedTheme) {
+                v.applyTheme(state.wantedTheme, state.background)
+                state.appliedTheme = state.wantedTheme   // les encres seulement
+            }
+        },
+        onRelease = { state.detach() },
+    )
+}
+```
+
+**Lecture.** `EditorHostState` est un simple holder (la vue y vit en
+douce — `attach`/`detach`), le recomposeur ne la touche jamais
+directement. Les gestes de l'hôte (recherche, annulation, goto)
+appellent la vue par l'état, jamais par une valeur capturée. Le
+même pont porte `setDocumentChangeListener` pour notifier Compose
+d'un texte changé : la vue reste la source de vérité, l'état Compose
+n'en est qu'un écho.
+
 ## Ce que vous avez déjà, sans rien brancher
 
 - **Coloration L1/L2/L3** : lexeurs JFlex (Java, XML, JSON, Kotlin,

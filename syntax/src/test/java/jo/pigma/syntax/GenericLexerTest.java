@@ -131,6 +131,27 @@ public class GenericLexerTest {
         assertEquals(GenericLexer.IDENTIFIER, lexer.tokenType());
     }
 
+    /** Le profil NEUTRE : rien ne se colore — ni mot-clé, ni chaîne, ni commentaire. */
+    @Test
+    public void plainProfileColorsNothing() {
+        GenericLexer lexer = new GenericLexer(Languages.PLAIN_PROFILE);
+        String text = "if (x) -- note 'chaine' /* bloc";
+        lexer.start(text, 0, text.length(), 0);
+        boolean sawKeyword = false;
+        boolean sawString = false;
+        boolean sawComment = false;
+        while (lexer.tokenType() != Lexer.NO_TOKEN) {
+            int type = lexer.tokenType();
+            sawKeyword |= type == GenericLexer.KEYWORD;
+            sawString |= type == GenericLexer.STRING;
+            sawComment |= type == GenericLexer.COMMENT;
+            lexer.advance();
+        }
+        assertEquals(false, sawKeyword);
+        assertEquals(false, sawString);
+        assertEquals(false, sawComment);
+    }
+
     private static String next(Lexer lexer, CharSequence text) {
         lexer.advance();
         return text.subSequence(lexer.tokenStart(), lexer.tokenEnd()).toString();

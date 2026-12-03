@@ -156,6 +156,39 @@ public final class Languages {
             },
             LanguageSyntax.initialStateOnly());
 
+    /** Profil neutre de la famille générique : ni commentaire, ni
+     * chaîne, ni mot-clé — la frappe se lit sans couleur (la demande
+     * P2 du filet de l'hôte : l'hôte n'y bricole plus son profil
+     * vide pour le texte, le Markdown, l'HTML sans leur langue). */
+    public static final LexerProfile PLAIN_PROFILE = new LexerProfile(
+            "Texte",
+            List.of(),
+            null,
+            null,
+            List.of(),
+            (char) 0,
+            Set.of(),
+            true);
+
+    /** Langage NEUTRE : rien ne se colore (le texte, le journal, le
+     * fichier sans langue — l'hôte y pose le sien quand le langage
+     * manque). */
+    public static final LanguageSyntax PLAIN = new LanguageSyntax(
+            "Texte", List.of("txt", "text", "log"),
+            () -> new GenericLexer(PLAIN_PROFILE),
+            new Scope[] {
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+            },
+            LanguageSyntax.initialStateOnly());
+
     private Languages() {
     }
 
