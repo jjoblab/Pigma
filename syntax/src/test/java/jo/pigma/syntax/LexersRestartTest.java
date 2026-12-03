@@ -84,6 +84,28 @@ public class LexersRestartTest {
         checkRestart(Languages.LUA, "data/lua-reference.lua");
     }
 
+    /**
+     * Le lexeur Python redémarre proprement : les chaînes triples et
+     * les f-gabarits traversent les fenêtres par l'entier d'état.
+     *
+     * @throws IOException si un corpus ne se lit pas
+     */
+    @Test
+    public void pythonRestartsFromInitialLines() throws IOException {
+        checkRestart(Languages.PYTHON, "data/python-reference.py");
+    }
+
+    /**
+     * Le lexeur JavaScript redémarre proprement : les gabarits et les
+     * commentaires de bloc traversent les fenêtres par l'entier d'état.
+     *
+     * @throws IOException si un corpus ne se lit pas
+     */
+    @Test
+    public void javascriptRestartsFromInitialLines() throws IOException {
+        checkRestart(Languages.JAVASCRIPT, "data/javascript-reference.js");
+    }
+
     private void checkRestart(LanguageSyntax language, String corpusName)
             throws IOException {
         String text = Files.readString(LexersGoldenTest.resource(corpusName),

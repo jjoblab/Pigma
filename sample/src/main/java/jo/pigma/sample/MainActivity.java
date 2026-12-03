@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
 
     /** Les étiquettes des onglets de documents. */
     private static final String[] TAB_LABELS =
-            {"Java", "XML", "JSON", "Kotlin", "Lua", "SQL", "Tests"};
+            {"Java", "XML", "JSON", "Kotlin", "Lua", "Python", "JavaScript", "SQL", "Tests"};
 
     /** L'onglet choisi et son texte : l'état sauvegardé s'y pose. */
     private static final String STATE_TAB = "pigma.tab";
@@ -194,6 +194,8 @@ public final class MainActivity extends Activity {
             case "JSON" -> "json";
             case "Kotlin" -> "kt";
             case "Lua" -> "lua";
+            case "Python" -> "py";
+            case "JavaScript" -> "js";
             case "SQL" -> "sql";
             default -> "java";
         };
@@ -212,6 +214,8 @@ public final class MainActivity extends Activity {
             case "JSON" -> "json";
             case "Kotlin" -> "kotlin";
             case "Lua" -> "lua";
+            case "Python" -> "python";
+            case "JavaScript" -> "javascript";
             case "SQL" -> "sql";
             default -> "java";
         };
@@ -613,6 +617,10 @@ public final class MainActivity extends Activity {
                 return DemoTexts.KOTLIN;
             case "Lua":
                 return DemoTexts.LUA;
+            case "Python":
+                return DemoTexts.PYTHON;
+            case "JavaScript":
+                return DemoTexts.JAVASCRIPT;
             case "SQL":
                 return DemoTexts.SQL;
             case "Tests":
@@ -1014,6 +1022,10 @@ public final class MainActivity extends Activity {
             case "Lua":
             case "LUA":
                 return Languages.LUA;
+            case "Python":
+                return Languages.PYTHON;
+            case "JavaScript":
+                return Languages.JAVASCRIPT;
             case "SQL":
                 return Languages.SQL;
             default:

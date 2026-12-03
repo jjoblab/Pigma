@@ -81,6 +81,27 @@ public class LexersGoldenTest {
         checkGolden(Languages.LUA, "lua-reference.lua", "lua-golden.txt");
     }
 
+    /**
+     * Le doré Python se reproduit à l'identique.
+     *
+     * @throws IOException si un fichier ne se lit pas
+     */
+    @Test
+    public void pythonGoldenMatches() throws IOException {
+        checkGolden(Languages.PYTHON, "python-reference.py", "python-golden.txt");
+    }
+
+    /**
+     * Le doré JavaScript se reproduit à l'identique.
+     *
+     * @throws IOException si un fichier ne se lit pas
+     */
+    @Test
+    public void javascriptGoldenMatches() throws IOException {
+        checkGolden(Languages.JAVASCRIPT, "javascript-reference.js",
+                "javascript-golden.txt");
+    }
+
     private void checkGolden(LanguageSyntax language, String referenceName,
             String goldenName) throws IOException {
         String text = Files.readString(resource("data/" + referenceName),

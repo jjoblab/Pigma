@@ -34,11 +34,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: JDK 17
+      - name: JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          # JDK 21 : les tables DFA des lexeurs générés suivent le JDK
+          # qui les produit (le canon des fichiers versionnés vit à
+          # 21 — un 17 y produit des tables divergentes, le contrôle
+          # des lexeurs le crierait) ; le bytecode du dépôt demeure
+          # compilé pour la version du catalogue (17).
+          java-version: "21"
 
       - name: SDK Android (plateforme 35 par sdkmanager du runner)
         run: |

@@ -188,6 +188,75 @@ public final class DemoTexts {
             })
             """;
 
+    public static final String PYTHON = """
+            # Panier d'achats : démonstration Python.
+            import re
+
+            class Panier:
+                \"\"\"Le panier porte ses lignes et leur poids.\"\"\"
+
+                SEUIL = 0b1010_1100
+
+                def __init__(self, nom):
+                    self.nom = nom
+                    self._lignes = {}
+
+                def ajoute(self, cle: str, poids: float = 1.0) -> bool:
+                    if (n := len(cle)) > 3 and cle not in self._lignes:
+                        self._lignes[cle] = poids
+                        return True
+                    raise ValueError(f'la ligne {cle!r} dépasse {n} caractères')
+
+                def notice(self, cle: str) -> str:
+                    # le f-gabarit ouvre une expression, l'expression se lexe comme du code
+                    return (f"la {cle} pèse {self._lignes.get(cle, 0):>{len(cle) + 2}} "
+                            f"sur {sum(self._lignes.values()):.2f} au total")
+
+                def brut(self):
+                    motif = re.compile(r"\\d+\\.\\d*")
+                    octets = b"brut"
+                    triple = '''la notice
+            traverse les lignes'''
+                    return f'''{motif.pattern} et {octets!r} et {triple}'''
+
+                def __iter__(self):
+                    for cle, poids in sorted(self._lignes.items()):
+                        yield cle, poids
+            """;
+
+    public static final String JAVASCRIPT = """
+            // Panier d'achats : démonstration JavaScript.
+            const MOTIF = /^[a-z]+[-_]\\d{2,}$/gi;
+
+            export class Panier extends Base {
+              #lignes = new Map();
+
+              constructor(nom) {
+                super(nom);
+              }
+
+              ajoute(cle, poids = 1.0) {
+                if (!MOTIF.test(cle) || this.#lignes.has(cle)) {
+                  return false;
+                }
+                this.#lignes.set(cle, poids);
+                return true;
+              }
+
+              notice(nom) {
+                const modele = `${nom} porte ${this.#lignes.size} ligne(s) :
+            ${[...this.#lignes.keys()].join(", ")} — et ${`encore ${nom}`}`;
+                let total = 0n;
+                for (const poids of this.#lignes.values()) total += poids;
+                return modele ?? `${total}`;
+              }
+
+              division(a, b) {
+                return a / b;
+              }
+            }
+            """;
+
     /**
      * Gros fichier Java de démonstration, généré : environ deux mille
      * lignes, une ligne monstre au milieu (hors plafond moteur de

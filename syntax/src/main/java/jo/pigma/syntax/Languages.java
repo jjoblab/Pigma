@@ -8,8 +8,10 @@ import java.util.Set;
 import jo.pigma.syntax.generic.GenericLexer;
 import jo.pigma.syntax.generic.LexerProfile;
 import jo.pigma.syntax.lexer.FlexLexerAdapter;
+import jo.pigma.syntax.lexer.JavascriptLexerAdapter;
 import jo.pigma.syntax.lexer.KotlinLexerAdapter;
 import jo.pigma.syntax.lexer.LuaLexerAdapter;
+import jo.pigma.syntax.lexer.PythonLexerAdapter;
 import jo.pigma.syntax.lexers.generated.JavaLexer;
 import jo.pigma.syntax.lexers.generated.JsonLexer;
 import jo.pigma.syntax.lexers.generated.XmlLexer;
@@ -112,6 +114,48 @@ public final class Languages {
                     Scope.of("string.escape"),
                     Scope.of("comment"),
                     Scope.of("comment"),
+                    Scope.of("operator"),
+                    Scope.of("punct"),
+                    null
+            },
+            LanguageSyntax.initialStateOnly());
+
+    /** Langage Python (lexeur généré, chaînes triples et f-chaînes). */
+    public static final LanguageSyntax PYTHON = new LanguageSyntax(
+            "Python", List.of("py", "pyw"),
+            PythonLexerAdapter::new,
+            new Scope[] {
+                    null,
+                    Scope.of("keyword"),
+                    null,
+                    Scope.of("number"),
+                    Scope.of("string"),
+                    Scope.of("string.raw"),
+                    Scope.of("string.escape"),
+                    Scope.of("comment"),
+                    null,
+                    null,
+                    Scope.of("operator"),
+                    Scope.of("punct"),
+                    null
+            },
+            LanguageSyntax.initialStateOnly());
+
+    /** Langage JavaScript (lexeur généré, gabarits et littéraux regex). */
+    public static final LanguageSyntax JAVASCRIPT = new LanguageSyntax(
+            "JavaScript", List.of("js", "mjs"),
+            JavascriptLexerAdapter::new,
+            new Scope[] {
+                    null,
+                    Scope.of("keyword"),
+                    null,
+                    Scope.of("number"),
+                    Scope.of("string"),
+                    Scope.of("string.template"),
+                    Scope.of("string.escape"),
+                    Scope.of("comment"),
+                    Scope.of("comment"),
+                    Scope.of("string.regexp"),
                     Scope.of("operator"),
                     Scope.of("punct"),
                     null
