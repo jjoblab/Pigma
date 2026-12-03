@@ -6,6 +6,8 @@ import jo.pigma.editor.internal.layout.LayoutModel;
 import jo.pigma.editor.folding.StructureGuides;
 import jo.pigma.editor.folding.StructureGuides.Guide;
 import jo.pigma.editor.folding.WrapModel;
+import jo.pigma.editor.changes.LineChange;
+import jo.pigma.editor.changes.LineDiffer;
 import jo.pigma.editor.gutter.Gutter;
 import jo.pigma.editor.gutter.GutterColumns;
 import jo.pigma.editor.gutter.Minimap;
@@ -770,6 +772,18 @@ public final class EditorView extends View {
      */
     private static final int MAX_CLIPBOARD_CHARS = 200_000;
 
+    /** La pause de frappe qui arme le recalcul des barres de changement (ms). */
+    private static final long CHANGE_DEBOUNCE_MILLIS = 250L;
+
+    /** Le plafond de pas du diff de lignes (au-delà : l'intervalle entier se dit remplacé). */
+    private static final int CHANGE_MAX_EDITS = LineDiffer.DEFAULT_MAX_EDITS;
+
+    /** La porte du hors normes : au-delà, les barres de changement se coupent (caractères). */
+    private static final int CHANGE_MAX_CHARS = 2_500_000;
+
+    /** La porte du hors normes : au-delà, les barres de changement se coupent (lignes). */
+    private static final int CHANGE_MAX_LINES = 50_000;
+
     /** La gouttière — les numéros de ligne, au paquet du même nom. */
     private Gutter gutter;
 
@@ -779,6 +793,15 @@ public final class EditorView extends View {
      * chaque dessin, la zone de chaque geste.
      */
     private final GutterColumns columns;
+
+    /** Le texte de RÉFÉRENCE des barres de changement (null : aucune barre). */
+    private String changeBase;
+
+    /** Les étirements changés contre la référence, peints à l'interstice. */
+    private List<LineChange> changeStretches = List.of();
+
+    /** Le recalcul différé des étirements (la pause de frappe l'arme). */
+    private final Runnable changeRecompute = this::recomputeChangeStretches;
 
     /** La minimap — la carte du document au bord droit, ses pastilles d'annulation en tête. */
     private Minimap minimap;
@@ -978,6 +1001,9 @@ public final class EditorView extends View {
             // doit pas chevaucher le dessin qui suit l'édition —
             // l'odomètre l'a vu (moteur 9,2 ms à l'ouverture du gros
             // fichier) — ensureFill, en fin de trame, s'en chargera
+            // LES BARRES DE CHANGEMENT suivent l'édition à distance
+            // (la pause de frappe l'arme — jamais à chaque caractère)
+            scheduleChangeRecompute();
             invalidate();
         }
     };
@@ -2599,6 +2625,12 @@ public final class EditorView extends View {
             return;
         }
         this.language = language;
+        // LA RÉFÉRENCE DES BARRES meurt avec son document : une base
+        // d'un autre texte y peindrait des mensonges (l'hôte la repose
+        // à l'ouverture du nouveau document)
+        removeCallbacks(changeRecompute);
+        changeBase = null;
+        changeStretches = List.of();
         // le fil de fond s'arrête avant le détachement : sa tranche en
         // cours finit sur l'ancien document, le nouveau partira sien
         backgroundFill.stop();
@@ -2880,6 +2912,12 @@ public final class EditorView extends View {
                 + (newBackground & 0xFF) * 11;
         boolean dark = luminance < 12800;
         gutter.setTextColor(dark ? 0xFF8E8E93 : 0xFF8A8A8E);
+        // les barres de changement suivent la luminance : les teintes
+        // claires du fond clair, les teintes sombres du fond sombre
+        gutter.setChangeColors(
+                dark ? 0xFF29A847 : 0xFF34D058,
+                dark ? 0xFFC98A00 : 0xFFFFC44D,
+                dark ? 0xFFDF4A45 : 0xFFFF6B63);
         // le panneau de la gouttière se teinte au fond du thème (la
         // translucence y vit — le texte se lit dessous)
         gutter.setPanelColor(newBackground);
@@ -3010,6 +3048,84 @@ public final class EditorView extends View {
             return;
         }
         minimapEnabled = enabled;
+        invalidate();
+    }
+
+    /**
+     * Le texte de RÉFÉRENCE des barres de changement : ce que le
+     * document disait quand l'hôte l'a pris en charge (le dernier
+     * dépôt chez un hôte qui en connaît un — le texte à l'ouverture
+     * chez un autre). L'hôte le pose à l'ouverture du fichier et le
+     * RE-pose à chaque état qui change la référence (un dépôt posé,
+     * une branche changée) ; {@code null} les retire. La référence
+     * MEURT avec son document : l'ouverture d'un autre document la
+     * range (l'hôte la repose après l'ouverture).
+     *
+     * <p>Les barres vivent à la frappe : le diff court un moment
+     * après la PAUSE (rien ne recourt à chaque caractère — la
+     * hauteur suit la mise en page, les plis compactent), au fil de
+     * la trame, borné par la porte du hors normes (un document
+     * démesuré ne diff jamais) et le plafond de recherche (un
+     * intervalle démesuré se dit remplacé d'une traite). Hors
+     * référence, rien ne se peint.</p>
+     *
+     * @param base le texte de référence, {@code null} pour retirer les barres
+     */
+    public void setChangeBase(String base) {
+        if (java.util.Objects.equals(base, changeBase)) {
+            return;
+        }
+        changeBase = base;
+        removeCallbacks(changeRecompute);
+        if (base == null) {
+            changeStretches = List.of();
+            invalidate();
+            return;
+        }
+        post(changeRecompute);
+    }
+
+    /**
+     * Le nombre d'étirements changés contre la référence — la lecture
+     * de l'hôte (un état peut y dire ses modifications).
+     *
+     * @return le compte des étirements, zéro sans référence
+     */
+    public int changeStretchCount() {
+        return changeStretches.size();
+    }
+
+    /**
+     * Arme le recalcul différé des étirements : la PAUSE de frappe
+     * seule le déclenche (le doigt qui court ne paie pas de diff).
+     */
+    private void scheduleChangeRecompute() {
+        removeCallbacks(changeRecompute);
+        if (changeBase != null) {
+            postDelayed(changeRecompute, CHANGE_DEBOUNCE_MILLIS);
+        }
+    }
+
+    /**
+     * Recalcule les étirements contre la référence : le diff court à
+     * la pause de frappe, au fil de la trame — il ne cède jamais la
+     * main (la révision ne peut y changer sous lui) et ne s'endette
+     * jamais (les portes le bornent : le hors normes ne diff pas,
+     * l'intervalle démesuré se dit remplacé).
+     */
+    private void recomputeChangeStretches() {
+        if (changeBase == null || buffer == null
+                || buffer.length() > CHANGE_MAX_CHARS
+                || buffer.getLineCount() > CHANGE_MAX_LINES) {
+            if (!changeStretches.isEmpty()) {
+                changeStretches = List.of();
+                invalidate();
+            }
+            return;
+        }
+        String text = buffer.getText(0, buffer.length());
+        changeStretches = LineDiffer.lineChanges(
+                changeBase, text, CHANGE_MAX_EDITS);
         invalidate();
     }
 
@@ -6118,6 +6234,66 @@ public final class EditorView extends View {
             if (foldBounds.foldStartsAt(line)) {
                 drawFoldMarker(canvas, line, folds.isFolded(line));
             }
+        }
+        // LES BARRES DE CHANGEMENT par-dessus la colonne : l'interstice
+        // qui leur est réservé les porte, la hauteur suit la mise en
+        // page VISIBLE (les plis compactent)
+        drawChangeStripes(canvas, count);
+    }
+
+    /**
+     * LES BARRES DE CHANGEMENT de la gouttière : chaque étirement
+     * peint sa barre dans l'interstice qui lui est réservé — le vert
+     * de l'ajouté, l'ambre du modifié, de la première à la dernière
+     * ligne VISIBLE de l'étirement ; le chevron rouge de la
+     * suppression vit à la FRONTIÈRE (là où vivaient les lignes
+     * parties : au-dessus de la ligne qui suit, sous la dernière
+     * ligne en fin de document). Un étirement qui naît caché (replié)
+     * ne se peint pas : la référence ne se lit pas à travers un pli.
+     *
+     * @param canvas le canevas de la trame
+     * @param count   le nombre de lignes du document
+     */
+    private void drawChangeStripes(Canvas canvas, int count) {
+        if (changeStretches.isEmpty() || count <= 0) {
+            return;
+        }
+        float cx = columns.stripeCenter(lineNumbersEnabled);
+        for (LineChange change : changeStretches) {
+            if (change.newStart() >= count
+                    && change.kind() != LineChange.Kind.DELETED) {
+                continue;
+            }
+            if (change.newStart() < count && isHidden(change.newStart())) {
+                // la naissance de l'étirement vit sous un pli : la
+                // barre ne se devine pas, elle se montre ou se tait
+                continue;
+            }
+            if (change.kind() == LineChange.Kind.DELETED) {
+                // la FRONTIÈRE : le haut de la ligne qui suit la
+                // disparition, le bas du document si la fin y passait
+                float boundary = change.newStart() >= count
+                        ? getPaddingTop()
+                                + (visibleIndexOf(count - 1) + 1) * lineHeight
+                        : getPaddingTop()
+                                + visibleIndexOf(change.newStart()) * lineHeight;
+                gutter.drawChangeStripe(canvas, Gutter.CHANGE_DELETED, cx,
+                        boundary - lineHeight * 0.3f,
+                        boundary + lineHeight * 0.3f);
+                continue;
+            }
+            int lastLine = Math.min(change.newEnd() - 1, count - 1);
+            float top = getPaddingTop()
+                    + visibleIndexOf(change.newStart()) * lineHeight;
+            float bottom = getPaddingTop()
+                    + (visibleIndexOf(lastLine) + 1) * lineHeight;
+            if (bottom <= top) {
+                continue;
+            }
+            gutter.drawChangeStripe(canvas,
+                    change.kind() == LineChange.Kind.ADDED
+                            ? Gutter.CHANGE_ADDED : Gutter.CHANGE_MODIFIED,
+                    cx, top, bottom);
         }
     }
 

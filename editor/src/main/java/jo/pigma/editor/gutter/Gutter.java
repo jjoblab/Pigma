@@ -67,6 +67,15 @@ public final class Gutter {
      */
     public static final int MARKER_PREVIEW = 5;
 
+    /** Le code de la barre de changement AJOUTÉE (le vert, l'interstice). */
+    public static final int CHANGE_ADDED = 20;
+
+    /** Le code de la barre de changement MODIFIÉE (l'ambre, l'interstice). */
+    public static final int CHANGE_MODIFIED = 21;
+
+    /** Le code du CHEVRON DE SUPPRESSION (le rouge, à la frontière). */
+    public static final int CHANGE_DELETED = 22;
+
     /** Le pli REPLIÉ : le carré au plus (la référence le dessine ainsi). */
     public static final int FOLD_COLLAPSED = 10;
 
@@ -102,6 +111,15 @@ public final class Gutter {
     private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Paint markerGlyph = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** La barre de changement ajoutée (le vert de l'interstice). */
+    private final Paint addedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** La barre de changement modifiée (l'ambre de l'interstice). */
+    private final Paint modifiedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Le chevron de suppression (le rouge de la frontière). */
+    private final Paint deletedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Le panneau : le fond translucide de la gouttière. */
     private final Paint panelPaint = new Paint();
@@ -150,7 +168,25 @@ public final class Gutter {
         foldLinePaint.setColor(0x509E9E9E);
         foldLinePaint.setPathEffect(new DashPathEffect(
                 new float[] { 2.5f * density, 3.0f * density }, 0.0f));
+        // les barres de changement : les teintes claires par défaut (le
+        // thème les reprend à sa luminance)
+        setChangeColors(0xFF34D058, 0xFFFFC44D, 0xFFFF6B63);
         applyStyle();
+    }
+
+    /**
+     * Les couleurs des barres de changement : le vert de l'ajouté,
+     * l'ambre du modifié, le rouge du supprimé — la teinte suit la
+     * luminance du thème (la vue les y pose).
+     *
+     * @param added    la barre de l'ajouté
+     * @param modified la barre du modifié
+     * @param deleted  le chevron de la suppression
+     */
+    public void setChangeColors(int added, int modified, int deleted) {
+        addedPaint.setColor(added);
+        modifiedPaint.setColor(modified);
+        deletedPaint.setColor(deleted);
     }
 
     /**
@@ -430,6 +466,45 @@ public final class Gutter {
                 cx + side * 0.1f, cy + side * 0.28f, markerGlyph);
         canvas.drawLine(cx - side * 0.07f, cy + side * 0.38f,
                 cx + side * 0.07f, cy + side * 0.38f, markerGlyph);
+    }
+
+    /** Le triangle du chevron de suppression, réutilisé à la trame. */
+    private final Path wedgePath = new Path();
+
+    /**
+     * Dessine LA BARRE D'UN CHANGEMENT dans l'interstice qui lui est
+     * réservé : la barre pleine de l'ajouté et du modifié (deux
+     * points et demi de large, de la première à la dernière ligne
+     * visible de l'étirement — la hauteur suit la mise en page, les
+     * plis y compactent), le chevron rouge de la suppression à la
+     * FRONTIÈRE (le triangle pointé, là où vivaient les lignes
+     * parties — la zone donnée y mesure sa hauteur).
+     *
+     * @param canvas le canevas de la trame
+     * @param kind   CHANGE_ADDED, CHANGE_MODIFIED ou CHANGE_DELETED
+     * @param cx     l'abscisse du centre de l'interstice (px écran)
+     * @param top    le bord haut (px écran)
+     * @param bottom le bord bas (px écran)
+     */
+    public void drawChangeStripe(Canvas canvas, int kind, float cx,
+            float top, float bottom) {
+        if (kind == CHANGE_ADDED || kind == CHANGE_MODIFIED) {
+            float half = 1.25f * density;
+            canvas.drawRect(cx - half, top, cx + half,
+                    Math.max(bottom, top + density),
+                    kind == CHANGE_ADDED ? addedPaint : modifiedPaint);
+            return;
+        }
+        if (kind == CHANGE_DELETED) {
+            float halfWidth = 3.0f * density;
+            float mid = (top + bottom) / 2.0f;
+            wedgePath.reset();
+            wedgePath.moveTo(cx - halfWidth, top);
+            wedgePath.lineTo(cx + halfWidth, mid);
+            wedgePath.lineTo(cx - halfWidth, bottom);
+            wedgePath.close();
+            canvas.drawPath(wedgePath, deletedPaint);
+        }
     }
 
     private float dp(int value) {

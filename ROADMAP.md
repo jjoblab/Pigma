@@ -121,8 +121,15 @@ l'ampoule.
 
 | 113 | LES POSITIONS ABSOLUES DANS LA DEMANDE (P-1 de JoIDE, PIGMA-CHANGEMENTS) : `AiRequest` gagne `caret` et `selectionStart` (entiers ABSOLUS dans le tampon, -1 quand absents, la fin se déduit du texte sélectionné ; l'ANCIENNE signature demeure et délègue aux absents — compatibilité source) ; `ContextBuilder.prepare` les pose (le ghost text y trouve son point d'insertion — la complétion en ligne côté hôte se débloque) ; le FILET PAR DÉFAUT reporte la géométrie (le masque change le texte, jamais la position) ; INTEGRATION.md y gagne le mot noir sur blanc du P-2 : QUAND `capabilities()` se relit (à l'ampoule, à la barre, à l'envol, à `refreshEditAction` — jamais besoin de recréer l'assistant) | P-1, P-2 | **fait** | `docs/chantiers/113.md` | `v1.0.2` |
 | 114 | LA GÉOMÉTRIE DÉLIMITÉE DES COLONNES DE LA GOUTTIÈRE (la demande du propriétaire avant les barres de changement) : `GutterColumns` — la source unique des bornes (les icônes [3, 21], le champ des numéros [23, 50] à son budget de quatre glyphes, l'interstice RÉSERVÉ à la barre de changement [52, 56], les plis à 16 dp du filet ; les largeurs 80/52 dp, au moins deux points d'air entre zones voisines) ; UN SEUL GLYPHE par ligne (le point d'arrêt, l'ampoule, la sévérité, l'aperçu — la cascade remplace l'empilement qui se recouvrait) ; le double-tap du point d'arrêt vit explicitement dans le champ des numéros ; le harnais tape la colonne des plis au lieu du pourcent du padding | — | **fait** | `docs/chantiers/114.md` | à pousser |
+| 115 | LES BARRES DE CHANGEMENT (la demande du propriétaire : « quand j'ouvre un fichier, la gouttière doit afficher les fameuses barres », comme Android Studio ou VS Code — SANS nouveau module) : `EditorView.setChangeBase(String)` (le texte de référence, `null` les retire ; la référence MEURT avec son document ; `changeStretchCount()` la lit) ; le paquet `editor.changes` — `LineChange` (l'étirement, la nature DÉDUITE) et `LineDiffer` (Myers rogné tête-queue, le plafond compté DEUX fois — pas et mémoire —, le milieu démesuré se dit REMPLACÉ, les pas consécutifs groupés) ; l'anti-rebond de 250 ms à la pause de frappe, les portes du hors normes (2,5 M caractères, 50 000 lignes) ; `Gutter.drawChangeStripe` à l'interstice réservé (la barre pleine de la première à la dernière ligne VISIBLE, le chevron de suppression à la FRONTIÈRE, la teinte suit la luminance) ; la démo pose la référence à chaque ouverture d'onglet | — | **fait** | `docs/chantiers/115.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-03 — chantier 115 fermé : LES BARRES DE CHANGEMENT — `setChangeBase`
+  pose la référence (l'hôte décide : dernier dépôt ou texte à
+  l'ouverture), Myers rogné et plafonné la diff à la pause de frappe,
+  l'interstice du chantier précédent porte les barres (vert, ambre, le
+  chevron rouge à la frontière) ; la démonstration pose la référence à
+  chaque ouverture d'onglet — la frappe y fait vivre les barres.
 - 2026-12-03 — chantier 114 fermé : LA GÉOMÉTRIE DÉLIMITÉE DES COLONNES —
   `GutterColumns` porte les bornes nommées (le défaut du terrain : un
   numéro à quatre chiffres recouvrait les icônes, l'icône d'aperçu vivait

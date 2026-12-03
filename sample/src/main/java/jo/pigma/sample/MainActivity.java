@@ -333,6 +333,10 @@ public final class MainActivity extends Activity {
         // (l'hôte y vit : le registre et la mémoire sont à lui)
         editorView.openDocument(Languages.JAVA, DemoTexts.JAVA,
                 "Java (démo)", () -> openDocument("Java"));
+        // la RÉFÉRENCE DES BARRES s'y pose pareillement (le texte de
+        // la démo — l'ouvreur d'onglet la pose aux passages, le
+        // démarrage la pose à l'ouverture)
+        editorView.setChangeBase(DemoTexts.JAVA);
         // le premier onglet vit : son document porte son URI (les
         // passages suivants y sauvegarderont son état)
         currentTab = "Java";
@@ -543,6 +547,12 @@ public final class MainActivity extends Activity {
                     name + " (démo)", () -> openDocument(name));
             editorView.setHostDocument(uriOf(name));
         }
+        // LA RÉFÉRENCE DES BARRES DE CHANGEMENT suit l'onglet : le
+        // texte de démonstration y vit la référence (l'onglet rouvre
+        // son état cuit ou frais, la référence demeure le texte de la
+        // démo — les barres vivent à la frappe : le vert de l'ajouté,
+        // l'ambre du modifié, le chevron de la suppression)
+        editorView.setChangeBase(textOf(name));
         // LE SERVEUR SUIT L'ONGLET : la liaison ne parle que le
         // langage de son document — même langage, le document change
         // de côté protocole ; autre langage, la liaison se débranche
