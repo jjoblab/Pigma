@@ -106,7 +106,7 @@ public class ContextBuilderTest {
     }
 
     /**
-     * CHANTIER 113 (P-1 de JoIDE) : LES POSITIONS ABSOLUES voyagent —
+     * La demande de JoIDE (P-1) : LES POSITIONS ABSOLUES voyagent —
      * le caret et le début de sélection se lisent DANS LE TAMPON, pas
      * relatifs au préfixe TRONQUÉ (la coupure du budget se perdait) ;
      * {@code -1} quand elles sont absentes ; la fin de sélection se

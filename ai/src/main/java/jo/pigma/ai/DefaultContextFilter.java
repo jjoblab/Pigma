@@ -46,7 +46,7 @@ public final class DefaultContextFilter implements ContextBuilder.ContextFilter 
      */
     @Override
     public AiRequest filter(AiRequest request) {
-        // CHANTIER 113 : les positions ABSOLUES (caret, début de
+        // Les positions ABSOLUES (caret, début de
         // sélection) se REPORTENT — le filet masque le texte du
         // contexte, jamais la géométrie de la demande (la fin de
         // sélection se déduit de la longueur du texte : masquer la

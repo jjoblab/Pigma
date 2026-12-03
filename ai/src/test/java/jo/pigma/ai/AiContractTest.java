@@ -20,8 +20,8 @@ import static org.junit.Assert.assertTrue;
 public class AiContractTest {
 
     /** La demande : les nuls se vident, les listes se figent, le
-     * budget négatif se refuse, la tâche se exige — et (chantier 113)
-     * les positions ABSOLUES absentes se disent -1, l'ancienne
+     * budget négatif se refuse, la tâche se exige — et les positions
+     * ABSOLUES absentes se disent -1, l'ancienne
      * signature (sans positions) demeure source-compatible. */
     @Test
     public void theRequestNormalizesAndValidates() {
@@ -38,7 +38,7 @@ public class AiContractTest {
         assertEquals("les autres documents nuls se vident", 0,
                 request.otherDocuments().size());
         assertEquals("le budget nul vit", 0, request.maxContextChars());
-        // CHANTIER 113 : l'ancienne signature dit les positions
+        // L'ancienne signature dit les positions
         // ABSENTES — et toute valeur négative s'y ramène
         assertEquals("l'ancienne signature : caret absent", -1,
                 request.caret());
@@ -69,7 +69,7 @@ public class AiContractTest {
 
     /** L'égalité des enregistrements : deux demandes de mêmes
      * valeurs s'égalent (la clef de cache, le test du hôte) — les
-     * POSITIONS (chantier 113) y comptent comme tout le reste. */
+     * POSITIONS y comptent comme tout le reste. */
     @Test
     public void theRecordsEqualByValue() {
         AiDiagnostic one = new AiDiagnostic(AiDiagnostic.Severity.ERROR,
@@ -96,7 +96,7 @@ public class AiContractTest {
                 "pre", "post", "sel", "corrige", diagnostics, "{ }",
                 List.of(new AiDocumentExcerpt("B.java", "class B {}")), 500,
                 43, 30);
-        assertNotEquals("le caret autre diffère (chantier 113)", first,
+        assertNotEquals("le caret autre diffère", first,
                 moved);
         // l'ancienne signature : les positions absentes (-1) s'égalent
         // entre elles — la compatibilité source ne change pas l'égal

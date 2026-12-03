@@ -16,7 +16,7 @@ import java.util.List;
  * du CONTEXTE ; l'instruction et les diagnostics voyagent
  * toujours.</p>
  *
- * <p>CHANTIER 113 (P-1 de JoIDE) : {@code caret} et
+ * <p>La demande de JoIDE (P-1) : {@code caret} et
  * {@code selectionStart} — les positions ABSOLUES dans le tampon
  * ({@code -1} quand absentes). L'hôte qui implémente
  * {@code AiBackend} en avait besoin pour appliquer ses
@@ -103,7 +103,7 @@ public record AiRequest(String requestId, AiTask task, String languageId,
     }
 
     /**
-     * L'ANCIENNE SIGNATURE (avant le chantier 113) : les positions
+     * L'ANCIENNE SIGNATURE : les positions
      * absentes ({@code -1}) — l'hôte qui n'en veut pas continue de
      * construire sans y penser, la compatibilité source se garde.
      *

@@ -208,7 +208,7 @@ public final class ContextBuilder {
                 Math.max(prefixSpan, maxContextChars - suffixSpan));
         String prefix = text.subSequence(from - prefixSpan, from).toString();
         String suffix = text.subSequence(to, to + suffixSpan).toString();
-        // CHANTIER 113 (P-1 de JoIDE) : les positions ABSOLUES voyagent —
+        // La demande de JoIDE (P-1) : les positions ABSOLUES voyagent —
         // l'hôte qui applique ses remplacements (offsets absolus) et plante
         // sa complétion (le caret est le point d'insertion) n'a plus à les
         // déduire d'un préfixe TRONQUÉ (la coupure se perdait au budget) ;
