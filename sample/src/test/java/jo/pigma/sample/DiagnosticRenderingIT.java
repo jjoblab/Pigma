@@ -255,11 +255,11 @@ public final class DiagnosticRenderingIT {
      * LA BARRE ANNULER/RÉTABLIR COIFFE LA MINIMAP : les deux boutons
      * vivent EN HAUT de la région, l'un à côté de l'autre (la demande
      * d'origine — l'avant les portait en colonne latérale, hors de la
-     * bande), et la carte du document vit DESSOUS (sa première
-     * rangée naît sous la barre, rien au-dessus).
+     * bande), et la réglette vit DESSOUS (au défilement seule — le
+     * rail et le pouce n'y naissent pas, rien au-dessus).
      */
     @Test
-    public void minimapBarCapsTheMap() {
+    public void minimapBarCapsTheBand() {
         arrive();
         // la minimap ne vit plus par défaut (le retour du terrain) :
         // l'écran de la carte se pose pour L'ÉPROUVER, l'hôte seul
@@ -287,17 +287,12 @@ public final class DiagnosticRenderingIT {
                 refX, refY);
         assertTrue("le bouton rétablir vit en haut de la bande ("
                 + rightInk + " pixels)", rightInk >= ICON_INK);
-        // LA CARTE VIT DESSOUS : sa première rangée (un tiret du
-        // document) naît SOUS la barre
-        int mapInk = anyInk((int) (bandLeft + 3),
-                (int) (bandLeft + bandWidth - 3),
-                (int) (barHeight + 1), (int) (barHeight + 8 * density),
-                refX, refY);
-        assertTrue("la carte du document vit sous la barre ("
-                + mapInk + " pixels)", mapInk >= 3);
+        // LA RÉGLETTE VIT DESSOUS (au défilement seul — l'approche de
+        // la référence : le rail, les graduations, le pouce ; rien
+        // d'elle ne se peint sans lui, la bande dessous rend son bord
+        // au texte)
         // RIEN AU-DESSUS DE LA BARRE : la bande au-dessus des boutons
-        // demeure au panneau (l'avant y peignait déjà la carte : sa
-        // première rangée y naissait)
+        // demeure au panneau
         int above = anyInk((int) (bandLeft + 4),
                 (int) (bandLeft + bandWidth - 4),
                 1, (int) (8 * density), refX, refY);

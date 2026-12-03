@@ -811,6 +811,24 @@ public final class EditorView extends View {
      * la trouvait envahissante, l'hôte seul la demande). */
     private boolean minimapEnabled = false;
 
+    /** Les graduations de la réglette (la structure lue aux bornes de plis). */
+    private List<Minimap.Tick> scrubberTicks = List.of();
+
+    /** La révision du tampon à laquelle les graduations se sont lues. */
+    private int scrubberTicksRevision = -1;
+
+    /** Le doigt tient-il le pouce de la réglette ? */
+    private boolean scrubDragging;
+
+    /** Le haut du pouce tenu (px, dans le rail). */
+    private float scrubThumbTop;
+
+    /** L'ordonnée du doigt au dernier cran du glissé. */
+    private float scrubLastY;
+
+    /** Le dernier défilement vu par la réglette (l'apparition s'y lit). */
+    private float scrubLastScroll = Float.MIN_VALUE;
+
     /** Les colonnes d'un niveau de tabulation (le taquet de l'hôte —
      * les guides de L2 s'y alignent, le formatage du serveur y règle
      * ses tabulations). La constante vit au berceau, le réglage
@@ -4821,32 +4839,27 @@ public final class EditorView extends View {
                 // LA MINIMAP ET SA BARRE D'ANNULER/RÉTABLIR prennent
                 // leur geste au DOWN : la barre COIFFE la région (les
                 // pastilles y jouent au tap), la carte du document
-                // dessous suit le doigt EN CONTINU (le drag y navigue —
-                // la vue saute à la ligne visée à chaque cran, le
-                // relâchement y reste). LA ZONE SE BORNE À CE QUI SE
-                // DESSINE : la carte ne couvre que la hauteur du
-                // document rendu (un document court ne peint rien
-                // au-dessous — le doigt y retombe sur le texte, le
-                // défaut du terrain où la bande avalait les taps du
-                // vide)
-                float minimapLeft = getWidth() - minimap.width();
-                float minimapBottom = minimap.mapBottom(getHeight(),
-                        buffer.getLineCount());
+                // LA RÉGLETTE DE STRUCTURE : SEUL LE POUCE prend le doigt
+                // (l'approche de l'éditeur de référence : le texte au bord
+                // du rail garde ses taps — la bande ne dévore plus le bord
+                // droit du texte, le défaut du terrain). La BARRE des
+                // pastilles tient SA zone (la barre d'outils ne devient pas
+                // une sélection), le doigt sur la POIGNÉE tient la
+                // réglette : le glissé suivra, la fenêtre avec lui
                 if (minimapEnabled
-                        && event.getX() > minimapLeft
-                        && event.getY() < minimapBottom) {
-                    if (minimap.buttonAt(
-                            event.getX(), event.getY(), getWidth()) < 0
-                            && event.getY() >= minimap.barHeight()) {
-                        // la barre COIFFE la carte : le doigt SUR LA
-                        // BARRE (hors pastille) ne déplace PAS le
-                        // curseur — la barre d'outils consomme sans
-                        // naviguer, la carte vit dessous
-                        touch.holdsMap();
-                        int line = minimap.lineAt(event.getY(), getHeight(),
-                                buffer.getLineCount());
-                        caretTo(buffer.getLineStart(line));
-                    }
+                        && event.getX() > getWidth() - minimap.width()
+                        && event.getY() < minimap.barHeight()) {
+                    return true;
+                }
+                if (minimapEnabled
+                        && minimap.inThumbZone(event.getX(), event.getY(),
+                                getWidth(), getHeight(), scrollY, maxScroll())) {
+                    touch.holdsMap();
+                    scrubDragging = true;
+                    scrubLastY = event.getY();
+                    scrubThumbTop = Minimap.thumbTopFor(
+                            minimap.trackHeight(getHeight()),
+                            minimap.thumbHeight(), scrollY, maxScroll());
                     return true;
                 }
                 // un nouvel appui masque la popup d'info (l'appui long
@@ -4919,11 +4932,20 @@ public final class EditorView extends View {
                     break;
                 }
                 if (touch.isMapDragging()) {
-                    // le doigt tient la carte : la navigation suit à
-                    // CHAQUE cran (la réactivité demandée)
-                    int line = minimap.lineAt(event.getY(), getHeight(),
-                            buffer.getLineCount());
-                    caretTo(buffer.getLineStart(line));
+                    // le doigt tient le POUCE de la réglette : la fenêtre
+                    // suit le VOYAGE du doigt (la poignée ne saute jamais
+                    // au doigt — elle garde sa prise), cran à cran
+                    float trackH = minimap.trackHeight(getHeight());
+                    float thumbH = minimap.thumbHeight();
+                    scrubThumbTop = Math.max(0.0f,
+                            Math.min(trackH - thumbH,
+                                    scrubThumbTop + (event.getY() - scrubLastY)));
+                    scrubLastY = event.getY();
+                    scrollY = clampToRange(
+                            Minimap.scrollForThumb(scrubThumbTop, trackH,
+                                    thumbH, maxScroll()),
+                            0.0f, maxScroll());
+                    invalidate();
                     break;
                 }
                 if (touch.isHandleDragging()) {
@@ -5028,6 +5050,10 @@ public final class EditorView extends View {
                 }
                 break;
             case MotionEvent.ACTION_UP:
+                // le doigt rend le POUCE de la réglette (où qu'il
+                // finisse — la bulle s'éteint, la réglette s'effacera à
+                // son instant)
+                scrubDragging = false;
                 if (downOnInfo) {
                     // le doigt rend : le geste de DÉFILEMENT se
                     // consomme (le corps défilé garde sa popup) ; le
@@ -5115,11 +5141,10 @@ public final class EditorView extends View {
                     requestFocus();
                     touch.forgetTap();
                 } else if (event.getX() > getWidth() - minimap.width()) {
-                    // LA MINIMAP : sa barre d'annulation en tête (le tap
-                    // y joue la pile), la carte du document dessous (le
-                    // curseur y saute à la ligne visée — la fenêtre suit,
-                    // le clavier ne s'y ouvre pas) ; le tap SUR LA BARRE
-                    // hors pastille consomme sans naviguer
+                    // LA BARRE DES PASTILLES en tête de bande (le tap y
+                    // joue la pile) ; la réglette dessous ne prend plus le
+                    // tap — le POUCE seul la tient, le texte au bord du
+                    // rail garde ses taps (l'approche de la référence)
                     requestFocus();
                     int button = minimap.buttonAt(event.getX(), event.getY(),
                             getWidth());
@@ -5130,14 +5155,10 @@ public final class EditorView extends View {
                         break;
                     }
                     if (event.getY() < minimap.barHeight()) {
+                        // le tap sur la barre (hors pastille) se consomme
+                        // sans jouer
                         touch.forgetTap();
                         break;
-                    }
-                    int line = minimap.lineAt(event.getY(), getHeight(),
-                            buffer.getLineCount());
-                    if (line >= 0 && line < buffer.getLineCount()) {
-                        caretTo(buffer.getLineStart(line));
-                        clearComposing();
                     }
                 } else if (event.getX() < getPaddingLeft()) {
                     // la gouttière : la colonne des marqueurs d'abord —
@@ -5838,12 +5859,33 @@ public final class EditorView extends View {
         int lastVisible = lineOfVisibleIndex(
                 (int) ((getHeight() - getPaddingTop() + scrollY) / lineHeight));
         if (minimapEnabled) {
+            // LA RÉGLETTE DE STRUCTURE : le défilement la montre, l'instant
+            // passé il l'efface ; les graduations se relisent aux bornes de
+            // plis au changement du document (jamais à la trame)
+            long nowMillis = android.os.SystemClock.uptimeMillis();
+            boolean justScrolled = scrollY != scrubLastScroll;
+            if (justScrolled) {
+                scrubLastScroll = scrollY;
+                minimap.noteScrolled(nowMillis);
+                // l'effacement à venir s'arme : la trame du fondu partira
+                // seule (l'instant passé, la réglette s'efface)
+                postInvalidateDelayed(minimap.fadeBeginsIn(nowMillis));
+            }
+            if (scrubberTicksRevision != buffer.getRevision()) {
+                scrubberTicks = Minimap.ticksOf(foldBounds,
+                        buffer.getLineCount());
+                scrubberTicksRevision = buffer.getRevision();
+            }
+            float scrubAlpha = minimap.appearAlpha(nowMillis);
+            if (scrubAlpha > 0.0f && scrubAlpha < 1.0f) {
+                invalidate();
+            }
             minimap.setColors(theme.defaultColor(),
                     (themeBackground & 0x00FFFFFF) | 0x14000000, CARET_COLOR);
-            minimap.draw(canvas, getHeight(), getWidth(), firstVisible,
-                    Math.min(lastVisible, buffer.getLineCount() - 1),
-                    buffer.getLineCount(),
-                    line -> buffer.getLineEnd(line) - buffer.getLineStart(line));
+            minimap.draw(canvas, getWidth(), getHeight(), scrollY,
+                    maxScroll(), buffer.getLineCount(), scrubberTicks,
+                    scrubDragging, scrubberBubbleText(firstVisible),
+                    nowMillis);
         }
         // la fenêtre visible est payée : le reste remplit au fil de fond
         ensureFill();
@@ -6325,6 +6367,42 @@ public final class EditorView extends View {
                             ? Gutter.CHANGE_ADDED : Gutter.CHANGE_MODIFIED,
                     cx, top, bottom);
         }
+    }
+
+    /**
+     * Le texte de la BULLE de la réglette : la chaîne des
+     * déclarations qui entourent la ligne du haut de la fenêtre («
+     * Classe › méthode »), la ligne avec — la structure lue aux
+     * graduations (les bornes de plis).
+     *
+     * @param topLine la ligne du haut de la fenêtre
+     * @return le texte de la bulle, la ligne seule hors déclaration
+     */
+    private String scrubberBubbleText(int topLine) {
+        StringBuilder chain = new StringBuilder();
+        for (int want = 0; want <= 2; want++) {
+            Minimap.Tick found = null;
+            for (Minimap.Tick tick : scrubberTicks) {
+                if (tick.level() == want && tick.line() <= topLine
+                        && topLine <= tick.endLine()) {
+                    found = tick;
+                    break;
+                }
+            }
+            if (found == null) {
+                break;
+            }
+            if (chain.length() > 0) {
+                chain.append(" › ");
+            }
+            String head = buffer.getText(buffer.getLineStart(found.line()),
+                    buffer.getLineEnd(found.line())).toString().strip();
+            chain.append(head, 0, Math.min(head.length(), 22));
+        }
+        if (chain.length() == 0) {
+            return Integer.toString(topLine + 1);
+        }
+        return chain + " · " + (topLine + 1);
     }
 
     /**

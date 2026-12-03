@@ -2,32 +2,40 @@ package jo.pigma.editor.gutter;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+import jo.pigma.editor.folding.FoldBounds;
 import jo.pigma.editor.popups.PopupStyle;
 
 /**
- * La MINIMAP (la bande de carte du document à la référence —
- * Android Studio l'hérite du plugin CodeGlance, Sublime l'a
- * popularisée) : chaque ligne du document y vit en une rangée
- * d'environ deux pixels — les caractères y deviennent des tirets à
- * la teinte du texte, les lignes vides respirent. La FENÊTRE
- * courante s'y cadre (le rectangle translucide : ce que l'œil voit
- * du document) ; le doigt y navigue (le tap pose le curseur à la
- * ligne visée, le glissé suit le doigt).
+ * La RÉGLETTE DE STRUCTURE au bord droit (l'approche de l'éditeur de
+ * référence : sa bande de défilement rapide y montre la structure du
+ * document, pas sa photo) : le RAIL fin au bord, les GRADUATIONS des
+ * déclarations le long (les types en long, les membres en court — la
+ * structure se lit d'un coup d'œil), le POUCE qui cadre la fenêtre
+ * courante. La bande N'APPARAÎT qu'au défilement (elle s'efface
+ * d'elle-même un instant après — le document court ne la porte
+ * jamais), le POUCE SEUL prend le doigt (le glissé y déplace la
+ * fenêtre — le texte au bord du rail garde ses taps), et pendant le
+ * glissé la BULLE nomme la déclaration atteinte (« Classe › méthode ·
+ * 120 »).
  *
- * <p>Le panneau vit au bord droit de la vue, COIFFÉ de la barre
- * annuler/rétablir (la demande d'origine, enfin tenue : les deux
- * boutons EN HAUT de la région de la minimap, l'un à côté de
- * l'autre, comme la barre d'outils de la référence AU-DESSUS de sa
- * carte — la carte du document vit dessous, du filet au bas de la
- * vue).</p>
+ * <p>La BARRE DES PASTILLES d'annulation/rétablissement demeure (la
+ * demande d'origine : les deux boutons EN HAUT de la région, l'un à
+ * côté de l'autre) — elle coiffe la bande, la réglette vit dessous.
+ * La géométrie du pouce (le mapping rail-fenêtre et son inverse) et
+ * les graduations (la lecture des bornes de plis) vivent en méthodes
+ * PURES — la preuve s'y écrit sans le canevas.</p>
  */
 public final class Minimap {
 
-    /** La hauteur d'une rangée du document (px). */
-    private static final float ROW_PX = 2.2f;
-
-    /** La largeur de la bande (dp). */
+    /** La largeur de la bande (dp) — la zone tactile du pouce et des pastilles. */
     private static final int WIDTH_DP = 42;
 
     /** Le côté dessiné d'une pastille annuler/rétablir (dp) — deux
@@ -38,20 +46,56 @@ public final class Minimap {
     private static final int BUTTON_GAP_DP = 4;
 
     /** La hauteur de la barre des pastilles (dp) — la barre COIFFE la
-     * carte, la carte vit dessous. */
+     * réglette, la réglette vit dessous. */
     private static final int BAR_DP = 40;
 
     /** La respiration de la barre (dp) — la zone tactile y déborde
      * du bouton dessiné (le doigt vise large). */
     private static final int BAR_PAD_DP = 4;
 
-    /** L'alpha du cadre de la fenêtre courante. */
-    private static final float VIEWPORT_ALPHA = 0.16f;
+    /** L'écart du rail au bord droit (dp). */
+    private static final int RAIL_INSET_DP = 4;
 
-    /** L'alpha d'un tiret de caractère. */
-    private static final float DASH_ALPHA = 0.55f;
+    /** La largeur du rail (dp). */
+    private static final int RAIL_DP = 3;
 
-    /** L'interface des pastilles — la vue y branchera sa pile d'annulation. */
+    /** La longueur d'une graduation de TYPE (dp) — la classe, l'interface. */
+    private static final int TICK_TYPE_DP = 12;
+
+    /** La longueur d'une graduation de MEMBRE (dp) — la méthode, le champ. */
+    private static final int TICK_MEMBER_DP = 7;
+
+    /** L'épaisseur d'une graduation (dp). */
+    private static final int TICK_THICK_DP = 2;
+
+    /** La hauteur du pouce (dp) — une poignée de préhension (le cadre
+     * proportionnel de la fenêtre s'y lit au mapping, pas à la taille). */
+    private static final int THUMB_H_DP = 44;
+
+    /** La largeur du pouce au repos (dp). */
+    private static final int THUMB_W_DP = 4;
+
+    /** La largeur du pouce tenu (dp) — la poignée s'épaissit au doigt. */
+    private static final int THUMB_W_DRAG_DP = 7;
+
+    /** La respiration du rail en tête de bande (dp) — sous la barre des pastilles. */
+    private static final int INSET_TOP_DP = 6;
+
+    /** La respiration du rail en pied de bande (dp). */
+    private static final int INSET_BOTTOM_DP = 18;
+
+    /** L'instant que la réglette demeure après le dernier défilement (ms). */
+    private static final long LINGER_MILLIS = 1_200L;
+
+    /** La durée du fondu de sortie (ms). */
+    private static final long FADE_MILLIS = 260L;
+
+    /** La hauteur de la bulle (dp). */
+    private static final int BUBBLE_H_DP = 44;
+
+    /**
+     * L'interface des pastilles — la vue y branchera sa pile d'annulation.
+     */
     public interface UndoRedoActions {
 
         /** La pile d'annulation vit-elle ? */
@@ -67,11 +111,34 @@ public final class Minimap {
         void redo();
     }
 
+    /**
+     * Une GRADUATION de la réglette : une déclaration qui ouvre un
+     * pli, à sa ligne — la nature s'en déduit du niveau (zéro : un
+     * type ; au-delà : un membre).
+     *
+     * @param line    la ligne de l'en-tête de la déclaration
+     * @param endLine la dernière ligne couverte par son pli
+     * @param level   le niveau d'imbrication (zéro au sommet)
+     */
+    public record Tick(int line, int endLine, int level) {
+
+        /** La graduation est-elle celle d'un TYPE (un sommet de l'arbre) ? */
+        public boolean isType() {
+            return level == 0;
+        }
+    }
+
     private final Paint panelPaint = new Paint();
 
-    private final Paint dashPaint = new Paint();
+    private final Paint railPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    private final Paint viewportPaint = new Paint();
+    private final Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private final Paint bubbleTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Paint buttonPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -81,13 +148,19 @@ public final class Minimap {
 
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    /** Le rectangle de la bulle, réutilisé à la trame (aucune allocation). */
+    private final RectF bubbleRect = new RectF();
+
     private float density = 1.0f;
 
-    /** La couleur du texte du thème (les tirets en prennent la teinte). */
+    /** La couleur du texte du thème (les graduations en prennent la teinte). */
     private int textColor = 0xFF333333;
 
     /** Le fond du panneau (la translucence du thème). */
     private int panelColor = 0x11000000;
+
+    /** L'accent du thème (le pouce, le cadre vif). */
+    private int accentColor = 0xFF1A73E8;
 
     /** Les pastilles d'annulation (l'hôte les pose, null : pas de pastilles). */
     private UndoRedoActions actions;
@@ -98,47 +171,51 @@ public final class Minimap {
     /** Le dernier état du rétablissement (pareillement). */
     private boolean lastCanRedo;
 
+    /** Le dernier défilement vu (ms) — la réglette s'y efface après l'instant. */
+    private long lastMoveMillis = Long.MIN_VALUE;
+
     /**
-     * Une minimap neuve, ses pinceaux propres.
+     * Une réglette neuve, ses pinceaux propres.
      *
      * @param density la densité de l'écran (le dp en pixels)
      */
     public Minimap(float density) {
         this.density = density;
         panelPaint.setStyle(Paint.Style.FILL);
-        viewportPaint.setStyle(Paint.Style.FILL);
         buttonPaint.setStyle(Paint.Style.FILL);
         buttonGlyphPaint.setStyle(Paint.Style.STROKE);
         buttonGlyphPaint.setStrokeWidth(1.8f * density);
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f * density);
+        bubbleTextPaint.setTextSize(13.0f * density);
+        bubblePaint.setStyle(Paint.Style.FILL);
         applyColors();
     }
 
     /**
-     * Les couleurs du thème : les tirets à la teinte du texte, le
-     * panneau translucide, le cadre de fenêtre à l'accent.
+     * Les couleurs du thème : les graduations à la teinte du texte,
+     * le panneau translucide, le pouce et la bulle à l'accent.
      *
      * @param text     la couleur du texte du thème
      * @param panel    le fond du panneau (translucide)
-     * @param accent   l'accent du thème (le cadre, les pastilles vives)
+     * @param accent   l'accent du thème (le pouce, les pastilles vives)
      */
     public void setColors(int text, int panel, int accent) {
         textColor = text;
         panelColor = panel;
+        accentColor = accent;
         applyColors();
-        viewportPaint.setColor((accent & 0x00FFFFFF) | 0x2A000000);
         buttonPaint.setColor((accent & 0x00FFFFFF) | 0x33000000);
     }
 
     /** Reconfigure les pinceaux aux couleurs posées. */
     private void applyColors() {
         panelPaint.setColor(panelColor);
-        dashPaint.setColor((textColor & 0x00FFFFFF)
-                | ((int) (DASH_ALPHA * 255.0f) << 24));
         borderPaint.setColor((textColor & 0x00FFFFFF) | 0x22000000);
         buttonGlyphPaint.setColor(textColor);
         disabledPaint.setColor((textColor & 0x00FFFFFF) | 0x30000000);
+        railPaint.setColor((textColor & 0x00FFFFFF) | 0x30000000);
+        bubbleTextPaint.setColor(textColor);
     }
 
     /**
@@ -151,7 +228,7 @@ public final class Minimap {
         actions = wired;
     }
 
-    /** La largeur de la bande (px — la vue y resserre son padding droit). */
+    /** La largeur de la bande (px — la vue y resserre sa zone tactile). */
     public float width() {
         return dp(WIDTH_DP);
     }
@@ -185,9 +262,9 @@ public final class Minimap {
     }
 
     /**
-     * La hauteur de la BARRE au-dessus de la carte (px) — la carte du
-     * document commence sous elle (zéro quand l'hôte n'a pas branché
-     * ses pastilles : la carte prend alors toute la hauteur).
+     * La hauteur de la BARRE au-dessus de la réglette (px) — la
+     * réglette vit dessous (zéro quand l'hôte n'a pas branché ses
+     * pastilles : la réglette prend alors toute la hauteur).
      */
     public float barHeight() {
         return actions != null ? dp(BAR_DP) : 0.0f;
@@ -197,7 +274,7 @@ public final class Minimap {
      * La pastille touchée s'exécute (le tap de la vue y passe — le
      * retour dit si le geste s'est consommé).
      *
-     * @param which  0 annuler, 1 rétablir
+     * @param which 0 annuler, 1 rétablir
      * @return vrai quand l'action s'est jouée
      */
     public boolean pressButton(int which) {
@@ -216,36 +293,211 @@ public final class Minimap {
     }
 
     /**
-     * Dessine la carte du document : la bande au bord droit (le
-     * panneau translucide), LA BARRE DES PASTILLES EN TÊTE (annuler à
-     * gauche, rétablir à droite — vives quand leurs piles vivent,
-     * éteintes sinon, le filet dessous), puis chaque ligne du
-     * DOCUMENT en un tiret (la largeur du tiret suit la longueur de
-     * la ligne), le cadre de la fenêtre courante par-dessus.
+     * Le défilement vu (la vue l'y dit à chaque trame où la fenêtre
+     * bouge) : la réglette en vit l'instant, elle s'efface après
+     * lui.
      *
-     * @param canvas        le canevas de la trame
-     * @param viewHeight    la hauteur de la vue (px)
-     * @param viewWidth     la largeur de la vue (px)
-     * @param firstLine     la première ligne visible du document
-     * @param lastLine      la dernière ligne visible du document
-     * @param lineCount     le compte de lignes du document
-     * @param lineLength    la longueur de chaque ligne (la vue la lit
-     *                      au tampon — un itérateur indexé)
+     * @param nowMillis l'instant du défilement (ms)
      */
-    public void draw(Canvas canvas, float viewHeight, float viewWidth,
-            int firstLine, int lastLine, int lineCount,
-            LineLength lineLength) {
+    public void noteScrolled(long nowMillis) {
+        lastMoveMillis = nowMillis;
+    }
+
+    /**
+     * La réglette se montre-t-elle à cet instant ? Le doigt qui la
+     * tient la montre, le défilement récent la garde, le repos
+     * l'efface.
+     *
+     * @param nowMillis l'instant (ms)
+     * @return vrai quand la réglette vit à l'écran
+     */
+    public boolean shownAt(long nowMillis) {
+        return lastMoveMillis != Long.MIN_VALUE
+                && nowMillis - lastMoveMillis < LINGER_MILLIS + FADE_MILLIS;
+    }
+
+    /**
+     * La transparence de la réglette à cet instant : pleine pendant
+     * son instant, fondu à sa sortie (l'alpha voyage à l'encre, la
+     * trame suivante anime le fondu).
+     *
+     * @param nowMillis l'instant (ms)
+     * @return l'alpha, zéro quand la réglette s'est effacée
+     */
+    public float appearAlpha(long nowMillis) {
+        if (lastMoveMillis == Long.MIN_VALUE) {
+            return 0.0f;
+        }
+        long since = nowMillis - lastMoveMillis;
+        if (since < LINGER_MILLIS) {
+            return 1.0f;
+        }
+        if (since >= LINGER_MILLIS + FADE_MILLIS) {
+            return 0.0f;
+        }
+        return 1.0f - (since - LINGER_MILLIS) / (float) FADE_MILLIS;
+    }
+
+    /**
+     * L'instant qui reste avant le fondu (ms) : la trame qui l'arme
+     * y peut se préparer à porter le fondu seul (zéro quand le fondu
+     * court déjà, un temps négatif quand la réglette s'est effacée).
+     *
+     * @param nowMillis l'instant (ms)
+     * @return le temps jusqu'au fondu, négatif hors réglette
+     */
+    public long fadeBeginsIn(long nowMillis) {
+        if (lastMoveMillis == Long.MIN_VALUE) {
+            return -1L;
+        }
+        return LINGER_MILLIS - (nowMillis - lastMoveMillis);
+    }
+
+    /**
+     * Le document mérite-t-il la réglette ? Un document plus court
+     * que quelques écrans s'y perdrait (la réglette y serait une
+     * lente façon de faire un petit défilement).
+     *
+     * @param maxScrollY le défilement maximal (px)
+     * @param viewHeight la hauteur de la vue (px)
+     * @return vrai quand le document dépasse une fois et demie l'écran
+     */
+    public static boolean worthShowing(float maxScrollY, float viewHeight) {
+        return viewHeight > 0.0f && maxScrollY >= viewHeight * 1.5f;
+    }
+
+    /**
+     * Le HAUT du pouce : son trajet mappe TOUT le défilement (le
+     * pouce au sommet du rail dit la fenêtre au sommet du document).
+     *
+     * @param trackHeight  la hauteur du rail (px)
+     * @param thumbHeight  la hauteur du pouce (px)
+     * @param scrollY      le défilement courant (px)
+     * @param maxScrollY   le défilement maximal (px)
+     * @return l'ordonnée du haut du pouce (px)
+     */
+    public static float thumbTopFor(float trackHeight, float thumbHeight,
+            float scrollY, float maxScrollY) {
+        float travel = Math.max(0.0f, trackHeight - thumbHeight);
+        if (travel <= 0.0f || maxScrollY <= 0.0f) {
+            return 0.0f;
+        }
+        float ratio = Math.max(0.0f, Math.min(1.0f, scrollY / maxScrollY));
+        return travel * ratio;
+    }
+
+    /**
+     * Le DÉFILEMENT d'un pouce tenu : l'inverse du mapping du haut
+     * (le glissé du pouce s'y convertit en fenêtre).
+     *
+     * @param thumbTop    le haut du pouce (px)
+     * @param trackHeight la hauteur du rail (px)
+     * @param thumbHeight la hauteur du pouce (px)
+     * @param maxScrollY  le défilement maximal (px)
+     * @return le défilement de la fenêtre (px)
+     */
+    public static float scrollForThumb(float thumbTop, float trackHeight,
+            float thumbHeight, float maxScrollY) {
+        float travel = Math.max(0.0f, trackHeight - thumbHeight);
+        if (travel <= 0.0f || maxScrollY <= 0.0f) {
+            return 0.0f;
+        }
+        float ratio = Math.max(0.0f, Math.min(1.0f, thumbTop / travel));
+        return ratio * maxScrollY;
+    }
+
+    /**
+     * Le doigt tient-il le POUCE ? La zone tactile déborde la
+     * poignée dessinée (le doigt vise large) et prend la largeur de
+     * la bande.
+     *
+     * @param x           l'abscisse du doigt (px, coordonnées de la vue)
+     * @param y           l'ordonnée du doigt (px, coordonnées de la vue)
+     * @param viewWidth   la largeur de la vue (px)
+     * @param viewHeight  la hauteur de la vue (px)
+     * @param scrollY     le défilement courant (px)
+     * @param maxScrollY  le défilement maximal (px)
+     * @return vrai quand le doigt tient la poignée
+     */
+    public boolean inThumbZone(float x, float y, float viewWidth,
+            float viewHeight, float scrollY, float maxScrollY) {
+        if (y < barHeight() || x < viewWidth - width()) {
+            return false;
+        }
+        float trackHeight = trackHeight(viewHeight);
+        if (trackHeight <= 0.0f) {
+            return false;
+        }
+        float top = trackTop() + thumbTopFor(trackHeight, thumbHeight(),
+                scrollY, maxScrollY);
+        float pad = dp(6);
+        return y >= top - pad && y <= top + thumbHeight() + pad;
+    }
+
+    /**
+     * Les GRADUATIONS des bornes de plis : chaque en-tête qui ouvre
+     * un pli y vit (sa ligne, sa portée, son niveau d'imbrication —
+     * le sommet de l'arbre est un TYPE, la suite un MEMBRE). La
+     * lecture parcourt les lignes UNE fois, la pile des plis ouverts
+     * y dit les niveaux.
+     *
+     * @param bounds    les bornes de plis du document
+     * @param lineCount le nombre de lignes du document
+     * @return les graduations, dans l'ordre du document
+     */
+    public static List<Tick> ticksOf(FoldBounds bounds, int lineCount) {
+        List<Tick> out = new ArrayList<>();
+        if (bounds == null || lineCount <= 0) {
+            return out;
+        }
+        Deque<Tick> open = new ArrayDeque<>();
+        for (int line = 0; line < lineCount; line++) {
+            while (!open.isEmpty()
+                    && line > open.peekFirst().endLine()) {
+                open.removeFirst();
+            }
+            if (bounds.foldStartsAt(line)) {
+                int end = bounds.foldEndLine(line);
+                if (end < line) {
+                    continue;
+                }
+                Tick tick = new Tick(line, end, open.size());
+                out.add(tick);
+                open.addFirst(tick);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Dessine la bande : la BARRE des pastilles en tête (le fond
+     * translucide, les pastilles vives quand leurs piles vivent, le
+     * filet dessous), puis la RÉGLETTE dessous — le rail, les
+     * graduations, le pouce à sa fenêtre, la bulle au doigt qui
+     * tient.
+     *
+     * @param canvas      le canevas de la trame
+     * @param viewWidth   la largeur de la vue (px)
+     * @param viewHeight  la hauteur de la vue (px)
+     * @param scrollY     le défilement courant (px)
+     * @param maxScrollY  le défilement maximal (px)
+     * @param lineCount   le nombre de lignes du document
+     * @param ticks       les graduations de la structure
+     * @param dragging    le doigt tient-il le pouce
+     * @param bubbleText  le texte de la bulle (null : pas de bulle)
+     * @param nowMillis   l'instant (ms — la transparence s'y lit)
+     */
+    public void draw(Canvas canvas, float viewWidth, float viewHeight,
+            float scrollY, float maxScrollY, int lineCount,
+            List<Tick> ticks, boolean dragging, String bubbleText,
+            long nowMillis) {
         float left = viewWidth - width();
-        float top = 0.0f;
-        // LA CARTE commence SOUS LA BARRE des pastilles (la barre
-        // COIFFE la région — la demande d'origine : les deux boutons
-        // EN HAUT, la carte du document dessous, à la barre d'outils
-        // de la référence au-dessus de sa carte)
-        float mapTop = barHeight();
-        float mapH = Math.max(1.0f, viewHeight - mapTop);
-        canvas.drawRect(left, top, viewWidth, viewHeight, panelPaint);
-        canvas.drawLine(left, top, left, viewHeight, borderPaint);
+        // LA BARRE des pastilles coiffe la bande (le fond translucide
+        // y vit, la réglette dessous vit sur le texte — l'approche de
+        // la référence : pas de panneau sous la réglette, le rail et
+        // ses graduations s'y dessinent seuls)
         if (actions != null) {
+            canvas.drawRect(left, 0.0f, viewWidth, barHeight(), panelPaint);
             lastCanUndo = actions.canUndo();
             lastCanRedo = actions.canRedo();
             float side = dp(BUTTON_DP);
@@ -256,36 +508,100 @@ public final class Minimap {
             drawUndoButton(canvas, firstX + side / 2.0f, rowY, true);
             drawUndoButton(canvas, firstX + side + gap + side / 2.0f,
                     rowY, false);
-            // le filet sous la barre : la séparation de la barre
-            // d'outils et de la carte
-            canvas.drawLine(left, mapTop, viewWidth, mapTop, borderPaint);
+            canvas.drawLine(left, barHeight(), viewWidth, barHeight(),
+                    borderPaint);
         }
-        // la carte se resserre au document ENTIER (chaque ligne y
-        // tient sa rangée — le document plus haut que la carte s'y
-        // comprime, la fenêtre s'y cadre au prorata)
-        float rowH = Math.min(ROW_PX, mapH / Math.max(1, lineCount));
-        float scaleY = lineCount * rowH > mapH
-                ? mapH / (lineCount * rowH) : 1.0f;
-        // les tirets : chaque ligne du document en un trait à sa
-        // longueur (borné à la largeur de la bande)
-        for (int line = 0; line < lineCount; line++) {
-            float y = mapTop + line * rowH * scaleY;
-            if (y > viewHeight) {
-                break;
-            }
-            int length = lineLength.lengthOf(line);
-            if (length <= 0) {
-                continue;
-            }
-            float w = Math.min(width() - dp(6), length * dpF(0.9f));
-            canvas.drawRect(left + dp(3), y, left + dp(3) + w,
-                    y + Math.max(1.0f, rowH - 0.6f), dashPaint);
+        if (lineCount <= 0) {
+            return;
         }
-        // le cadre de la fenêtre courante (ce que l'œil voit)
-        float vpTop = mapTop + firstLine * rowH * scaleY;
-        float vpBottom = mapTop + (lastLine + 1) * rowH * scaleY;
-        canvas.drawRect(left, vpTop, viewWidth,
-                Math.min(viewHeight, vpBottom), viewportPaint);
+        float alpha = dragging ? 1.0f : appearAlpha(nowMillis);
+        if (alpha <= 0.0f && !dragging) {
+            return;
+        }
+        if (!worthShowing(maxScrollY, viewHeight) && !dragging) {
+            return;
+        }
+        drawScrubber(canvas, left, viewHeight, scrollY, maxScrollY,
+                lineCount, ticks, dragging, bubbleText, alpha);
+    }
+
+    /** Le haut du rail (px) — sous la barre des pastilles et sa respiration. */
+    public float trackTop() {
+        return barHeight() + dp(INSET_TOP_DP);
+    }
+
+    /** La hauteur du rail (px) — la bande moins la barre, les respirations. */
+    public float trackHeight(float viewHeight) {
+        return Math.max(0.0f, viewHeight - barHeight() - dp(INSET_TOP_DP)
+                - dp(INSET_BOTTOM_DP));
+    }
+
+    /** La hauteur du pouce (px) — une poignée de préhension. */
+    public float thumbHeight() {
+        return dp(THUMB_H_DP);
+    }
+
+    /** Le rail, les graduations, le pouce et la bulle. */
+    private void drawScrubber(Canvas canvas, float left, float viewHeight,
+            float scrollY, float maxScrollY, int lineCount,
+            List<Tick> ticks, boolean dragging, String bubbleText,
+            float alpha) {
+        float trackTop = barHeight() + dp(INSET_TOP_DP);
+        float trackHeight = trackHeight(viewHeight);
+        if (trackHeight <= 0.0f) {
+            return;
+        }
+        float railX = left + width() - dp(RAIL_INSET_DP) - dp(RAIL_DP);
+        // le rail (la poignée du doigt s'y voit, la structure s'y lit)
+        railPaint.setColor((textColor & 0x00FFFFFF)
+                | ((int) (alpha * 0.30f * 255.0f) << 24));
+        canvas.drawRect(railX, trackTop, railX + dp(RAIL_DP),
+                trackTop + trackHeight, railPaint);
+        // les graduations : chaque déclaration à sa ligne (la portée
+        // du document s'y proportionne), les types en long, les
+        // membres en court
+        for (Tick tick : ticks) {
+            float y = trackTop + tick.line() / (float) lineCount
+                    * trackHeight;
+            float w = dp(tick.isType() ? TICK_TYPE_DP : TICK_MEMBER_DP);
+            tickPaint.setColor((textColor & 0x00FFFFFF)
+                    | ((int) (alpha * (tick.isType() ? 0.90f : 0.55f) * 255.0f)
+                            << 24));
+            canvas.drawRect(railX + dp(RAIL_DP) - w, y,
+                    railX + dp(RAIL_DP), y + dp(TICK_THICK_DP), tickPaint);
+        }
+        // le pouce : la fenêtre courante s'y cadre (une poignée, pas
+        // un cadre — le mapping du rail dit la fenêtre, la taille
+        // dit la prise)
+        float thumbTop = trackTop + thumbTopFor(trackHeight,
+                dp(THUMB_H_DP), scrollY, maxScrollY);
+        float thumbW = dp(dragging ? THUMB_W_DRAG_DP : THUMB_W_DP);
+        thumbPaint.setColor((accentColor & 0x00FFFFFF)
+                | ((int) (alpha * 255.0f) << 24));
+        float x = left + width() - dp(RAIL_INSET_DP) - thumbW;
+        canvas.drawRoundRect(x, thumbTop, x + thumbW,
+                thumbTop + dp(THUMB_H_DP), thumbW / 2.0f, thumbW / 2.0f,
+                thumbPaint);
+        // la bulle du doigt qui tient : la déclaration atteinte s'y
+        // nomme, la ligne avec
+        if (dragging && bubbleText != null && !bubbleText.isEmpty()) {
+            float textW = bubbleTextPaint.measureText(bubbleText);
+            float bubbleW = Math.min(textW + dp(24),
+                    left - dp(16));
+            float bubbleY = Math.max(0.0f,
+                    thumbTop + dp(THUMB_H_DP) / 2.0f - dp(BUBBLE_H_DP) / 2.0f);
+            bubbleRect.set(left - dp(8) - bubbleW, bubbleY,
+                    left - dp(8), bubbleY + dp(BUBBLE_H_DP));
+            bubblePaint.setColor((panelColor & 0x00FFFFFF) | 0xF2000000);
+            canvas.drawRoundRect(bubbleRect, dp(12), dp(12), bubblePaint);
+            float textX = bubbleRect.left
+                    + (bubbleW - textW) / 2.0f;
+            canvas.drawText(bubbleText, textX,
+                    bubbleY + dp(BUBBLE_H_DP) / 2.0f
+                            - (bubbleTextPaint.ascent()
+                            + bubbleTextPaint.descent()) / 2.0f,
+                    bubbleTextPaint);
+        }
     }
 
     /** La pastille d'annulation ou de rétablissement (la flèche recourbée) :
@@ -304,13 +620,11 @@ public final class Minimap {
         // la flèche recourbée de la référence : l'arc qui revient
         // (annuler) ou repart (rétablir), la pointe au bout
         float r = side * 0.26f;
-        // l'arc se dessine au COMPAS (le Path l'arcTo — le stub du
-        // harnais n'a pas drawArc, le Path y vit) : la courbe qui
+        // l'arc se dessine au COMPAS (le Path l'arcTo) : la courbe qui
         // revient (annuler) ou repart (rétablir)
         float arcCx = cx + (undo ? -r * 0.2f : r * 0.2f);
-        android.graphics.RectF oval = new android.graphics.RectF(
-                arcCx - r, cy - r, arcCx + r, cy + r);
-        android.graphics.Path arc = new android.graphics.Path();
+        RectF oval = new RectF(arcCx - r, cy - r, arcCx + r, cy + r);
+        Path arc = new Path();
         if (undo) {
             arc.arcTo(oval, 180.0f, 160.0f, false);
         } else {
@@ -319,7 +633,7 @@ public final class Minimap {
         canvas.drawPath(arc, glyph);
         // la pointe de la flèche (le petit triangle au bout de l'arc)
         float tipX = undo ? cx - r * 1.2f : cx + r * 1.2f;
-        android.graphics.Path head = new android.graphics.Path();
+        Path head = new Path();
         head.moveTo(tipX, cy - r * 0.8f);
         head.lineTo(tipX + (undo ? dp(5) : -dp(5)), cy - r * 0.5f);
         head.lineTo(tipX + (undo ? dp(1) : -dp(1)), cy - r * 1.2f);
@@ -327,62 +641,7 @@ public final class Minimap {
         canvas.drawPath(head, glyph);
     }
 
-    /** La lecture des longueurs de lignes — la vue la fournit au tampon. */
-    public interface LineLength {
-
-        /**
-         * La longueur d'une ligne (sans sa fin de ligne).
-         *
-         * @param line l'indice de la ligne
-         * @return sa longueur en caractères
-         */
-        int lengthOf(int line);
-    }
-
-    /**
-     * Le bas de la carte dessinée : le document rendu s'y arrête, la
-     * barre comprise (un document court ne peint rien au-dessous — la
-     * zone tactile s'y borne, le doigt y retombe sur le texte).
-     *
-     * @param viewHeight la hauteur de la vue
-     * @param lineCount  le nombre de lignes du document
-     * @return l'ordonnée du bas du document rendu
-     */
-    public float mapBottom(float viewHeight, int lineCount) {
-        float mapTop = barHeight();
-        float mapH = Math.max(1.0f, viewHeight - mapTop);
-        float rowH = Math.min(ROW_PX, mapH / Math.max(1, lineCount));
-        float scaleY = lineCount * rowH > mapH
-                ? mapH / (lineCount * rowH) : 1.0f;
-        return Math.min(viewHeight, mapTop + lineCount * rowH * scaleY);
-    }
-
-    /**
-     * La ligne du document au doigt (le tap de la vue y convertit —
-     * le curseur y saute) : la carte vit SOUS LA BARRE, l'ordonnée s'y
-     * convertit.
-     *
-     * @param y          l'ordonnée du doigt (px, coordonnées de la vue)
-     * @param viewHeight la hauteur de la vue (px)
-     * @param lineCount  le compte de lignes du document
-     * @return l'indice de ligne visé, borné
-     */
-    public int lineAt(float y, float viewHeight, int lineCount) {
-        float mapTop = barHeight();
-        float mapH = Math.max(1.0f, viewHeight - mapTop);
-        float rowH = Math.min(ROW_PX, mapH / Math.max(1, lineCount));
-        float scaleY = lineCount * rowH > mapH
-                ? mapH / (lineCount * rowH) : 1.0f;
-        int line = (int) ((y - mapTop) / (rowH * scaleY));
-        return Math.max(0, Math.min(lineCount - 1, line));
-    }
-
     private float dp(int value) {
-        return value * density;
-    }
-
-    /** Le dp fractionnaire (les tirets y respirent à 0,9 dp par caractère). */
-    private float dpF(float value) {
         return value * density;
     }
 }
