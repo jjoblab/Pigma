@@ -1,5 +1,8 @@
 package jo.pigma.syntax;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.Test;
 
 import jo.pigma.syntax.generic.GenericLexer;
@@ -150,6 +153,63 @@ public class GenericLexerTest {
         assertEquals(false, sawKeyword);
         assertEquals(false, sawString);
         assertEquals(false, sawComment);
+    }
+
+    /**
+     * Les langages de la longue traîne : chaque profil livré y teinte
+     * son mot-clé, son commentaire et sa chaîne — la table de la
+     * famille ({@link GenericLexer#FAMILY_SCOPES}) arme les
+     * descripteurs sans copie, le descripteur sert la portée juste
+     * (le commentaire de bloc ouvre et referme, deux jetons — le
+     * comportement documenté du moteur).
+     */
+    @Test
+    public void deliveredProfilesPaintTheirKind() {
+        assertScopes(Languages.C, "int x = 42; /* note */",
+                "keyword,-,operator,number,punct,comment,comment,comment");
+        assertScopes(Languages.CPP, "const bool b = true; // oui",
+                "keyword,keyword,-,operator,keyword,punct,comment");
+        assertScopes(Languages.CSHARP, "public string Nom { get; }",
+                "keyword,keyword,-,punct,keyword,punct,punct");
+        assertScopes(Languages.GO, "func main() { var s = `brut` }",
+                "keyword,-,punct,punct,punct,keyword,-,operator,string,punct");
+        assertScopes(Languages.RUST, "let n: u32 = 42; // note",
+                "keyword,-,punct,-,operator,number,punct,comment");
+        assertScopes(Languages.SWIFT, "let x: Int = 42",
+                "keyword,-,punct,-,operator,number");
+        assertScopes(Languages.PHP, "function f($x) { return 'oui'; }",
+                "keyword,-,punct,-,punct,punct,keyword,string,punct,punct");
+        assertScopes(Languages.RUBY, "def nom; return nil; end",
+                "keyword,-,punct,keyword,keyword,punct,keyword");
+        assertScopes(Languages.SHELL, "echo \"un\" # note",
+                "keyword,string,comment");
+        assertScopes(Languages.YAML, "cle: true # note",
+                "-,punct,keyword,comment");
+        assertScopes(Languages.TOML, "cle = true # note",
+                "-,operator,keyword,comment");
+        assertScopes(Languages.INI, "cle = \"un\" ; note",
+                "-,operator,string,comment");
+    }
+
+    /**
+     * Les portées (le nom, « - » le neutre) des jetons hors blancs
+     * d'une ligne, lues au descripteur du langage.
+     */
+    private static void assertScopes(LanguageSyntax language, String text,
+            String expected) {
+        List<String> scopes = new ArrayList<>();
+        Lexer lexer = language.newLexer();
+        lexer.start(text, 0, text.length(), 0);
+        lexer.advance();
+        while (lexer.tokenType() != Lexer.NO_TOKEN) {
+            if (lexer.tokenType() != GenericLexer.WHITESPACE) {
+                Scope scope = language.scopeOf(lexer.tokenType());
+                scopes.add(scope == null ? "-" : scope.name());
+            }
+            lexer.advance();
+        }
+        assertEquals("les portées de la ligne " + text, expected,
+                String.join(",", scopes));
     }
 
     private static String next(Lexer lexer, CharSequence text) {

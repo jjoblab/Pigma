@@ -104,6 +104,44 @@ tranches annulables (un fichier de 52 000 lignes ouvre en ~12 ms,
 le fond finit sans bloquer l'interface). Lire le texte :
 `editor.getBuffer().toString()`.
 
+### Les langages livrés (la longue traîne, chantier 128)
+
+Les lexeurs dédiés servent Java, XML, JSON, Kotlin, Lua, Python,
+JavaScript, HTML et CSS — le JavaScript arme AUSSI TypeScript
+(`Languages.TYPESCRIPT`, extensions `ts`/`mts`/`cts` : les gabarits,
+les regex et les types s'y lisent ; les mots contextuels `type`,
+`is`, `module` y demeurent non teintés — `.type` reste une
+propriété). La famille générique armée d'un profil sert la longue
+traîne sans description dédiée : SQL, le texte neutre, C, C++, C#,
+Go, Rust, Swift, PHP, Ruby, Shell, YAML, TOML, INI —
+`Languages.byFileName("build.gradle.kts")` y trouve le sien.
+
+VOTRE langage se profile en pure donnée (commentaires, chaînes,
+mots-clés) :
+
+```java
+import jo.pigma.syntax.LanguageSyntax;
+import jo.pigma.syntax.generic.GenericLexer;
+import jo.pigma.syntax.generic.LexerProfile;
+
+// la table des portées vit avec le lexeur qu'elle sert : la
+// FAMILLE la publie (FAMILY_SCOPES — le filet de l'hôte n'y copie
+// plus la sienne), le descripteur la clone à l'armement
+LexerProfile MON_PROFIL = new LexerProfile(
+        "Tsql",                      // nom affichable
+        java.util.List.of("--"),     // commentaires de fin de ligne
+        "/*", "*/",                  // commentaire de bloc (ou null, null)
+        java.util.List.of("''"),     // paires de chaîne (2 caractères)
+        (char) 0,                    // l'échappement (0 : aucun)
+        java.util.Set.of("select"),  // les mots-clés
+        false);                      // la casse des mots-clés
+LanguageSyntax MON_LANGAGE = new LanguageSyntax(
+        "Tsql", java.util.List.of("tsql"),
+        () -> new GenericLexer(MON_PROFIL),
+        GenericLexer.FAMILY_SCOPES,   // la table de la famille, partagée
+        LanguageSyntax.initialStateOnly());
+```
+
 ### Plusieurs documents, un éditeur (A3)
 
 Un hôte à onglets partage UNE vue entre plusieurs documents :
@@ -151,15 +189,20 @@ editor.setSoftWrap(true);             // le retour à la ligne
 editor.setMinimapEnabled(true);      // la carte du document au bord droit
 editor.setTabSize(4);                // le taquet : guides et formatage serveur
 editor.setLineNumbersEnabled(false);  // la numérotation (marqueurs et plis restent)
+editor.setStickyLinesShown(false);    // les en-têtes épinglés au défilement
 ```
 
 `setTabSize` borne son compte (2 à 8 — un réglage importé n'y casse
 jamais le dessin) : les guides de structure s'y réalignent, le
 formatage du serveur y règle ses tabulations. `setLineNumbersEnabled`
 ne touche QUE la colonne des numéros — l'erreur, l'ampoule, le point
-d'arrêt et les plis y restent (vingt dp rendus au texte). La valeur
-courante se relit : `getTextSizeSp()`, `isSoftWrap()`,
-`isMinimapEnabled()`, `tabSize()`, `isLineNumbersEnabled()`.
+d'arrêt et les plis y restent (vingt dp rendus au texte).
+`setStickyLinesShown` retire le bandeau épinglé (posé par défaut :
+pendant le défilement, les blocs englobants de la première ligne
+visible se posent au sommet — le tap d'un rang y ramène son
+en-tête). La valeur courante se relit : `getTextSizeSp()`,
+`isSoftWrap()`, `isMinimapEnabled()`, `tabSize()`,
+`isLineNumbersEnabled()`, `isStickyLinesShown()`.
 
 ## 5. Le serveur de langage (facultatif, trois lignes)
 
@@ -318,10 +361,23 @@ même pont porte `setDocumentChangeListener` pour notifier Compose
 d'un texte changé : la vue reste la source de vérité, l'état Compose
 n'en est qu'un écho.
 
+**Le chevauchement des écouteurs (la demande du filet).**
+`setDocumentChangeListener(Runnable)` et `addTextListener(TextListener)`
+côtoient le même texte : le PREMIER est le crochet à UN réceptacle
+(l'appel séquentiel, le dernier posé y gagne — le pont Compose s'y
+branche), le SECOND accumule SES écouteurs (`beforeTextChanged` pour
+les filtres en vol, `onTextChanged` au fil du texte — l'annulation,
+l'assiette du marqueur sale s'y lisent). Un hôte qui veut TOUT voit
+toujours `buffer.getRevision()` croître : c'est la vérité du voyage,
+les deux canaux n'en sont que des échos.
+
 ## Ce que vous avez déjà, sans rien brancher
 
 - **Coloration L1/L2/L3** : lexeurs JFlex (Java, XML, JSON, Kotlin,
-  Lua, SQL), pliage de blocs, annotateur sémantique Java.
+  Lua, Python, JavaScript, HTML, CSS — le JavaScript arme aussi
+  TypeScript), la famille générique armée de ses profils (SQL, texte
+  neutre, C, C++, C#, Go, Rust, Swift, PHP, Ruby, Shell, YAML, TOML,
+  INI), pliage de blocs, annotateur sémantique Java.
 - **L'édition** : annulation/rétablissement groupé, sélection au
   doigt avec poignées et loupe, double-tap au mot, traîné-déposé,
   copier/couper/coller par la barre de sélection.
@@ -329,18 +385,25 @@ n'en est qu'un écho.
   points d'arrêt), minimap avec pastilles annuler/rétablir
   (`setMinimapEnabled(true)` la pose — elle ne vit plus par défaut,
   l'hôte seul la demande), recherche/remplacement (feuille basse),
-  aller-à la ligne.
+  aller-à la ligne, en-têtes épinglés au défilement (le « sticky
+  line » — `setStickyLinesShown(false)` les retire).
 - **Le clavier** : connexion IME complète (composition, accents,
   claviers par événements), complétion qui survit à la frappe,
   signature des appels, documentation au survol.
 - **Les thèmes hôtes** : `setPopupStyle(PopupStyle.builder()...)`
   règle l'apparence des popups ; la gouttière, les guides et la
-  minimap suivent le thème posé.
+  minimap suivent le thème posé. NOTE : un style posé n'est pas un
+  style figé — `applyTheme(...)` RE-TEINTE les pastilles posées par
+  votre style (la lisibilité l'exige sur le nouveau fond : le
+  bandeau épinglé et le filet suivent pareil), le reste de votre
+  style demeure.
 
 ## L'écran de démonstration
 
 Le module `:sample` du dépôt montre tout, câblé dans un écran
-Material réel : onglets de six langages, tiroir de thèmes, feuille
+Material réel : onglets de douze langages (Java, XML, HTML, CSS,
+JSON, Kotlin, Lua, Python, JavaScript, TypeScript, SQL, tests),
+tiroir de thèmes, feuille
 basse de mesures, serveur LSP de démonstration en processus,
 serveur Lua natif par processus. `./gradlew :sample:assembleDebug`
 produit l'APK à installer.
@@ -349,5 +412,5 @@ produit l'APK à installer.
 
 - `docs/ARCHITECTURE.md` — les six modules et leurs invariants.
 - `docs/chantiers/` — le journal des fonctionnalités, chantier par
-  chantier (63 chantiers documentés).
+  chantier (126 chantiers documentés).
 - `ROADMAP.md` — ce qui est fait, ce qui vient.

@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
 
     /** Les étiquettes des onglets de documents. */
     private static final String[] TAB_LABELS =
-            {"Java", "XML", "HTML", "CSS", "JSON", "Kotlin", "Lua", "Python", "JavaScript", "SQL", "Tests"};
+            {"Java", "XML", "HTML", "CSS", "JSON", "Kotlin", "Lua", "Python", "JavaScript", "TypeScript", "SQL", "Tests"};
 
     /** L'indice de l'onglet Tests (le harnais le demande — le dernier de la rangée). */
     static int testsTabIndex() {
@@ -203,6 +203,7 @@ public final class MainActivity extends Activity {
             case "Lua" -> "lua";
             case "Python" -> "py";
             case "JavaScript" -> "js";
+            case "TypeScript" -> "ts";
             case "SQL" -> "sql";
             default -> "java";
         };
@@ -225,6 +226,7 @@ public final class MainActivity extends Activity {
             case "Lua" -> "lua";
             case "Python" -> "python";
             case "JavaScript" -> "javascript";
+            case "TypeScript" -> "typescript";
             case "SQL" -> "sql";
             default -> "java";
         };
@@ -630,6 +632,8 @@ public final class MainActivity extends Activity {
                 return DemoTexts.PYTHON;
             case "JavaScript":
                 return DemoTexts.JAVASCRIPT;
+            case "TypeScript":
+                return DemoTexts.TYPESCRIPT;
             case "HTML":
                 return DemoTexts.HTML;
             case "CSS":
@@ -1039,6 +1043,8 @@ public final class MainActivity extends Activity {
                 return Languages.PYTHON;
             case "JavaScript":
                 return Languages.JAVASCRIPT;
+            case "TypeScript":
+                return Languages.TYPESCRIPT;
             case "HTML":
                 return Languages.HTML;
             case "CSS":

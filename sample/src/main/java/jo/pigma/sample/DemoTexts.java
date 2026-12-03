@@ -93,6 +93,36 @@ public final class DemoTexts {
             }
             """;
 
+    /** Démonstration TypeScript : les mots propres du langage (le
+     * lexeur JavaScript armé), les gabarits, les regex, les types. */
+    public static final String TYPESCRIPT = """
+            declare namespace Comptes {
+                interface Entree {
+                    readonly id: number;
+                    nom: string;
+                    etiquettes?: string[];
+                }
+
+                enum Etat {
+                    Ouvert,
+                    Ferme
+                }
+            }
+
+            abstract class Registre<T extends object> implements Iterable<T> {
+                protected entrees: Map<string, T> = new Map();
+
+                abstract filtre(entree: T): boolean;
+
+                compte(cle: string): number {
+                    const motif = /[\\s,]+/g;
+                    return `entree : ${cle} (${this.entrees.size})`.split(motif).length;
+                }
+            }
+
+            const etat = Comptes.Etat.Ferme as number satisfies number;
+            """;
+
     /** Démonstration SQL : mots-clés sans casse, commentaires, chaîne. */
     public static final String SQL = """
             -- requête de démonstration (famille générique)

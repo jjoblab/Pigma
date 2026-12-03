@@ -2,6 +2,7 @@ package jo.pigma.syntax.generic;
 
 import java.util.Objects;
 
+import jo.pigma.syntax.Scope;
 import jo.pigma.syntax.lexer.Lexer;
 
 /**
@@ -38,6 +39,25 @@ public final class GenericLexer implements Lexer {
     public static final int PUNCT = 7;
     /** Type des blancs. */
     public static final int WHITESPACE = 8;
+
+    /**
+     * La table des portées de la famille générique : une portée par
+     * type de jeton (l'indice du tableau est le type), prête à armer
+     * un descripteur — l'hôte n'y copie plus la sienne (la demande du
+     * filet de l'hôte : « la table vit avec le lexeur qu'elle sert »).
+     * La table ne se mute pas ; le descripteur la clone à l'armement.
+     */
+    public static final Scope[] FAMILY_SCOPES = {
+            null,
+            Scope.of("keyword"),
+            null,
+            Scope.of("number"),
+            Scope.of("string"),
+            Scope.of("comment"),
+            Scope.of("operator"),
+            Scope.of("punct"),
+            null
+    };
 
     /** État : code (seul état redémarrable). */
     public static final int STATE_CODE = 0;

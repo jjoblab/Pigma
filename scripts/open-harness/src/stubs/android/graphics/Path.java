@@ -42,4 +42,12 @@ public final class Path {
     public void close() {
         ops++;
     }
+
+    /**
+     * Le chemin revient au neuf : les segments posés se perdent,
+     * le chemin se retracera du prochain départ.
+     */
+    public void reset() {
+        ops = 0;
+    }
 }

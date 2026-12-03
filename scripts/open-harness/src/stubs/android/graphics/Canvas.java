@@ -262,6 +262,22 @@ public final class Canvas {
     }
 
     /**
+     * Dessine une TRANCHE de texte : les bornes la découpent, la
+     * tranche se dessine comme le texte entier qu'elle est.
+     *
+     * @param text  texte porteur
+     * @param start début de la tranche (inclu)
+     * @param end   fin de la tranche (exclue)
+     * @param x     abscisse (espace courant)
+     * @param y     ligne de base (espace courant)
+     * @param paint pinceau
+     */
+    public void drawText(String text, int start, int end, float x, float y,
+            Paint paint) {
+        drawText(text.substring(start, end), x, y, paint);
+    }
+
+    /**
      * Pose un crochet qui court au premier texte dessiné (il se retire
      * seul) — le harnais y provoque un ramasse-miettes AU MILIEU d'une
      * trame, pour vérifier que l'odomètre l'attribue à la pire.

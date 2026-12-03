@@ -284,7 +284,7 @@ public final class OpenHarness {
         // le Lua y vit pareil : « loc » y porte « local » (la
         // complétion de base suit le langage ouvert — l'onglet y
         // porte le document Lua)
-        activity.harnessSelectTab(4);
+        activity.harnessSelectTab(6);
         frame();
         View.harnessDrain(1_000L);
         editor.awaitBackgroundFill(10_000L);
@@ -3827,8 +3827,11 @@ public final class OpenHarness {
                 activity.harnessDrawer();
         com.google.android.material.bottomsheet.BottomSheetBehavior<?> sheet =
                 activity.harnessSheetBehavior();
+        // la barre vit au complet : douze onglets (Java, XML, HTML,
+        // CSS, JSON, Kotlin, Lua, Python, JavaScript, TypeScript,
+        // SQL, tests — le compte suit TAB_LABELS du sample)
         check("la barre d'onglets vit à l'écran",
-                tabs != null && tabs.getTabCount() == 6);
+                tabs != null && tabs.getTabCount() == 12);
         check("l'onglet Java est le choix courant",
                 activity.selectedTabIndex() == 0
                         && "Java".contentEquals(tabs.getTabAt(0).getText()));
@@ -4203,15 +4206,24 @@ public final class OpenHarness {
      * @param fillTimeoutMillis la borne d'attente du fond
      */
     private static void openLanguage(String label, long fillTimeoutMillis) {
-        String[] onglets = {"Java", "XML", "JSON", "Kotlin", "Lua", "SQL"};
-        for (int at = 0; at < onglets.length; at++) {
-            if (label.contentEquals(onglets[at])) {
-                if (activity.selectedTabIndex() == at) {
-                    activity.harnessReopenCurrent();
-                } else {
-                    activity.harnessSelectTab(at);
-                }
-                break;
+        // les indices des onglets de la démo : la barre y vit dans
+        // l'ordre du sample (HTML, CSS, Python, JavaScript,
+        // TypeScript s'y sont posés depuis l'écriture originale —
+        // les indices se récalent à chaque onglet nouveau)
+        int at = switch (label) {
+            case "Java" -> 0;
+            case "XML" -> 1;
+            case "JSON" -> 4;
+            case "Kotlin" -> 5;
+            case "Lua" -> 6;
+            case "SQL" -> 10;
+            default -> -1;
+        };
+        if (at >= 0) {
+            if (activity.selectedTabIndex() == at) {
+                activity.harnessReopenCurrent();
+            } else {
+                activity.harnessSelectTab(at);
             }
         }
         if (label.contentEquals("Gros") || label.contentEquals("50k l.")

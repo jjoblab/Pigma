@@ -172,6 +172,16 @@ public class View {
     }
 
     /**
+     * Programme un invalide à échéance (à l'horloge virtuelle) —
+     * l'invalide différé des trames de repos.
+     *
+     * @param delayMillis l'échéance en millisecondes
+     */
+    public void postInvalidateDelayed(long delayMillis) {
+        postDelayed(this::invalidate, delayMillis);
+    }
+
+    /**
      * Retire les programmations d'une suite.
      *
      * @param action la suite à retirer

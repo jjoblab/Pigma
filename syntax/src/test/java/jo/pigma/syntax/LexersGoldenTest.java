@@ -103,6 +103,17 @@ public class LexersGoldenTest {
     }
 
     /**
+     * Le doré TypeScript se reproduit à l'identique.
+     *
+     * @throws IOException si un fichier ne se lit pas
+     */
+    @Test
+    public void typescriptGoldenMatches() throws IOException {
+        checkGolden(Languages.TYPESCRIPT, "typescript-reference.ts",
+                "typescript-golden.txt");
+    }
+
+    /**
      * Le doré HTML se reproduit à l'identique.
      *
      * @throws IOException si un fichier ne se lit pas

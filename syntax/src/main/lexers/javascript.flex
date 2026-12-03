@@ -165,7 +165,11 @@ Keyword = async | await | break | case | catch | class | const |
            if | import | in | instanceof | let | new | null | of |
            return | set | static | super | switch | this | throw |
            true | try | typeof | undefined | var | void | while |
-           with | yield
+           with | yield |
+           abstract | accessor | as | asserts | declare | enum |
+           implements | infer | interface | keyof | namespace |
+           override | private | protected | public | readonly |
+           satisfies
 
 DecDigits = [0-9] [0-9_]*
 Exponent = [eE] [+\-]? {DecDigits}

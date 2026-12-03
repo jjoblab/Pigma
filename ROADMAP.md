@@ -459,3 +459,15 @@ l'ampoule.
   vit aux tests du sample, D1/R2 réglés dedans. Le check complet
   exige `--max-workers=1` dans le bac (4 Go : le démon et le test
   du vrai cadre s'entre-tuent sinon).
+- 2026-12-03 — chantiers 128-130 fermés : la longue traîne des
+  langages (douze profils génériques : C, C++, C#, Go, Rust, Swift,
+  PHP, Ruby, Shell, YAML, TOML, INI ; TypeScript par le lexeur
+  JavaScript armé des mots propres ; `GenericLexer.FAMILY_SCOPES`
+  public — le « En retour » du filet ; `byFileName` complet, la
+  lacune Python/JS/HTML/CSS/PLAIN corrigée), les preuves des
+  lectures 126-127 (`ReadingsIT` : la casse de la recherche, les
+  entrées de diagnostic, la composition IME, le mot propre du
+  blame à l'encre), et les en-têtes épinglés au défilement (le
+  « sticky line » : `folding/StickyLines` + le bandeau dans la
+  vue, le tap d'un rang y ramène son en-tête,
+  `setStickyLinesShown` le règle).

@@ -237,6 +237,41 @@ public class Paint {
     }
 
     /**
+     * La montée conseillée de la police courante (négative, au-dessus
+     * de la ligne de base) — la même lecture que les métriques.
+     *
+     * @return la montée en pixels
+     */
+    public float ascent() {
+        return -0.80f * textSize;
+    }
+
+    /**
+     * La descente conseillée de la police courante (positive, sous
+     * la ligne de base) — la même lecture que les métriques.
+     *
+     * @return la descente en pixels
+     */
+    public float descent() {
+        return 0.20f * textSize;
+    }
+
+    /**
+     * Le pinceau revient au neuf : la couleur, le style, le corps
+     * et l'épaisseur reprennent leurs valeurs par défaut.
+     */
+    public void reset() {
+        textSize = 12.0f;
+        color = 0xFF000000;
+        style = Style.FILL;
+        strokeWidth = 1.0f;
+        fakeBold = false;
+        textSkewX = 0.0f;
+        align = Align.LEFT;
+        typeface = null;
+    }
+
+    /**
      * La largeur d'un texte : espacement fixe, 0,6 corps par colonne.
      *
      * @param text texte mesuré

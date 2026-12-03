@@ -5,6 +5,7 @@ import jo.pigma.editor.folding.FoldModel;
 import jo.pigma.editor.internal.layout.LayoutModel;
 import jo.pigma.editor.folding.StructureGuides;
 import jo.pigma.editor.folding.StructureGuides.Guide;
+import jo.pigma.editor.folding.StickyLines;
 import jo.pigma.editor.folding.WrapModel;
 import jo.pigma.editor.changes.LineChange;
 import jo.pigma.editor.changes.LineDiffer;
@@ -223,6 +224,12 @@ public final class EditorView extends View {
     private LanguageSyntax language;
     private SyntaxTheme theme = EditorThemes.LIGHT;
     private int themeBackground = EditorThemes.LIGHT_BACKGROUND;
+
+    /** Les en-têtes épinglés au sommet (le « sticky line » du défilement). */
+    private final StickyLines sticky = new StickyLines();
+
+    /** Les en-têtes épinglés se posent-ils au sommet de la vue. */
+    private boolean stickyLinesShown = true;
 
     private int composingStart = -1;
     private int composingEnd = -1;
@@ -840,6 +847,12 @@ public final class EditorView extends View {
     /** L'encre du blame en ligne (discrète, à la fin de la ligne). */
     private final Paint blamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    /** Le fond du bandeau épinglé (opaque : le texte défile dessous). */
+    private final Paint stickyPaint = new Paint();
+
+    /** Le filet du bas du bandeau épinglé. */
+    private final Paint stickyBorderPaint = new Paint();
+
     /** Le recalcul différé des étirements (la pause de frappe l'arme). */
     private final Runnable changeRecompute = this::recomputeChangeStretches;
 
@@ -1269,6 +1282,7 @@ public final class EditorView extends View {
         });
         applyTextSize(14.0f * getResources().getDisplayMetrics().scaledDensity);
         caretPaint.setColor(CARET_COLOR);
+        syncStickyPaints();
         bracketPaint.setStyle(Paint.Style.STROKE);
         bracketPaint.setStrokeWidth(dp(1) * 1.5f);
         bracketPaint.setColor(CARET_COLOR);
@@ -3001,6 +3015,7 @@ public final class EditorView extends View {
         setPopupStyle(restylePopupForTheme(popupStyle, newBackground, dark));
         theme = newTheme;
         themeBackground = newBackground;
+        syncStickyPaints();
         // le peintre suit le thème : la couleur du texte (les
         // ligatures et le placeholder s'y teintent)
         painter.applyTheme(newTheme.defaultColor());
@@ -5348,6 +5363,21 @@ public final class EditorView extends View {
                         touch.forgetTap();
                         break;
                     }
+                } else if (stickyLinesShown
+                        && event.getY() < stickyBandBottom()) {
+                    // LE TAP SUR LE BANDEAU ÉPINGLÉ (le « sticky line ») :
+                    // l'en-tête touché remonte à SA place — la vue y
+                    // défile, le bloc s'y rouvre à l'écran (le lecteur
+                    // suit son bloc)
+                    int row = Math.min(sticky.count() - 1,
+                            Math.max(0, (int) ((event.getY() - getPaddingTop())
+                                    / lineHeight)));
+                    scrollY = clampToRange(
+                            visibleIndexOf(sticky.header(row)) * lineHeight,
+                            0.0f, maxScroll());
+                    clearComposing();
+                    touch.forgetTap();
+                    invalidate();
                 } else if (event.getX() < getPaddingLeft()) {
                     // la gouttière : la colonne des marqueurs d'abord —
                     // l'erreur ouvre sa carte de diagnostic, l'ampoule
@@ -5783,6 +5813,10 @@ public final class EditorView extends View {
         drawGhostText(canvas);
         drawSelectionHandles(canvas);
         drawDragPreview(canvas);
+        // LE BANDEAU ÉPINGLÉ par-dessus le corps (le texte défile
+        // dessous), AVANT les cartes et le bandeau (ils vivent
+        // au-dessus de lui)
+        drawStickyLines(canvas, first);
         canvas.restore();
         drawLoupe(canvas);
         // les candidats AVANT leur dessin (un déplacement de curseur
@@ -6125,6 +6159,116 @@ public final class EditorView extends View {
         int caret = Math.min(selection.caret(), buffer.length());
         bracketPair = structure.pairAt(caret);
         scopeRange = structure.scopeAt(caret);
+    }
+
+    /**
+     * LES EN-TÊTES ÉPINGLÉS (le « sticky line » des éditeurs
+     * modernes) : pendant le défilement, les blocs
+     * englobants de la première ligne visible — la méthode, sa classe
+     * — se posent au sommet de la vue : l'en-tête sorti de l'écran par
+     * le haut y reste lisible, le lecteur ne perd jamais son bloc. Le
+     * bandeau se peint PAR-DESSUS le corps (le texte défile dessous),
+     * le texte de l'en-tête au stylo du corps (la coloration du jeton
+     * s'y lit pareil), le fond au fond du thème, un filet discret au
+     * bas le borne.
+     */
+    private void drawStickyLines(Canvas canvas, int first) {
+        if (!stickyLinesShown) {
+            return;
+        }
+        sticky.update(first, foldBounds, buffer.getLineCount(), this::isHidden);
+        if (sticky.count() == 0) {
+            return;
+        }
+        // le fond se peint HORS de la translation du corps : il pose
+        // sur la vue, le filet avec lui
+        float bottom = stickyBandBottom();
+        int fillSave = canvas.save();
+        canvas.translate(scrollX, 0.0f);
+        canvas.drawRect(0.0f, 0.0f, getWidth(), bottom, stickyPaint);
+        canvas.drawRect(0.0f, bottom - dp(1), getWidth(), bottom,
+                stickyBorderPaint);
+        canvas.restore();
+        for (int row = 0; row < sticky.count(); row++) {
+            int line = sticky.header(row);
+            int start = buffer.getLineStart(line);
+            int end = buffer.getLineEnd(line);
+            if (end > start) {
+                drawTokens(canvas, line, start, end, stickyBaseline(row));
+            }
+        }
+    }
+
+    /** La ligne de base d'une rangée épinglée (posée au sommet, sans
+     * le défilement — l'épinglage y vit). */
+    private float stickyBaseline(int row) {
+        return getPaddingTop() - fontMetrics.top + row * lineHeight;
+    }
+
+    /**
+     * Le bas du bandeau épinglé (le sommet de la vue plus une rangée
+     * par en-tête). Publique : le harnais y borne ses preuves, la
+     * branche tactile y borne son tap.
+     *
+     * @return le bas du bandeau, 0 sans en-tête épinglé
+     */
+    public float stickyBandBottom() {
+        return getPaddingTop() + sticky.count() * lineHeight;
+    }
+
+    /**
+     * Le nombre d'en-têtes épinglés au sommet (le harnais le lit).
+     *
+     * @return de 0 à {@link StickyLines#MAX_PINNED}
+     */
+    public int stickyLineCount() {
+        return stickyLinesShown ? sticky.count() : 0;
+    }
+
+    /**
+     * La ligne d'en-tête épinglée d'indice donné.
+     *
+     * @param row l'indice, 0 le plus externe
+     * @return l'indice de la ligne d'en-tête
+     */
+    public int stickyLine(int row) {
+        return sticky.header(row);
+    }
+
+    /**
+     * Les en-têtes épinglés se posent-ils au sommet de la vue.
+     *
+     * @return vrai posés (le défaut)
+     */
+    public boolean isStickyLinesShown() {
+        return stickyLinesShown;
+    }
+
+    /**
+     * Les en-têtes épinglés au sommet de la vue (le « sticky line ») :
+     * vrai les pose (le défaut), faux les retire — l'hôte d'un
+     * document court s'en passe, le bandeau n'y mange jamais l'écran.
+     *
+     * @param shown vrai pose les en-têtes épinglés
+     */
+    public void setStickyLinesShown(boolean shown) {
+        if (stickyLinesShown == shown) {
+            return;
+        }
+        stickyLinesShown = shown;
+        invalidate();
+    }
+
+    /** Le bandeau suit le fond du thème : opaque comme lui, filet
+     * discret au bas — le fond clair porte un trait sombre, le fond
+     * sombre un trait clair (la luminance y décide). */
+    private void syncStickyPaints() {
+        stickyPaint.setColor(themeBackground);
+        int channel = ((themeBackground >>> 16) & 0xFF) * 3
+                + ((themeBackground >>> 8) & 0xFF) * 6
+                + (themeBackground & 0xFF);
+        stickyBorderPaint.setColor(
+                channel >= 1280 ? 0x33000000 : 0x33FFFFFF);
     }
 
     /**
