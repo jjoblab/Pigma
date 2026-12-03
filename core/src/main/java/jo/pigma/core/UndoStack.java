@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Pile d'annulation d'un tampon : les transactions engagées y deviennent
@@ -18,6 +19,11 @@ import java.util.List;
  * font avancer sa révision. Une seule transaction peut être ouverte à la
  * fois ; annuler ou rétablir au milieu d'une transaction ouverte est
  * interdit.</p>
+ *
+ * <p>Le cycle se dit à l'écoute : {@link #addListener(Listener)}
+ * rapporte chaque changement des états d'annulation et de
+ * rétablissement (l'hôte y grise ses boutons sans re-sonder la pile
+ * à chaque frappe).</p>
  */
 public final class UndoStack {
 
@@ -28,6 +34,68 @@ public final class UndoStack {
     private final Deque<UndoUnit> redoUnits = new ArrayDeque<>();
     private int limit;
     private TextTransaction openTransaction;
+
+    /** L'écoute du cycle d'annulation : la pile y dit ses états dès
+     * qu'ils changent (l'hôte y grise ses boutons — plus de sondage
+     * par frappe, la demande P1 du filet de l'hôte). */
+    public interface Listener {
+
+        /**
+         * Les états d'annulation et de rétablissement viennent de
+         * changer.
+         *
+         * @param canUndo  vrai s'il reste quelque chose à annuler
+         * @param canRedo  vrai s'il reste quelque chose à rétablir
+         */
+        void onUndoChanged(boolean canUndo, boolean canRedo);
+    }
+
+    /** Les écouteurs du cycle (la liste copiée à l'écriture). */
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+
+    /** Les derniers états annoncés (le silence quand rien ne change). */
+    private boolean toldCanUndo;
+
+    /** Les derniers états annoncés (le silence quand rien ne change). */
+    private boolean toldCanRedo;
+
+    /**
+     * Abonne un écouteur du cycle d'annulation : la pile lui dit
+     * l'état courant dès l'abonnement, puis chacun de ses
+     * changements.
+     *
+     * @param listener l'écouteur, jamais {@code null}
+     */
+    public void addListener(Listener listener) {
+        listeners.add(listener);
+        listener.onUndoChanged(canUndo(), canRedo());
+    }
+
+    /**
+     * Désabonne un écouteur du cycle.
+     *
+     * @param listener l'écouteur à retirer
+     */
+    public void removeListener(Listener listener) {
+        listeners.remove(listener);
+    }
+
+    /**
+     * Dit le cycle aux écouteurs — seulement quand les états
+     * CHANGENT (la frappe qui ne change rien se tait).
+     */
+    private void fireUndoChanged() {
+        boolean canUndo = canUndo();
+        boolean canRedo = canRedo();
+        if (canUndo == toldCanUndo && canRedo == toldCanRedo) {
+            return;
+        }
+        toldCanUndo = canUndo;
+        toldCanRedo = canRedo;
+        for (Listener listener : listeners) {
+            listener.onUndoChanged(canUndo, canRedo);
+        }
+    }
 
     /**
      * Pile sur le tampon donné, capacité par défaut de
@@ -79,6 +147,7 @@ public final class UndoStack {
     public void clear() {
         undoUnits.clear();
         redoUnits.clear();
+        fireUndoChanged();
     }
 
     /**
@@ -117,6 +186,7 @@ public final class UndoStack {
         List<TextChange> changes = replay(unit, true);
         redoUnits.addLast(unit);
         trim(redoUnits);
+        fireUndoChanged();
         return changes;
     }
 
@@ -138,6 +208,7 @@ public final class UndoStack {
         List<TextChange> changes = replay(unit, false);
         undoUnits.addLast(unit);
         trim(undoUnits);
+        fireUndoChanged();
         return changes;
     }
 
@@ -164,6 +235,7 @@ public final class UndoStack {
         limit = newLimit;
         trim(undoUnits);
         trim(redoUnits);
+        fireUndoChanged();
     }
 
     /**
@@ -204,6 +276,7 @@ public final class UndoStack {
         }
         trim(undoUnits);
         trim(redoUnits);
+        fireUndoChanged();
     }
 
     /** Une édition d'unité transportable : le début de la plage, le
@@ -289,6 +362,7 @@ public final class UndoStack {
         trim(undoUnits);
         redoUnits.clear();
         openTransaction = null;
+        fireUndoChanged();
     }
 
     void discard(TextTransaction transaction) {

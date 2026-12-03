@@ -337,4 +337,25 @@ public class TextBufferTest {
         }
         assertTrue(stack.canUndo());
     }
+
+    /** La borne de sauvegarde : le « ● modifié » se lit sans copie du texte. */
+    @Test
+    public void dirtyRidesTheRevision() {
+        TextBuffer buffer = TextBuffer.create("a");
+        // jamais posée : le tampon neuf n'a rien à dire sale
+        assertFalse(buffer.isDirty());
+        int save = buffer.markSaved();
+        assertFalse(buffer.isDirty());
+        assertFalse(buffer.isDirtySince(save));
+        // l'édition avance la révision : la borne demeure en arrière
+        buffer.replace(1, 1, "b");
+        assertTrue(buffer.isDirty());
+        assertTrue(buffer.isDirtySince(save));
+        // une nouvelle borne rattrape la révision
+        int resave = buffer.markSaved();
+        assertFalse(buffer.isDirty());
+        assertFalse(buffer.isDirtySince(resave));
+        // la VIEILLE borne dit encore son temps d'alors
+        assertTrue(buffer.isDirtySince(save));
+    }
 }

@@ -124,6 +124,47 @@ public class UndoStackTest {
         assertEquals(0, buffer.getRevision());
     }
 
+    /** Le cycle se dit à l'écoute : l'abonnement dit l'état courant, puis chaque changement. */
+    @Test
+    public void listenerHearsTheCycle() {
+        TextBuffer buffer = TextBuffer.create("a");
+        UndoStack stack = new UndoStack(buffer);
+        List<String> heard = new java.util.ArrayList<>();
+        UndoStack.Listener ear = (canUndo, canRedo) -> heard.add(
+                (canUndo ? "u" : "-") + (canRedo ? "r" : "-"));
+        stack.addListener(ear);
+        // l'abonnement dit l'état courant : rien à annuler
+        assertEquals(List.of("--"), heard);
+        apply(stack, tx -> tx.insert(1, "b"));
+        assertEquals(List.of("--", "u-"), heard);
+        stack.undo();
+        assertEquals(List.of("--", "u-", "-r"), heard);
+        stack.redo();
+        assertEquals(List.of("--", "u-", "-r", "u-"), heard);
+        stack.clear();
+        assertEquals(List.of("--", "u-", "-r", "u-", "--"), heard);
+        stack.removeListener(ear);
+    }
+
+    /** La frappe qui ne change pas les états se tait : le silence du cycle stable. */
+    @Test
+    public void stableCycleStaysSilent() {
+        TextBuffer buffer = TextBuffer.create("a");
+        UndoStack stack = new UndoStack(buffer);
+        List<Integer> heard = new java.util.ArrayList<>();
+        stack.addListener((canUndo, canRedo) -> heard.add(1));
+        assertEquals(1, heard.size());
+        // la seconde frappe garde (vrai, faux) : le cycle se tait
+        apply(stack, tx -> tx.insert(1, "b"));
+        apply(stack, tx -> tx.insert(2, "c"));
+        assertEquals(2, heard.size());
+        // l'annulation vide la pile, la rétablissement la remplit :
+        // deux changements, deux cris
+        stack.undo();
+        stack.undo();
+        assertEquals(4, heard.size());
+    }
+
     /** Ouvre une transaction, applique l'édition et l'engage. */
     private static void apply(UndoStack stack, Consumer<TextTransaction> edit) {
         try (TextTransaction transaction = stack.newTransaction()) {

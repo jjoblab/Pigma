@@ -49,6 +49,9 @@ public final class TextBuffer implements CharSequence {
     private int[] lineStarts;
     private int lineCount;
     private volatile int revision;
+
+    /** La révision de la dernière borne de sauvegarde (-1 : jamais posée). */
+    private volatile int savedRevision = -1;
     private final List<TextListener> headListeners = new CopyOnWriteArrayList<>();
 
     private final List<TextListener> listeners = new CopyOnWriteArrayList<>();
@@ -208,6 +211,43 @@ public final class TextBuffer implements CharSequence {
      */
     public int getRevision() {
         return revision;
+    }
+
+    /**
+     * LA BORNE DE SAUVEGARDE : l'hôte y pose son repère après une
+     * sauvegarde — le « ● modifié » se lit en O(1) (plus de copie
+     * du texte entier par frappe, la demande P1 du filet de
+     * l'hôte). La borne retournée se garde : isDirtySince la relit.
+     *
+     * @return la révision sauvée
+     */
+    public int markSaved() {
+        savedRevision = revision;
+        return savedRevision;
+    }
+
+    /**
+     * Le tampon a-t-il bougé depuis une borne de sauvegarde ?
+     * L'hôte qui garde SA borne (le retour de markSaved) y demande
+     * la propreté d'un temps d'alors ; l'hôte pressé lit isDirty().
+     *
+     * @param save la borne (une révision sauvée)
+     * @return vrai dès qu'une édition a avancé la révision
+     */
+    public boolean isDirtySince(int save) {
+        return revision != save;
+    }
+
+    /**
+     * Le tampon a-t-il bougé depuis SA dernière borne ? Faux tant
+     * qu'aucune borne n'est posée (le tampon neuf n'a rien à
+     * perdre) : l'hôte qui n'a jamais posé de borne n'a jamais rien
+     * à dire sale.
+     *
+     * @return vrai dès que la révision a quitté la dernière borne
+     */
+    public boolean isDirty() {
+        return savedRevision >= 0 && revision != savedRevision;
     }
 
     /**
