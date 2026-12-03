@@ -14,7 +14,7 @@ package jo.pigma.editor.popups;
  * ({@code setPopupStyle} de la vue).
  *
  * <p>La classe est IMMUAABLE : le bâtisseur pose tout, puis
- * {@link #build()} rend le style figé — une carte ne le relit jamais
+ * {@link Builder#build()} rend le style figé — une carte ne le relit jamais
  * à moitié.</p>
  */
 public final class PopupStyle {

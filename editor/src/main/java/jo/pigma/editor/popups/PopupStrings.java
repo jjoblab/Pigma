@@ -13,7 +13,7 @@ import java.util.Locale;
  * ne change à l'écran.
  *
  * <p>La classe est IMMUABLE : le bâtisseur pose tout, puis {@link
- * #build()} rend les chaînes figées — une carte ne les relit jamais à
+ * Builder#build()} rend les chaînes figées — une carte ne les relit jamais à
  * moitié. Les compteurs s'y composent ({@link #targetsCount(int)},
  * {@link #resultsCount(int)}…) : le nombre porte, le nom suit — le
  * singulier y vit aussi (« 1 cible », « 2 cibles »).</p>

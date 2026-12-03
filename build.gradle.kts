@@ -1,7 +1,10 @@
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.plugins.quality.Checkstyle
 import org.gradle.api.plugins.quality.CheckstyleExtension
+import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.compile.JavaCompile
+import org.gradle.plugins.signing.SigningExtension
 
 // Conventions communes de tous les modules, sans build-logic ni buildSrc :
 // tout se déclare ici, dans un bloc subprojects court et lisible.
@@ -94,6 +97,69 @@ subprojects {
     plugins.withId("com.android.application") {
         dependencies {
             "testImplementation"(junitLibrary)
+        }
+    }
+
+    // La publication CENTRAL : les têtes de POM partagées par les six
+    // modules (Central les exige — le nom, la description, la licence,
+    // le compte, la forge) et la SIGNATURE à la clef de l'hôte. Les
+    // clefs vivent dans le gradle.properties LOCAL, jamais commité :
+    // sans elles, la signature s'ignore (le bac de sable n'en porte
+    // pas, la publication locale vit) — le guide docs/PUBLICATION.md
+    // dit tout (le compte, l'espace de noms, la clef, le dépôt).
+    plugins.withId("maven-publish") {
+        extensions.configure<PublishingExtension> {
+            publications.withType<MavenPublication>().configureEach {
+                pom {
+                    name.set("Pigma "
+                            + project.name.replaceFirstChar { it.uppercaseChar() })
+                    description.set("Pigma — l'éditeur de code embarquable "
+                            + "pour Android (module " + project.name + ")")
+                    url.set("https://github.com/jjoblab/Pigma")
+                    licenses {
+                        license {
+                            name.set("MIT License")
+                            url.set("https://opensource.org/licenses/MIT")
+                            distribution.set("repo")
+                        }
+                    }
+                    developers {
+                        developer {
+                            id.set("jjoblab")
+                            name.set("jjoblab")
+                        }
+                    }
+                    scm {
+                        url.set("https://github.com/jjoblab/Pigma")
+                        connection.set(
+                                "scm:git:https://github.com/jjoblab/Pigma.git")
+                        developerConnection.set(
+                                "scm:git:git@github.com:jjoblab/Pigma.git")
+                    }
+                }
+            }
+            // le dépôt d'étape : les six modules y posent leur arbre
+            // d'un tenant (l'ensembler zippé se charge au portail
+            // Central — le guide y dit la marche)
+            repositories {
+                maven {
+                    name = "Staging"
+                    url = rootProject.layout.buildDirectory
+                            .dir("staging").get().asFile.toURI()
+                }
+            }
+        }
+        if (project.hasProperty("signingKey")) {
+            apply(plugin = "signing")
+            val signer = extensions.getByType(SigningExtension::class.java)
+            signer.useInMemoryPgpKeys(
+                    findProperty("signingKeyId")?.toString(),
+                    project.property("signingKey").toString(),
+                    project.property("signingPassword").toString())
+            afterEvaluate {
+                signer.sign(extensions
+                        .getByType(PublishingExtension::class.java).publications)
+            }
         }
     }
 

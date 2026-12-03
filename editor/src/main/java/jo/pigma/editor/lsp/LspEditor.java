@@ -59,8 +59,9 @@ import jo.pigma.lsp.LspWorkspaceSymbol;
  * diagnostics (la carte de diagnostic les porte, la gouttière en
  * vit). Les réglages de la référence y suivent : les fonctions se
  * coupent une à une ({@link #setHoverEnabled} et ses sœurs), le
- * temps d'attente du survol se pose ({@link #setRequestTimeoutMs}),
- * l'hôte lit les diagnostics pour son panneau
+ * temps d'attente du protocole se pose au client
+ * ({@code LspEngine.Builder} du module {@code :lsp}), l'hôte lit
+ * les diagnostics pour son panneau
  * ({@link #setDiagnosticsListener}).
  *
  * <p>La façade vit attachée à UNE vue ; le débranchement
