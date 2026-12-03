@@ -53,6 +53,9 @@ public final class SearchController {
 
     private int[] matches = new int[0];
 
+    /** Le choix de la casse de la dernière recherche (il demeure le sien des re-cherches). */
+    private boolean caseSensitive = true;
+
     private int current = -1;
 
     /**
@@ -73,6 +76,20 @@ public final class SearchController {
      * @param asked le texte cherché, exact (la casse compte)
      */
     public void search(String asked) {
+        search(asked, caseSensitive);
+    }
+
+    /**
+     * Cherche la requête, la casse à la carte (la demande P3 du
+     * filet de l'hôte) — le choix DEMEURE le sien des re-cherches
+     * (le texte changé se re-cherche à la même casse).
+     *
+     * @param asked          le texte cherché
+     * @param caseSensitive vrai : la casse compte (l'exact, le
+     *                       défaut) ; faux : la casse s'oublie
+     */
+    public void search(String asked, boolean caseSensitive) {
+        this.caseSensitive = caseSensitive;
         if (asked == null || asked.isEmpty()) {
             clear();
             return;
@@ -82,7 +99,7 @@ public final class SearchController {
         CharSequence text = host.documentText();
         int at = 0;
         while (found.size() < MATCH_LIMIT) {
-            int hit = indexOf(text, query, at);
+            int hit = indexOf(text, query, at, caseSensitive);
             if (hit < 0) {
                 break;
             }
@@ -205,12 +222,14 @@ public final class SearchController {
      * La sous-chaîne suivante : le texte entier a déjà été lu, la
      * boucle reste ici (aucune dépendance au tampon).
      */
-    private static int indexOf(CharSequence text, String needle, int from) {
+    private static int indexOf(CharSequence text, String needle, int from,
+            boolean caseSensitive) {
         int limit = text.length() - needle.length();
         for (int at = Math.max(0, from); at <= limit; at++) {
             int probe = 0;
-            while (probe < needle.length()
-                    && text.charAt(at + probe) == needle.charAt(probe)) {
+            while (probe < needle.length() && matches(
+                    text.charAt(at + probe), needle.charAt(probe),
+                    caseSensitive)) {
                 probe++;
             }
             if (probe == needle.length()) {
@@ -218,6 +237,15 @@ public final class SearchController {
             }
         }
         return -1;
+    }
+
+    private static boolean matches(char left, char right,
+            boolean caseSensitive) {
+        if (left == right) {
+            return true;
+        }
+        return !caseSensitive
+                && Character.toLowerCase(left) == Character.toLowerCase(right);
     }
 
     /** Un tableau d'entiers extensible sans dépendance (la collecte

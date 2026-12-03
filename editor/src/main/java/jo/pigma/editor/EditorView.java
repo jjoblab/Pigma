@@ -3499,12 +3499,26 @@ public final class EditorView extends View {
      * @param query le texte cherché, exact (la casse compte)
      */
     public void search(String query) {
+        search(query, true);
+    }
+
+    /**
+     * Cherche la requête dans tout le document, LA CASSE À LA CARTE
+     * (la demande P3 du filet de l'hôte : le chercher exact ou à la
+     * casse près — « SELECT » y trouve « select »). Une requête vide
+     * range la recherche.
+     *
+     * @param query         le texte cherché
+     * @param caseSensitive vrai : la casse compte (l'exact, le
+     *                      défaut) ; faux : la casse s'oublie
+     */
+    public void search(String query, boolean caseSensitive) {
         dismissInfoPopup();
         if (query == null || query.isEmpty()) {
             clearSearch();
             return;
         }
-        search.search(query);
+        search.search(query, caseSensitive);
     }
 
     /**
@@ -10029,6 +10043,92 @@ public final class EditorView extends View {
         return diagnostics == null ? 0 : diagnostics.diagnostics().size();
     }
 
+    /**
+     * L'entrée de diagnostic lisible par l'hôte : la ligne, la
+     * plage, le message — le panneau « Problèmes » de l'hôte s'y
+     * branche (la demande P3 du filet : l'API complète, au-delà du
+     * compteur).
+     */
+    public record DiagnosticEntry(int line, int start, int end,
+            String message) {
+    }
+
+    /**
+     * Les entrées de diagnostic du document, dans l'ordre du
+     * document (la ligne de chacune, sa plage, son message) —
+     * l'hôte y bâtit son panneau sans re-analyser à son compte.
+     *
+     * @return les entrées, vide sans diagnostic
+     */
+    public List<DiagnosticEntry> diagnosticEntries() {
+        if (diagnostics == null) {
+            return List.of();
+        }
+        List<DiagnosticEntry> entries = new java.util.ArrayList<>();
+        for (DiagnosticsDocument.Diagnostic diagnostic
+                : diagnostics.diagnostics()) {
+            entries.add(new DiagnosticEntry(
+                    buffer.lineOfOffset(diagnostic.start()),
+                    diagnostic.start(), diagnostic.end(),
+                    diagnostic.message()));
+        }
+        return entries;
+    }
+
+    /**
+     * La composition IME vit-elle au caret ? L'hôte la distingue du
+     * texte fantôme sans creuser (la demande P3 du filet : « Ghost
+     * text à travers la couture IME » — le fantôme se lit par
+     * {@link #ghostText()}).
+     *
+     * @return vrai pendant la composition du clavier
+     */
+    public boolean isComposing() {
+        return composingStart >= 0;
+    }
+
+    /** « non déposé » — le récit d'une ligne sans ligne sous elle (la localisation de l'hôte peut le poser). */
+    private String blameUncommittedWord = "non déposé";
+
+    /** « Avant » — l'en-tête d'un étirement qui avait des lignes. */
+    private String revertBeforeWord = "Avant";
+
+    /** « Ajouté » — l'en-tête d'un ajout pur (l'avant est vide). */
+    private String revertAddedWord = "Ajouté";
+
+    /** « Restaurer » — la pastille du retour. */
+    private String revertRestoreWord = "Restaurer";
+
+    /**
+     * LES MOTS PROPRES DE LA VUE se posent par l'hôte (sa
+     * localisation — la demande du filet : le « non déposé » du
+     * blame en ligne et les trois mots de la carte de retour). Un
+     * mot null garde le sien (le français actuel).
+     *
+     * @param blameUncommitted « non déposé » (le blame en ligne)
+     * @param revertBefore     « Avant » (l'en-tête de l'avant)
+     * @param revertAdded      « Ajouté » (l'en-tête de l'ajout pur)
+     * @param revertRestore    « Restaurer » (la pastille du retour)
+     */
+    public void setOwnWords(String blameUncommitted, String revertBefore,
+            String revertAdded, String revertRestore) {
+        if (blameUncommitted != null) {
+            blameUncommittedWord = blameUncommitted;
+        }
+        if (revertBefore != null) {
+            revertBeforeWord = revertBefore;
+        }
+        if (revertAdded != null) {
+            revertAddedWord = revertAdded;
+        }
+        if (revertRestore != null) {
+            revertRestoreWord = revertRestore;
+        }
+        revertCard.setStrings(revertBeforeWord, revertAddedWord,
+                revertRestoreWord);
+        invalidate();
+    }
+
     // ------------------------------------------------------------ interne
 
     private void drawComposeUnderline(Canvas canvas, int line, int start, int end, float baseline) {
@@ -10073,7 +10173,7 @@ public final class EditorView extends View {
             return;
         }
         int baseLine = LineDiffer.baseLineOf(changeStretches, line);
-        String text = baseLine < 0 ? "non déposé"
+        String text = baseLine < 0 ? blameUncommittedWord
                 : blameProvider.blameOf(baseLine);
         if (text == null || text.isEmpty()) {
             return;

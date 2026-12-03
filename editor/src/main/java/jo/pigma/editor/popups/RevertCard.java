@@ -48,14 +48,34 @@ public final class RevertCard {
     /** La largeur de la carte (dp). */
     private static final int WIDTH_DP = 300;
 
-    /** « Avant » — l'en-tête d'un étirement qui avait des lignes. */
-    private static final String TITLE_BEFORE = "Avant";
+    /** « Avant » — l'en-tête d'un étirement qui avait des lignes (la localisation de l'hôte peut le poser). */
+    private String titleBefore = "Avant";
 
     /** « Ajouté » — l'en-tête d'un ajout pur (l'avant est vide). */
-    private static final String TITLE_ADDED = "Ajouté";
+    private String titleAdded = "Ajouté";
 
     /** « Restaurer » — la pastille du retour. */
-    private static final String RESTORE = "Restaurer";
+    private String restore = "Restaurer";
+
+    /**
+     * Les mots propres se posent par la vue (la localisation de
+     * l'hôte — un mot null garde le sien).
+     *
+     * @param before  « Avant »
+     * @param added   « Ajouté »
+     * @param restore « Restaurer »
+     */
+    public void setStrings(String before, String added, String restore) {
+        if (before != null) {
+            titleBefore = before;
+        }
+        if (added != null) {
+            titleAdded = added;
+        }
+        if (restore != null) {
+            this.restore = restore;
+        }
+    }
 
     /** « … » — la queue de l'avant au-delà du plafond. */
     private static final String MORE = "…";
@@ -266,7 +286,7 @@ public final class RevertCard {
         // l'en-tête : l'avant ou l'ajout, la croix à droite
         float titleY = poseY + dp(HEADER_DP) / 2.0f
                 - (titlePaint.ascent() + titlePaint.descent()) / 2.0f;
-        canvas.drawText(oldLines.isEmpty() ? TITLE_ADDED : TITLE_BEFORE,
+        canvas.drawText(oldLines.isEmpty() ? titleAdded : titleBefore,
                 poseX + dp(14), titleY, titlePaint);
         drawCross(canvas, poseX + cardW - dp(20), poseY + dp(HEADER_DP) / 2.0f);
         // LES ANCIENNES LIGNES : le fond du chevron rouge (la teinte
@@ -294,8 +314,8 @@ public final class RevertCard {
         canvas.drawRoundRect(pillX, pillTop + dp(6),
                 pillX + pillW, pillTop + dp(6) + pillH,
                 dp(19), dp(19), pillPaint);
-        float word = pillTextPaint.measureText(RESTORE);
-        canvas.drawText(RESTORE, pillX + (pillW - word) / 2.0f,
+        float word = pillTextPaint.measureText(restore);
+        canvas.drawText(restore, pillX + (pillW - word) / 2.0f,
                 pillTop + dp(6) + pillH / 2.0f
                         - (pillTextPaint.ascent() + pillTextPaint.descent()) / 2.0f,
                 pillTextPaint);
