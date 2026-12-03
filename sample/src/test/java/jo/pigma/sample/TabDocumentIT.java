@@ -117,11 +117,15 @@ public final class TabDocumentIT {
         idle();
         lsp.connect(session, "file:///a.java", "java");
         assertTrue("la liaison vit (pré-requis)", await(10_000L, lsp::isConnected));
+        // le premier document S'ATTEND comme les siens : la publication
+        // court sur le fil de lecture du serveur (la connexion venue ne
+        // la garantit pas — le looper ne draine pas ce fil, la machine
+        // chargée y retarde la réponse)
+        assertTrue("le premier document s'ouvre à son URI (pré-requis)",
+                await(10_000L, () -> published.contains("file:///a.java")));
         idle();
         frame();
         idle();
-        assertTrue("le premier document s'ouvre à son URI (pré-requis)",
-                published.contains("file:///a.java"));
 
         // LE PASSAGE : le document B (deux parenthèses orphelines) prend
         // la vue, la façade change de document côté protocole
