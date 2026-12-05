@@ -40,14 +40,14 @@ public final class Minimap {
 
     /** Le côté dessiné d'une pastille annuler/rétablir (dp) — deux
      * pastilles DE FRONT dans la bande. */
-    private static final int BUTTON_DP = 17;
+    private static final int BUTTON_DP = 22;
 
     /** L'écart entre les pastilles (dp). */
     private static final int BUTTON_GAP_DP = 4;
 
     /** La hauteur de la barre des pastilles (dp) — la barre COIFFE la
      * réglette, la réglette vit dessous. */
-    private static final int BAR_DP = 40;
+    private static final int BAR_DP = 48;
 
     /** La respiration de la barre (dp) — la zone tactile y déborde
      * du bouton dessiné (le doigt vise large). */
@@ -213,6 +213,12 @@ public final class Minimap {
         panelPaint.setColor(panelColor);
         borderPaint.setColor((textColor & 0x00FFFFFF) | 0x22000000);
         buttonGlyphPaint.setColor(textColor);
+        // §7 : le glyphe désactivé se peint au TRAIT comme son
+        // frère vivant (le défaut : un FILL y peignait l'arc en
+        // demi-disque plein)
+        disabledPaint.setStyle(Paint.Style.STROKE);
+        disabledPaint.setStrokeWidth(dp(2));
+        disabledPaint.setStrokeCap(Paint.Cap.ROUND);
         disabledPaint.setColor((textColor & 0x00FFFFFF) | 0x30000000);
         railPaint.setColor((textColor & 0x00FFFFFF) | 0x30000000);
         bubbleTextPaint.setColor(textColor);
@@ -621,17 +627,26 @@ public final class Minimap {
         // (annuler) ou repart (rétablir), la pointe au bout
         float r = side * 0.26f;
         // l'arc se dessine au COMPAS (le Path l'arcTo) : la courbe qui
-        // revient (annuler) ou repart (rétablir)
+        // revient (annuler) ou repart (rétablir) — le RÉTABLIR vit au
+        // MIROIR exact de l'annuler (le défaut §7 : son arc vivait en
+        // moitié basse alors que sa pointe vit en haut)
         float arcCx = cx + (undo ? -r * 0.2f : r * 0.2f);
         RectF oval = new RectF(arcCx - r, cy - r, arcCx + r, cy + r);
         Path arc = new Path();
         if (undo) {
+            // l'annuler : de 180° à 340° (la moitié haute, la pointe
+            // à gauche)
             arc.arcTo(oval, 180.0f, 160.0f, false);
         } else {
-            arc.arcTo(oval, 0.0f, 160.0f, false);
+            // le rétablir : le MIROIR d'axe vertical — de 20° à
+            // 180° (la moitié haute aussi, la pointe à droite)
+            arc.arcTo(oval, 20.0f, 160.0f, false);
         }
         canvas.drawPath(arc, glyph);
-        // la pointe de la flèche (le petit triangle au bout de l'arc)
+        // la pointe de la flèche (le petit triangle au bout de
+        // l'arc) — le rétablir vit au MIROIR D'AXE VERTICAL de
+        // l'annuler (§7) : mêmes ordonnées (la pointe vit en haut,
+        // au bout de l'arc), seuls les abscisses se miroitent
         float tipX = undo ? cx - r * 1.2f : cx + r * 1.2f;
         Path head = new Path();
         head.moveTo(tipX, cy - r * 0.8f);

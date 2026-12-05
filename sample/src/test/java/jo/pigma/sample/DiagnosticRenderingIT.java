@@ -267,7 +267,9 @@ public final class DiagnosticRenderingIT {
         editor.setMinimapEnabled(true);
         frame();
         float bandWidth = 42 * density;
-        float barHeight = 40 * density;
+        // la barre vit à 48 dp : le bouton y gagne la consigne
+        // d'ergonomie du toucher
+        float barHeight = 48 * density;
         float bandLeft = VIEW_WIDTH - bandWidth;
         // la référence : un point PROPRE du panneau — l'écart entre
         // les deux boutons (le panneau y demeure nu)
@@ -298,6 +300,74 @@ public final class DiagnosticRenderingIT {
                 1, (int) (8 * density), refX, refY);
         assertTrue("rien ne vit au-dessus de la barre ("
                 + above + " pixels)", above == 0);
+    }
+
+    /**
+     * LE MIROIR DU RÉTABLIR (§7 du rapport) : l'arc du
+     * rétablir vit au MIROIR exact de l'annuler — sa pointe vit en
+     * HAUT, son arc vit en moitié haute de la pastille (le défaut :
+     * l'arc vivait en moitié basse, la flèche cassée en deux). La
+     * preuve se prend à l'encre : le centre de masse vertical du
+     * glyphe rétablir vivant vit AU-DESSUS du milieu de la pastille.
+     */
+    @Test
+    public void redoGlyphMirrorsUndo() {
+        arrive();
+        editor.setMinimapEnabled(true);
+        // une édition sème l'annulation : les DEUX boutons vivent
+        String original = editor.getBuffer().toString();
+        editor.setSelection(original.length(), original.length());
+        InputConnection connection =
+                editor.onCreateInputConnection(new EditorInfo());
+        connection.commitText("x", 1);
+        frame();
+        float bandWidth = 42 * density;
+        float barHeight = 48 * density;
+        float bandLeft = VIEW_WIDTH - bandWidth;
+        int refX = (int) (bandLeft + bandWidth / 2);
+        int refY = (int) (barHeight / 2);
+        // LE CENTRE DE MASSE du glyphe RÉTABLIR : dans SA pastille
+        // seule (la référence se prend au FOND NU de la pastille,
+        // son coin — le glyphe encré s'y distingue du fond)
+        long weight = 0;
+        long count = 0;
+        // la pastille droite : le bouton de 22 dp posé au centre de
+        // la moitié droite de la barre de 48 dp
+        float rightCenterX = bandLeft + bandWidth * 3.0f / 4.0f;
+        int buttonLeft = (int) (rightCenterX - 11 * density);
+        int buttonRight = (int) (rightCenterX + 11 * density);
+        int buttonTop = (int) ((barHeight - 22 * density) / 2.0f);
+        int buttonBottom = (int) ((barHeight + 22 * density) / 2.0f);
+        int reference = surface.getPixel(
+                (int) (rightCenterX - 10 * density),
+                Math.max(1, (int) (barHeight / 2 - 10 * density)));
+        for (int y = Math.max(1, buttonTop);
+                y < Math.min((int) barHeight, buttonBottom + 2); y++) {
+            for (int x = Math.max(0, buttonLeft);
+                    x < Math.min(VIEW_WIDTH, buttonRight); x++) {
+                if (surface.getPixel(x, y) != reference) {
+                    weight += y;
+                    count++;
+                }
+            }
+        }
+        assertTrue("le glyphe rétablir vit (" + count + " pixels)",
+                count > 10);
+        float centerY = (float) weight / count;
+        assertTrue("l'arc du rétablir vit en moitié haute (centre de"
+                + " masse " + centerY + " < milieu " + barHeight / 2 + ")",
+                centerY < barHeight / 2.0f);
+        // LE DÉFAILLANT AU TRAIT : le bouton ANNULER désactivé (une
+        // annulation épuise la pile) ne peint plus de disque plein —
+        // son encre désactivée demeure un trait fin
+        editor.getUndoStack().undo();
+        frame();
+        int disabledInk = anyInk((int) (bandLeft + 2),
+                (int) (bandLeft + bandWidth / 2 - 2),
+                1, (int) barHeight, refX, refY);
+        assertTrue("le glyphe désactivé demeure un trait fin ("
+                + disabledInk + " pixels, un disque plein en ferait"
+                + " bien plus)", disabledInk < 200 * (int) density);
     }
 
     /**
