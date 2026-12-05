@@ -98,4 +98,14 @@ public interface EditorContract {
      * @param end   le bord droit
      */
     void setSelection(int start, int end);
+
+    /**
+     * UNE VRAIE Saisie vient d'arriver (la complétion et la signature
+     * ne naissent QUE d'elle — le défaut T1 du rapport : la carte
+     * renaissait à la trame suivante du seul fait que le curseur
+     * revenait au bout d'un mot, sans qu'on ait tapé : un changement
+     * d'onglet au curseur restauré rouvrait la carte et interrogeait
+     * le serveur).
+     */
+    void armTyping();
 }

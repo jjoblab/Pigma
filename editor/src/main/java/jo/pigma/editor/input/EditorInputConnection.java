@@ -36,6 +36,9 @@ public final class EditorInputConnection extends BaseInputConnection {
                 : editor.hasSelection() ? editor.selectionEnd() : editor.caret();
         editor.applyEdit(start, end, text);
         editor.clearComposing();
+        // la complétion ne naît que d'une VRAIE saisie (T1) : le
+        // commit du clavier l'arme
+        editor.armTyping();
         return true;
     }
 
@@ -48,12 +51,17 @@ public final class EditorInputConnection extends BaseInputConnection {
         editor.applyEdit(start, end, text);
         editor.setComposing(start,
                 Math.min(start + text.length(), editor.length()));
+        // la composition EST une saisie (T1) : la carte y naît aussi
+        editor.armTyping();
         return true;
     }
 
     @Override
     public boolean deleteSurroundingText(int leftLength, int rightLength) {
         editor.deleteAround(leftLength, rightLength);
+        // la suppression est une saisie (T1) : le préfixe qui
+        // raccourcit peut rouvrir la carte
+        editor.armTyping();
         return true;
     }
 
@@ -74,9 +82,13 @@ public final class EditorInputConnection extends BaseInputConnection {
             switch (event.getKeyCode()) {
                 case KeyEvent.KEYCODE_DEL:
                     editor.deleteAround(1, 0);
+                    // le Suppr est une saisie (T1)
+                    editor.armTyping();
                     return true;
                 case KeyEvent.KEYCODE_FORWARD_DEL:
                     editor.deleteAround(0, 1);
+                    // la Suppression avant est une saisie (T1)
+                    editor.armTyping();
                     return true;
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:

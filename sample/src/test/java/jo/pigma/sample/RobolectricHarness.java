@@ -544,6 +544,11 @@ public final class RobolectricHarness {
         // l'en-tête du texte de démonstration (package y vit)
         int caret = editor.getBuffer().toString().indexOf("pack");
         editor.setSelection(caret + 4, caret + 4);
+        // T1 : la carte ne naît que d'une VRAIE saisie — le scénario
+        // en fait une (Suppr puis retape : le texte revient, la
+        // saisie arme la complétion)
+        connection.deleteSurroundingText(1, 0);
+        connection.commitText("k", 1);
         frame();
         check("la carte de complétion vit au mot",
                 editor.completionCard().isShown());
@@ -564,6 +569,8 @@ public final class RobolectricHarness {
                 editor.getBuffer().toString().equals(original));
         // la flèche pose le choix explicite : l'Entrée valide
         editor.setSelection(caret + 4, caret + 4);
+        connection.deleteSurroundingText(1, 0);
+        connection.commitText("k", 1);
         frame();
         if (editor.completionCard().isShown()) {
             editor.completionCard().onArrow(1);
@@ -980,6 +987,10 @@ public final class RobolectricHarness {
                                 -1, -1)));
         int caret = editor.getBuffer().toString().indexOf("pack");
         editor.setSelection(caret + 4, caret + 4);
+        // T1 : la carte ne naît que d'une VRAIE saisie — Suppr puis
+        // retape la dernière lettre (le texte revient, la saisie arme)
+        connection.deleteSurroundingText(1, 0);
+        connection.commitText("k", 1);
         frame();
         check("la carte vit aux candidats riches",
                 editor.completionCard().isShown()
@@ -1174,6 +1185,9 @@ public final class RobolectricHarness {
                         false, "", false, "", -1, -1)));
         int afterPack = original.indexOf("pack") + 4;
         editor.setSelection(afterPack, afterPack);
+        // T1 : la vraie saisie arme (Suppr puis retape)
+        connection.deleteSurroundingText(1, 0);
+        connection.commitText("k", 1);
         frame();
         check("la complétion vit à la frappe",
                 editor.completionCard().isShown());

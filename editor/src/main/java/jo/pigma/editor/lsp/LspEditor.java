@@ -899,6 +899,11 @@ public final class LspEditor {
         view.setInlayHints(List.of());
         view.setServerFoldRegions(List.of());
         view.setServerSemantics(List.of());
+        // T2 du rapport : les diagnostics de l'ancien fichier ne
+        // valent plus pour le nouveau — la gouttière, la carte au
+        // toucher et le tap ne liront plus ses plages (le serveur
+        // republiera celles du document neuf)
+        diagnostics = List.of();
         resetProviders();
         String leavingUri = uri;
         String leavingLanguage = languageId;
@@ -960,6 +965,9 @@ public final class LspEditor {
         documentViewsGeneration.incrementAndGet();
         signatureGeneration.incrementAndGet();
         highlightGeneration.incrementAndGet();
+        // T2 du rapport : le document changé sous la façade — les
+        // diagnostics de l'ancien texte ne valent plus rien
+        diagnostics = List.of();
         resetProviders();
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);

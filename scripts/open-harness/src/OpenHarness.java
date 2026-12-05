@@ -1704,9 +1704,14 @@ public final class OpenHarness {
         String original = editor.getBuffer().toString();
         SignatureCard card = editor.signatureCard();
         // le curseur DANS les paramètres de la déclaration : la
-        // signature s'y montre
+        // signature s'y montre — T1 : la carte ne naît que d'une
+        // VRAIE saisie, le scénario en fait une (une virgule au
+        // curseur puis son retrait : le texte revient, la saisie
+        // arme, la signature vit dans l'appel)
         int args = original.indexOf("int graine");
         editor.caretTo(args + 3);
+        connection.commitText(",", 1);
+        pressKey(KeyEvent.KEYCODE_DEL);
         frame();
         check("la carte vit dans les paramètres de l'appel", card.isShown());
         check("la signature porte le nom et les deux paramètres",
