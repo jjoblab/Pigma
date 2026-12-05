@@ -38,6 +38,20 @@ public final class Path {
         ops++;
     }
 
+    /**
+     * Poursuit le chemin d'une courbe quadratique (l'âme ondulée
+     * des diagnostics du serveur y trace ses demi-périodes — le
+     * harnais ne la lit pas, la compilation suffit).
+     *
+     * @param cx abscisse du point de contrôle
+     * @param cy ordonnée du point de contrôle
+     * @param x  abscisse d'arrivée
+     * @param y  ordonnée d'arrivée
+     */
+    public void quadTo(float cx, float cy, float x, float y) {
+        ops++;
+    }
+
     /** Ferme le chemin (retour au départ). */
     public void close() {
         ops++;

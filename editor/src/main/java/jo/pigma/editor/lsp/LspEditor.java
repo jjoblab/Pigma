@@ -519,6 +519,10 @@ public final class LspEditor {
         workspaceListener = (published, fresh) -> {
             if (uri.equals(published)) {
                 diagnostics = List.copyOf(fresh);
+                // §3.3 : les plages du serveur se peignent en âmes
+                // ondulées sous leurs lignes (la sévérité y choisit
+                // sa couleur)
+                view.setServerDiagnostics(diagnostics);
                 view.post(() -> {
                     if (diagnosticsListener != null) {
                         diagnosticsListener.onDiagnostics(diagnostics);
@@ -902,8 +906,10 @@ public final class LspEditor {
         // T2 du rapport : les diagnostics de l'ancien fichier ne
         // valent plus pour le nouveau — la gouttière, la carte au
         // toucher et le tap ne liront plus ses plages (le serveur
-        // republiera celles du document neuf)
+        // republiera celles du document neuf) ; les âmes ondulées
+        // se rangent pareil
         diagnostics = List.of();
+        view.setServerDiagnostics(List.of());
         resetProviders();
         String leavingUri = uri;
         String leavingLanguage = languageId;
@@ -966,8 +972,10 @@ public final class LspEditor {
         signatureGeneration.incrementAndGet();
         highlightGeneration.incrementAndGet();
         // T2 du rapport : le document changé sous la façade — les
-        // diagnostics de l'ancien texte ne valent plus rien
+        // diagnostics de l'ancien texte ne valent plus rien ; les
+        // âmes ondulées se rangent pareil
         diagnostics = List.of();
+        view.setServerDiagnostics(List.of());
         resetProviders();
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
@@ -1934,6 +1942,9 @@ public final class LspEditor {
             @Override
             public void onDiagnostics(String published, List<LspDiagnostic> fresh) {
                 diagnostics = List.copyOf(fresh);
+                // §3.3 : les plages du serveur se peignent en âmes
+                // ondulées sous leurs lignes
+                view.setServerDiagnostics(diagnostics);
                 view.post(() -> {
                     if (diagnosticsListener != null) {
                         diagnosticsListener.onDiagnostics(diagnostics);

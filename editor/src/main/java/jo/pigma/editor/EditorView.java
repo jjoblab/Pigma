@@ -1015,6 +1015,23 @@ public final class EditorView extends View {
     /** Le souligné des diagnostics d'appariement. */
     private final Paint diagnosticPaint = new Paint();
 
+    /**
+     * Les âmes ondulées des diagnostics (§3.3 du rapport) : le
+     * pinceau du trait sinueux — une demi-période par glyphe, la
+     * corde vit sous la ligne de base.
+     */
+    private final Paint squigglePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * Les diagnostics du SERVEUR de langage (§3.3 du rapport) : les
+     * plages du protocole converties au tampon — le dessin ondulé s'y
+     * nourrit (l'erreur en rouge, l'avertissement en ambre,
+     * l'information en discret), la carte au toucher y lit ses
+     * lignes. Vide par défaut : rien ne se peint sans serveur.
+     */
+    private volatile List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics
+            = List.of();
+
     private final RenderCache<LinePlan> renderCache = new RenderCache<>(SHARED_PLANS);
 
     /** Durée de la dernière trame (budget par image, diagnostic). */
@@ -1324,6 +1341,9 @@ public final class EditorView extends View {
         diagnosticPaint.setStyle(Paint.Style.STROKE);
         diagnosticPaint.setStrokeWidth(dp(2));
         diagnosticPaint.setColor(0xFFFF3B30);
+        squigglePaint.setStyle(Paint.Style.STROKE);
+        squigglePaint.setStrokeWidth(dp(2) * 0.75f);
+        squigglePaint.setColor(0xFFFF3B30);
         completionCard = new CompletionCard(dp(1));
         completionCard.bind(this);
         signatureCard = new SignatureCard(dp(1));
@@ -10071,7 +10091,101 @@ public final class EditorView extends View {
      * sous chaque signe mésapparié — uniquement quand la passe est à la
      * révision courante (un souligné périmé serait mal placé).
      */
+    /**
+     * Les diagnostics du SERVEUR de langage se posent (§3.3 du
+     * rapport : « les diagnostics du serveur ne dessinent aucun
+     * squiggle ») : les plages du protocole, converties au tampon
+     * courant, se peignent en âmes ondulées sous leurs lignes —
+     * l'ERREUR en rouge, l'AVERTISSEMENT en ambre, l'INFORMATION en
+     * bleu discret ; les plages MULTI-LIGNES se soulignent de leur
+     * première à leur dernière ligne. La façade LspEditor y branche
+     * son écouteur automatiquement ; l'hôte direct y pose aussi.
+     *
+     * @param fresh les diagnostics du protocole, null vide la liste
+     */
+    public void setServerDiagnostics(
+            List<jo.pigma.lsp.LspDiagnostic> fresh) {
+        serverDiagnostics = fresh == null ? List.of() : List.copyOf(fresh);
+        invalidate();
+    }
+
+    /**
+     * L'âme ondulée d'une plage : une sinusoïde sous la ligne de
+     * base, une demi-période par glyphe — la corde vit sous le mot
+     * diagnostiqué, la sévérité y choisit sa couleur.
+     */
+    private void drawSquiggle(Canvas canvas, float fromX, float toX,
+            float baseline, int color) {
+        if (toX <= fromX) {
+            return;
+        }
+        squigglePaint.setColor(color);
+        float y = baseline + dp(3);
+        float half = charWidth / 2.0f;
+        if (half < 1.0f) {
+            half = 1.0f;
+        }
+        android.graphics.Path wave = new android.graphics.Path();
+        wave.moveTo(fromX, y);
+        boolean up = true;
+        for (float x = fromX; x < toX; x += half) {
+            float nextX = Math.min(x + half, toX);
+            wave.quadTo((x + nextX) / 2.0f, up ? y - dp(2) * 1.25f : y + dp(2) * 1.25f,
+                    nextX, y);
+            up = !up;
+        }
+        canvas.drawPath(wave, squigglePaint);
+    }
+
+    /**
+     * La couleur de l'âme ondulée selon la sévérité du protocole :
+     * 1 l'erreur (rouge), 2 l'avertissement (ambre), le reste
+     * l'information (bleu discret).
+     */
+    private static int squiggleColorOf(int severity) {
+        return switch (severity) {
+            case 1 -> 0xFFFF3B30;
+            case 2 -> 0xFFFF9500;
+            case 3 -> 0xFF007AFF;
+            default -> 0xFF8E8E93;
+        };
+    }
+
     private void drawDiagnostics(Canvas canvas, int first, int last, int count) {
+        // LES ÂMES ONDULÉES DU SERVEUR (§3.3 du rapport) : chaque
+        // plage du protocole se souligne de sa première à sa
+        // dernière ligne — la couleur y suit la sévérité
+        for (jo.pigma.lsp.LspDiagnostic diagnostic : serverDiagnostics) {
+            int start = Math.min(diagnostic.range().start().toOffset(buffer),
+                    buffer.length());
+            int end = Math.min(Math.max(diagnostic.range().end()
+                    .toOffset(buffer), start), buffer.length());
+            if (end <= start) {
+                end = Math.min(start + 1, buffer.length());
+            }
+            int firstLine = buffer.lineOfOffset(start);
+            int lastLine = buffer.lineOfOffset(Math.min(end,
+                    Math.max(0, buffer.length() - 1)));
+            for (int line = Math.max(firstLine, first);
+                    line <= Math.min(lastLine, last); line++) {
+                if (isHidden(line)) {
+                    continue;
+                }
+                int lineStart = buffer.getLineStart(line);
+                int lineEnd = buffer.getLineEnd(line);
+                int from = Math.max(start, lineStart) - lineStart;
+                int to = Math.min(Math.max(end - 1, start), lineEnd - 1)
+                        - lineStart + 1;
+                if (to <= from) {
+                    to = from + 1;
+                }
+                float baseline = lineBaseline(line);
+                float x1 = getPaddingLeft() + from * charWidth - scrollX;
+                float x2 = getPaddingLeft() + to * charWidth - scrollX;
+                drawSquiggle(canvas, x1, x2, baseline,
+                        squiggleColorOf(diagnostic.severity()));
+            }
+        }
         if (diagnostics == null || analysisRevision != buffer.getRevision()) {
             return;
         }
