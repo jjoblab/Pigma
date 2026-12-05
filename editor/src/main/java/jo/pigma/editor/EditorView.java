@@ -905,6 +905,18 @@ public final class EditorView extends View {
     /** La borne de début du mot courant (l'insertion remplace le préfixe). */
     private int suggestionWordStart = -1;
 
+    /**
+     * La complétion et la signature ne naissent que d'une VRAIE
+     * saisie (T1 du rapport) : le drapeau s'arme au commit du
+     * clavier (la composition, la suppression aussi — le préfixe y
+     * vit) et se DÉSANIME partout ailleurs (tap, déplacement,
+     * changement de document, restauration d'état). Sans lui, la
+     * carte renaissait à chaque trame du seul fait que le curseur
+     * revenait au bout d'un mot — le changement d'onglet au curseur
+     * restauré rouvrait la carte et interrogeait le serveur.
+     */
+    private boolean suggestionsArmed;
+
     /** La paire d'appariement du curseur (L2), null si rien n'adjace. */
     private StructureDocument.BracketPair bracketPair;
 
@@ -1597,6 +1609,18 @@ public final class EditorView extends View {
      */
     public float scrollY() {
         return scrollY;
+    }
+
+    /**
+     * Le défilement horizontal courant (px) — l'hôte y lit la fenêtre
+     * latérale de lecture (ses repères de toucher, une barre d'état) ;
+     * le harnais y éprouve la géométrie des poignées (la bulle peinte
+     * et la zone de saisie coïncident en tout point du défilement).
+     *
+     * @return le défilement, positif quand le texte fuit à gauche
+     */
+    public float scrollX() {
+        return scrollX;
     }
 
     /**
@@ -2743,6 +2767,10 @@ public final class EditorView extends View {
         analysisRevision = -1;
         lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
         suggestionWordStart = -1;
+        // T1 : le document change — la saisie d'avant n'y arme plus
+        // la complétion (le curseur restauré au bout d'un mot ne
+        // rouvrira pas la carte)
+        suggestionsArmed = false;
         // LE CHANGEMENT DE CONTEXTE (D-P4) : le document change — le
         // gestionnaire range TOUT, la liste inscrite y vit ENTIÈRE
         // (aucune carte ne reste sur le carreau — le popup fantôme
@@ -2812,6 +2840,9 @@ public final class EditorView extends View {
         selection.setAnchor(-1);
         touch.releaseHandle();
         search.forget();
+        // T1 : le document se rouvre — la saisie d'avant n'y arme
+        // plus la complétion
+        suggestionsArmed = false;
         // le document se ROUVRE : le contexte se perd — le
         // gestionnaire range TOUT (la popup d'info d'avant, la carte
         // d'usages ancrée au caret d'avant — le fantôme y mourait)
@@ -4757,6 +4788,11 @@ public final class EditorView extends View {
             public void setSelection(int start, int end) {
                 EditorView.this.setSelection(start, end);
             }
+
+            @Override
+            public void armTyping() {
+                suggestionsArmed = true;
+            }
         };
     }
 
@@ -5284,6 +5320,10 @@ public final class EditorView extends View {
                     requestFocus();
                     caretTo(offsetNearest(event.getX(), event.getY()));
                     clearComposing();
+                    // T1 : le tap pose le curseur — la saisie d'avant
+                    // n'y arme plus la complétion (le tap au milieu
+                    // d'un mot n'interroge pas le serveur)
+                    suggestionsArmed = false;
                     touch.rememberTap(event.getX(), event.getY());
                     downOnInfo = false;
                     invalidate();
@@ -7852,6 +7892,17 @@ public final class EditorView extends View {
             suggestionWordStart = -1;
             return;
         }
+        // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport) : la
+        // carte VIVANTE se re-filtre à la trame (le préfixe croît ou
+        // raccourcit), mais une carte MORTE ne s'ouvre que si le
+        // clavier a frappé — un curseur restauré au bout d'un mot
+        // (changement d'onglet, restauration d'état) n'ouvre plus
+        // rien et n'interroge plus le serveur
+        if (!completionCard.isShown() && !suggestionsArmed) {
+            completionCard.set(List.of(), "");
+            suggestionWordStart = -1;
+            return;
+        }
         int caret = Math.min(selection.caret(), buffer.length());
         int wordStart = wordStartAt(caret);
         if (wordStart < 0) {
@@ -8092,6 +8143,15 @@ public final class EditorView extends View {
         // une réponse en vol tient la place pareillement (la carte
         // d'attente de l'assistant vit au caret)
         if (infoPopup.cancelArmed()) {
+            signatureCard.set(List.of(), 0, 0);
+            return;
+        }
+        // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport) : la
+        // carte VIVANTE se suit à la trame (le paramètre croît ou
+        // change), une carte MORTE ne s'ouvre que si le clavier a
+        // frappé — le curseur restauré au milieu d'un appel
+        // (changement d'onglet) n'ouvre plus rien
+        if (!signatureCard.isShown() && !suggestionsArmed) {
             signatureCard.set(List.of(), 0, 0);
             return;
         }
@@ -10374,8 +10434,13 @@ public final class EditorView extends View {
             return;
         }
         float[] center = handleCenter(offset);
-        canvas.drawCircle(center[0], center[1], dp(7), handlePaint);
-        canvas.drawCircle(center[0], center[1], dp(3), handleCorePaint);
+        // le centre vit aux coordonnées de la VUE (le tactile y saisit) ;
+        // le dessin se peint DANS la translation -scrollX du corps : le
+        // scrollX s'y rend AJOUTÉ, une soustraction de plus le ferait
+        // glisser au défilement (la bulle et la zone de saisie doivent
+        // coïncider en tout point)
+        canvas.drawCircle(center[0] + scrollX, center[1], dp(7), handlePaint);
+        canvas.drawCircle(center[0] + scrollX, center[1], dp(3), handleCorePaint);
     }
 
     /**
