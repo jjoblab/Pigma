@@ -38,8 +38,13 @@ for module in "org.eclipse.lsp4j/org.eclipse.lsp4j" \
               "com.google.code.gson/gson"; do
     found=""
     for base in $CANDIDATES; do
-        found="$(find "$base/caches/modules-2/files-2.1/$module" -name '*.jar' 2>/dev/null \
-                | grep -v -- '-sources' | sort | tail -1)"
+        # le candidat absent (répertoire de cache inexistant) rend
+        # un find en échec, le grep sans correspondance aussi :
+        # sous pipefail l'un ou l'autre tuerait la recherche avant
+        # les candidats suivants — chercher « ou rien » laisse la
+        # boucle essayer le cache suivant
+        found="$( { find "$base/caches/modules-2/files-2.1/$module" -name '*.jar' 2>/dev/null \
+                || true; } | { grep -v -- '-sources' || true; } | sort | tail -1)"
         [ -n "$found" ] && break
     done
     if [ -z "$found" ]; then
