@@ -389,8 +389,13 @@ public final class LspSession {
         text.setSynchronization(
                 new org.eclipse.lsp4j.SynchronizationCapabilities(true, true, true));
         text.setHover(new org.eclipse.lsp4j.HoverCapabilities(markups, true));
+        // L1 du rapport : le client ne PARSE pas les gabarits LSP
+        // (les $1, ${1:nom}, $0 d'un insertTextFormat Snippet
+        // s'inséreraient bruts) — snippetSupport=false : les
+        // serveurs prudents répondent en texte plein, l'insertion
+        // reste juste. Un parseur viendra le renverser.
         text.setCompletion(new org.eclipse.lsp4j.CompletionCapabilities(
-                new org.eclipse.lsp4j.CompletionItemCapabilities(true)));
+                new org.eclipse.lsp4j.CompletionItemCapabilities(false)));
         text.setSignatureHelp(new org.eclipse.lsp4j.SignatureHelpCapabilities(
                 new org.eclipse.lsp4j.SignatureInformationCapabilities(markups),
                 true));
