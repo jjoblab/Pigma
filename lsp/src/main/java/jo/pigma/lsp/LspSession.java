@@ -378,7 +378,10 @@ public final class LspSession {
      * survol, la complétion, l'aide aux paramètres, les
      * diagnostics publiés, le surlignage des occurrences, le
      * renommage, l'aller-à la définition, les références, le
-     * formatage, les inlays et les actions de code.
+     * formatage, les inlays et les actions de code — PLUS les
+     * symboles du document, les plis et les jetons sémantiques que
+     * la façade consomme (L2). Rien ne se déclare sans gestionnaire
+     * (L3) : applyEdit et la progression de travail n'y vivent pas.
      *
      * @return les capacités déclarées, jamais {@code null}
      */
@@ -410,13 +413,27 @@ public final class LspSession {
         text.setRangeFormatting(new org.eclipse.lsp4j.RangeFormattingCapabilities());
         text.setCodeAction(new org.eclipse.lsp4j.CodeActionCapabilities());
         text.setInlayHint(new org.eclipse.lsp4j.InlayHintCapabilities());
+        // L2 du rapport : les capacités que la façade CONSOMME se
+        // déclarent — les symboles du document (la réglette de
+        // structure), les plis du serveur (la colonne des plis), les
+        // jetons sémantiques (la coloration du serveur prime sur le
+        // lexeur local) ; un serveur qui les propose peut les donner
+        text.setDocumentSymbol(
+                new org.eclipse.lsp4j.DocumentSymbolCapabilities());
+        text.setFoldingRange(
+                new org.eclipse.lsp4j.FoldingRangeCapabilities());
+        text.setSemanticTokens(
+                new org.eclipse.lsp4j.SemanticTokensCapabilities());
         org.eclipse.lsp4j.WorkspaceClientCapabilities workspace =
                 new org.eclipse.lsp4j.WorkspaceClientCapabilities();
         workspace.setWorkspaceFolders(true);
-        workspace.setApplyEdit(true);
+        // L3 du rapport : applyEdit se RETIRE — la requête
+        // workspace/applyEdit du serveur n'a AUCUN gestionnaire ici
+        // (le serveur croirait pouvoir réécrire le document)
         org.eclipse.lsp4j.WindowClientCapabilities window =
                 new org.eclipse.lsp4j.WindowClientCapabilities();
-        window.setWorkDoneProgress(true);
+        // L3 (ibid.) : workDoneProgress se RETIRE — les notifications
+        // de progression du serveur ne s'affichent nulle part
         return new ClientCapabilities(workspace, text, window, null);
     }
 

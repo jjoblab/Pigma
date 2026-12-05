@@ -74,6 +74,8 @@ import org.eclipse.lsp4j.services.TextDocumentService;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -121,6 +123,9 @@ public class LspSessionTest {
         /** Vrai : l'aller-à la définition rend des liens (la seconde forme du protocole). */
         volatile boolean definitionByLink;
 
+        /** Les capacités CLIENTES reçues à l'initialisation (L2/L3). */
+        volatile org.eclipse.lsp4j.ClientCapabilities receivedClientCapabilities;
+
         /** Vrai : le renommage rend la carte par URI (l'ancienne forme), sinon les changements de documents. */
         volatile boolean renameByMap;
 
@@ -144,6 +149,9 @@ public class LspSessionTest {
 
         @Override
         public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
+            if (params.getCapabilities() != null) {
+                receivedClientCapabilities = params.getCapabilities();
+            }
             ServerCapabilities capabilities = new ServerCapabilities();
             capabilities.setHoverProvider(true);
             if (declareAll) {
@@ -588,6 +596,41 @@ public class LspSessionTest {
 
         session.shutdown();
         assertTrue("la liaison s'arrête", !session.isRunning());
+    }
+
+    /**
+     * L2/L3 du rapport : le client ne déclare que ce qu'il gère —
+     * les symboles du document, les plis et les jetons sémantiques
+     * s'y déclarent (la façade les consomme), applyEdit et la
+     * progression de travail ne s'y déclarent pas (aucun
+     * gestionnaire ne les reçoit), les gabarits de complétion non
+     * plus (le parseur n'y vit pas, L1).
+     */
+    @Test
+    public void clientDeclaresOnlyWhatItHandles() throws Exception {
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        org.eclipse.lsp4j.ClientCapabilities received =
+                server.receivedClientCapabilities;
+        assertNotNull("les capacités clientes voyagent", received);
+        org.eclipse.lsp4j.TextDocumentClientCapabilities text =
+                received.getTextDocument();
+        assertNotNull("le volet texte vit", text);
+        assertTrue("les symboles du document se déclarent (L2)",
+                text.getDocumentSymbol() != null);
+        assertTrue("les plis du serveur se déclarent (L2)",
+                text.getFoldingRange() != null);
+        assertTrue("les jetons sémantiques se déclarent (L2)",
+                text.getSemanticTokens() != null);
+        assertFalse("les gabarits de complétion ne se déclarent pas (L1)",
+                Boolean.TRUE.equals(text.getCompletion().getCompletionItem()
+                        .getSnippetSupport()));
+        assertFalse("applyEdit ne se déclare pas (L3)",
+                Boolean.TRUE.equals(received.getWorkspace().getApplyEdit()));
+        assertFalse("la progression de travail ne se déclare pas (L3)",
+                Boolean.TRUE.equals(received.getWindow().getWorkDoneProgress()));
+        session.shutdown();
     }
 
     /** Le serveur qui ne sait pas rend null, jamais une signature vide. */
