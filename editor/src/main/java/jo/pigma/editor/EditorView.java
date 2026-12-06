@@ -35,6 +35,7 @@ import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
+import jo.pigma.editor.internal.view.CaretAndViewport;
 import jo.pigma.editor.internal.edit.EditCommands;
 import jo.pigma.editor.internal.input.InputBridge;
 import jo.pigma.editor.internal.suggest.SuggestionController;
@@ -303,6 +304,10 @@ public final class EditorView extends View {
     private List<LspSemanticToken> serverSemantics = List.of();
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
+    /** Le curseur et la fenêtre (les déplacements et les conversions). */
+    private final CaretAndViewport caretViewport =
+            new CaretAndViewport(new ViewportHost());
+
     /** Le contrôleur des plis (les bornes composées et leurs gestes). */
     private final FoldingController foldBounds =
             new FoldingController(new FoldsHost());
@@ -359,8 +364,8 @@ public final class EditorView extends View {
             rebuildWrapModel();
         }
         scrollX = 0.0f;
-        clampCaret();
-        ensureCaretVisible();
+        caretViewport.clampCaret();
+        caretViewport.ensureCaretVisible();
         invalidate();
     }
 
@@ -1143,9 +1148,9 @@ public final class EditorView extends View {
         public void textChanged(TextBuffer changed, int start, int removedLength,
                                 int insertedLength, int revision) {
             editCommands.shiftSelection(start, removedLength, insertedLength);
-            clampCaret();
+            caretViewport.clampCaret();
             shiftFolds(start);
-            ensureCaretVisible();
+            caretViewport.ensureCaretVisible();
             // une édition déplace tout ce qui suit : les positions des
             // correspondances seraient des mensonges — la recherche se
             // range (la feuille la relance), la popup d'info aussi
@@ -1244,7 +1249,7 @@ public final class EditorView extends View {
                 selection.setAnchor(-1);
                 selection.setCaret(Math.min(start + queryLength,
                         buffer.length()));
-                ensureCaretVisible();
+                caretViewport.ensureCaretVisible();
             }
 
             @Override
@@ -1297,7 +1302,7 @@ public final class EditorView extends View {
 
             @Override
             public void recomputeDrop() {
-                touch.dropAt(offsetNearest(touch.fingerX(), touch.fingerY()));
+                touch.dropAt(caretViewport.offsetNearest(touch.fingerX(), touch.fingerY()));
             }
 
             @Override
@@ -1763,20 +1768,6 @@ public final class EditorView extends View {
         return scrollX;
     }
 
-    /**
-     * Pose le curseur à un offset (borné au text) : l'hôte place le
-     * curseur par programme, la paire d'appariement s'y recalcule au
-     * dessin suivant. La sélection se range — poser le curseur, c'est
-     * quitter la sélection.
-     *
-     * @param offset la position visée
-     */
-    public void caretTo(int offset) {
-        selection.setCaret(Math.max(0, Math.min(offset, buffer.length())));
-        selection.setAnchor(-1);
-        ensureCaretVisible();
-        invalidate();
-    }
 
     /**
      * Branche l'écouteur des mouvements du curseur et de l'ancre : la
@@ -2771,8 +2762,8 @@ public final class EditorView extends View {
         // milieu de A)
         selection.setAnchor(-1);
         selection.setCaret(0);
-        clampCaret();
-        ensureCaretVisible();
+        caretViewport.clampCaret();
+        caretViewport.ensureCaretVisible();
         // T3 : le clavier repart neuf (la composition de l'ancien
         // texte n'y poursuivra pas le document neuf)
         restartInputForNewDocument();
@@ -2853,8 +2844,8 @@ public final class EditorView extends View {
         resetFrameStats();
         scrollY = 0.0f;
         scrollX = 0.0f;
-        clampCaret();
-        ensureCaretVisible();
+        caretViewport.clampCaret();
+        caretViewport.ensureCaretVisible();
         invalidate();
     }
 
@@ -3466,7 +3457,7 @@ public final class EditorView extends View {
         // l'ancre se pose APRÈS le curseur : poser le curseur range la
         // sélection, l'ancre la rouvre
         selection.setAnchor(-1);
-        caretTo(to);
+        caretViewport.caretTo(to);
         selection.setAnchor(from == to ? -1 : from);
         invalidate();
     }
@@ -3665,8 +3656,8 @@ public final class EditorView extends View {
         int line = buffer.lineOfOffset(caret);
         int lineStart = buffer.getLineStart(line);
         int lineEnd = buffer.getLineEnd(line);
-        int wordStart = wordBoundsStart(caret, lineStart);
-        int wordEnd = wordBoundsEnd(caret, lineEnd);
+        int wordStart = caretViewport.wordBoundsStart(caret, lineStart);
+        int wordEnd = caretViewport.wordBoundsEnd(caret, lineEnd);
         return wordEnd > wordStart ? buffer.getText(wordStart, wordEnd) : "";
     }
 
@@ -4951,8 +4942,8 @@ public final class EditorView extends View {
                 touch.armTextDrag(!touch.isHandleDragging()
                         && event.getX() >= getPaddingLeft()
                         && hasSelection()
-                        && selectionStart() <= offsetNearest(event.getX(), event.getY())
-                        && offsetNearest(event.getX(), event.getY()) <= selectionEnd());
+                        && selectionStart() <= caretViewport.offsetNearest(event.getX(), event.getY())
+                        && caretViewport.offsetNearest(event.getX(), event.getY()) <= selectionEnd());
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
                 // le second doigt se pose : le pincement s'engage (les
@@ -5023,7 +5014,7 @@ public final class EditorView extends View {
                     // reste lisible pendant que la vue glisse
                     touch.finger(event.getX(), event.getY());
                     scheduleEdgeScroll();
-                    touch.dropAt(offsetNearest(event.getX(), event.getY()));
+                    touch.dropAt(caretViewport.offsetNearest(event.getX(), event.getY()));
                     invalidate();
                     break;
                 }
@@ -5141,7 +5132,7 @@ public final class EditorView extends View {
                     }
                     dismissInfoPopup();
                     requestFocus();
-                    caretTo(offsetNearest(event.getX(), event.getY()));
+                    caretViewport.caretTo(caretViewport.offsetNearest(event.getX(), event.getY()));
                     clearComposing();
                     // T1 : le tap pose le curseur — la saisie d'avant
                     // n'y arme plus la complétion (le tap au milieu
@@ -5300,7 +5291,7 @@ public final class EditorView extends View {
                     // la pastille sert le doigt, ce chemin sert la
                     // précision)
                     requestFocus();
-                    int offset = offsetNearest(event.getX(), event.getY());
+                    int offset = caretViewport.offsetNearest(event.getX(), event.getY());
                     if (!openColorPickerAtTap(offset)
                             && !openDiagnosticAtTap(offset)) {
                         selectWordAt(event.getX(), event.getY());
@@ -5315,7 +5306,7 @@ public final class EditorView extends View {
                     // DOUBLE-TAP sur le souligné (le stylet y garde son
                     // chemin précis), la pastille sert le doigt — elle
                     // COMPLÈTE le tap direct, elle ne le remplace pas
-                    int offset = offsetNearest(event.getX(), event.getY());
+                    int offset = caretViewport.offsetNearest(event.getX(), event.getY());
                     if (tapDiagnosticBadge(event.getX(), event.getY())) {
                         // la pastille a pris le geste : la carte s'ouvre
                     } else {
@@ -5453,26 +5444,6 @@ public final class EditorView extends View {
         return moved;
     }
 
-    /**
-     * L'offset le plus proche d'un point de vue : la ligne par la
-     * position défilée, la colonne par la largeur de caractère (la
-     * colonne se borne à la ligne — un doigt sous la dernière ligne
-     * y reste).
-     */
-    private int offsetNearest(float x, float y) {
-        int line = buffer.getLineCount() - 1;
-        if (lineHeight > 0.0f) {
-            line = lineOfVisibleIndex(
-                    (int) ((y - getPaddingTop() + scrollY) / lineHeight));
-        }
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        int column = charWidth > 0.0f
-                ? clampToRange((int) ((x + scrollX - getPaddingLeft()) / charWidth),
-                        0, lineEnd - lineStart)
-                : 0;
-        return buffer.offsetOfPosition(line, column);
-    }
 
     /**
      * Le centre d'une poignée de sélection : sous la borne (le cercle
@@ -5536,7 +5507,7 @@ public final class EditorView extends View {
     private void dragSelectionBound(float x, float y) {
         autoScrollNearEdges(x, y);
         touch.finger(x, y);
-        int offset = offsetNearest(x, y);
+        int offset = caretViewport.offsetNearest(x, y);
         if (touch.draggedBound() == 1) {
             selection.setCaret(Math.min(offset, touch.fixedBound()));
             selection.setAnchor(touch.fixedBound());
@@ -7224,6 +7195,15 @@ public final class EditorView extends View {
         documentSession.restoreState(state);
     }
 
+
+    /**
+     * Le curseur va au décalage (la sélection se range, la fenêtre
+     * le suit).
+     */
+    public void caretTo(int offset) {
+        caretViewport.caretTo(offset);
+    }
+
     /** Le commentaire de ligne se pose ou se retire sur l'étendue. */
     public void toggleLineComment() {
         editCommands.toggleLineComment();
@@ -7526,12 +7506,12 @@ public final class EditorView extends View {
 
         @Override
         public void moveCaret(int delta) {
-            EditorView.this.moveCaret(delta);
+            caretViewport.moveCaret(delta);
         }
 
         @Override
         public void moveCaretVertically(int delta) {
-            EditorView.this.moveCaretVertically(delta);
+            caretViewport.moveCaretVertically(delta);
         }
 
         @Override
@@ -7656,7 +7636,7 @@ public final class EditorView extends View {
 
         @Override
         public void clampCaret() {
-            EditorView.this.clampCaret();
+            caretViewport.clampCaret();
         }
 
         @Override
@@ -7725,7 +7705,7 @@ public final class EditorView extends View {
 
         @Override
         public void ensureCaretVisible() {
-            EditorView.this.ensureCaretVisible();
+            caretViewport.ensureCaretVisible();
         }
 
         @Override
@@ -7736,6 +7716,106 @@ public final class EditorView extends View {
         @Override
         public void invalidate() {
             EditorView.this.invalidate();
+        }
+    }
+
+    /** L'hôte du curseur et de la fenêtre (la vue y dit son état). */
+    private final class ViewportHost implements CaretAndViewport.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public int caret() {
+            return selection.caret();
+        }
+
+        @Override
+        public void setCaret(int offset) {
+            selection.setCaret(offset);
+        }
+
+        @Override
+        public void clearSelectionAnchor() {
+            selection.setAnchor(-1);
+        }
+
+        @Override
+        public void revealCaret() {
+            EditorView.this.revealCaret();
+        }
+
+        @Override
+        public void moveCaretVertically(int lines) {
+            caretViewport.moveCaretVertically(lines);
+        }
+
+        @Override
+        public void ensureCaretVisible() {
+            caretViewport.ensureCaretVisible();
+        }
+
+        @Override
+        public void invalidate() {
+            EditorView.this.invalidate();
+        }
+
+        @Override
+        public void syncLayoutMetrics() {
+            EditorView.this.syncLayoutMetrics();
+        }
+
+        @Override
+        public float revealLine(int line, float topInset) {
+            float inset = stickyLinesShown ? topInset : 0.0f;
+            return layout.revealLine(line, scrollY, inset);
+        }
+
+        @Override
+        public void setScrollY(float value) {
+            scrollY = value;
+        }
+
+        @Override
+        public float stickyBandBottom() {
+            return EditorView.this.stickyBandBottom();
+        }
+
+        @Override
+        public float scrollX() {
+            return scrollX;
+        }
+
+        @Override
+        public float scrollY() {
+            return scrollY;
+        }
+
+        @Override
+        public float lineHeight() {
+            return lineHeight;
+        }
+
+        @Override
+        public float charWidth() {
+            return charWidth;
+        }
+
+        @Override
+        public float paddingTop() {
+            return getPaddingTop();
+        }
+
+        @Override
+        public float paddingLeft() {
+            return getPaddingLeft();
+        }
+
+        @Override
+        public int lineOfVisibleIndex(int index) {
+            return EditorView.this.lineOfVisibleIndex(index);
         }
     }
 
@@ -8409,7 +8489,7 @@ public final class EditorView extends View {
             return;
         }
         int caret = Math.min(selection.caret(), buffer.length());
-        int wordStart = wordStartAt(caret);
+        int wordStart = caretViewport.wordStartAt(caret);
         if (wordStart < 0) {
             completionCard.set(List.of(), "");
             suggestionWordStart = -1;
@@ -8785,7 +8865,7 @@ public final class EditorView extends View {
         try (TextTransaction transaction = undoStack.newTransaction()) {
             transaction.replace(lineEnd, lineEnd, "\n" + carried);
         }
-        caretTo(lineEnd + 1 + carried.length());
+        caretViewport.caretTo(lineEnd + 1 + carried.length());
         invalidate();
     }
 
@@ -8813,7 +8893,7 @@ public final class EditorView extends View {
         try (TextTransaction transaction = undoStack.newTransaction()) {
             transaction.replace(start, end, "");
         }
-        clampCaret();
+        caretViewport.clampCaret();
         invalidate();
     }
 
@@ -9003,7 +9083,7 @@ public final class EditorView extends View {
                 final int problemLine = line;
                 found.add(new ProblemsCard.Problem(entry.severity(),
                         entry.message(), line,
-                        () -> caretTo(buffer.getLineStart(
+                        () -> caretViewport.caretTo(buffer.getLineStart(
                                 Math.min(problemLine, buffer.getLineCount() - 1)))));
             }
         }
@@ -9466,7 +9546,7 @@ public final class EditorView extends View {
         }
         // le curseur se pose DANS le littéral (le picker s'y ancre),
         // le clavier ne s'y ouvre pas
-        caretTo(start + 1);
+        caretViewport.caretTo(start + 1);
         openColorPickerAtCaret();
         return colorPickerCard.isShown();
     }
@@ -9648,26 +9728,6 @@ public final class EditorView extends View {
         selectionBar.draw(canvas, top, bottom, centerX, popupMetrics());
     }
 
-    /**
-     * Le début du mot au curseur, ou -1 s'il est trop court. La fenêtre
-     * de lecture est bornée : jamais le document pour un mot.
-     */
-    private int wordStartAt(int caret) {
-        if (caret <= 0) {
-            return -1;
-        }
-        int window = Math.min(64, caret);
-        CharSequence text = buffer.getText(caret - window, caret);
-        int at = window;
-        while (at > 0 && Character.isJavaIdentifierPart(text.charAt(at - 1))) {
-            at--;
-        }
-        if (at < window && Character.isJavaIdentifierStart(text.charAt(at))
-                && window - at >= 2) {
-            return caret - window + at;
-        }
-        return -1;
-    }
 
     /**
      * Ralentit l'analyse (l'index de symboles et les diagnostics) : au
@@ -10626,7 +10686,7 @@ public final class EditorView extends View {
     }
 
     private void placeCaretAt(float x, float y) {
-        int offset = offsetNearest(x, y);
+        int offset = caretViewport.offsetNearest(x, y);
         selection.setCaret(offset);
         // un tap pose le curseur : la sélection se range
         selection.setAnchor(-1);
@@ -10635,11 +10695,11 @@ public final class EditorView extends View {
         // secondes (le temps de lire), le doigt qui défile ou repose
         // ailleurs la range. La frappe reprend ses droits au
         // caractère suivant (l'origine redevient FRAPPE).
-        int wordStart = wordStartAt(offset);
+        int wordStart = caretViewport.wordStartAt(offset);
         if (tapCompletionEnabled && wordStart >= 0
                 && offset > wordStart
                 && offset < buffer.length()
-                && isWordChar(buffer.charAt(offset))) {
+                && CaretAndViewport.isWordChar(buffer.charAt(offset))) {
             completionOrigin = COMPLETION_ORIGIN_TAP;
             suggestionsArmed = true;
             wakeCompletionIdle();
@@ -10673,8 +10733,8 @@ public final class EditorView extends View {
                 }
                 transaction.replace(drop, drop, moved);
             }
-            caretTo(Math.min(drop + moved.length(), buffer.length()));
-            ensureCaretVisible();
+            caretViewport.caretTo(Math.min(drop + moved.length(), buffer.length()));
+            caretViewport.ensureCaretVisible();
         }
         // la sélection se range : le texte déposé s'achève au curseur
         selection.setAnchor(-1);
@@ -10686,17 +10746,17 @@ public final class EditorView extends View {
      * dans la fenêtre de la ligne (jamais le document pour un mot).
      */
     private void selectWordAt(float x, float y) {
-        int offset = offsetNearest(x, y);
+        int offset = caretViewport.offsetNearest(x, y);
         int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
         int lineStart = buffer.getLineStart(line);
         int lineEnd = buffer.getLineEnd(line);
-        int wordStart = wordBoundsStart(offset, lineStart);
-        int wordEnd = wordBoundsEnd(offset, lineEnd);
+        int wordStart = caretViewport.wordBoundsStart(offset, lineStart);
+        int wordEnd = caretViewport.wordBoundsEnd(offset, lineEnd);
         // le curseur d'abord (le poser range la sélection), l'ancre
         // ensuite la rouvre ; la barre de sélection naît de la
         // sélection — la documentation rapide s'y ouvre par le « i »
         selection.setAnchor(-1);
-        caretTo(offset);
+        caretViewport.caretTo(offset);
         if (wordEnd > wordStart) {
             selection.setAnchor(wordStart);
             selection.setCaret(wordEnd);
@@ -10760,40 +10820,12 @@ public final class EditorView extends View {
     }
 
     /** Le début du mot qui contient l'offset (ou l'offset lui-même). */
-    private int wordBoundsStart(int offset, int lineStart) {
-        int at = offset;
-        while (at > lineStart
-                && isWordChar(buffer.charAt(at - 1))) {
-            at--;
-        }
-        return at;
-    }
 
     /** La fin du mot qui contient l'offset (ou l'offset lui-même). */
-    private int wordBoundsEnd(int offset, int lineEnd) {
-        int at = offset;
-        while (at < lineEnd
-                && isWordChar(buffer.charAt(at))) {
-            at++;
-        }
-        return at;
-    }
 
     /** Un caractère de mot : identifiant Java ou lettre large (accentuée). */
-    private static boolean isWordChar(char c) {
-        return Character.isJavaIdentifierPart(c) || Character.isLetter(c);
-    }
 
     /** Amène le curseur dans la fenêtre visible (frappe en bord bas) ; un pli qui le cache s'ouvre. */
-    private void ensureCaretVisible() {
-        revealCaret();
-        syncLayoutMetrics();
-        int line = buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
-        // la bande des en-têtes épinglés couvre le haut de la vue :
-        // le caret s'y révèle AU-DESSOUS, jamais dessous (S4)
-        scrollY = layout.revealLine(line, scrollY,
-                stickyLinesShown ? stickyBandBottom() - getPaddingTop() : 0.0f);
-    }
 
     /**
      * Le décalage de dépôt courant du traîné-déposé (-1 : hors geste).
@@ -11028,18 +11060,8 @@ public final class EditorView extends View {
 
 
     /** Déplace le curseur d'un caractère (les flèches du clavier). */
-    void moveCaret(int delta) {
-        caretTo(clampToRange(selection.caret() + delta, 0, buffer.length()));
-    }
 
     /** Déplace le curseur d'une ligne, colonne conservée au plus près. */
-    void moveCaretVertically(int lines) {
-        int current = buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
-        int column = selection.caret() - buffer.getLineStart(current);
-        int line = clampToRange(current + lines, 0, buffer.getLineCount() - 1);
-        int lineStart = buffer.getLineStart(line);
-        caretTo(lineStart + Math.min(column, buffer.getLineEnd(line) - lineStart));
-    }
 
     private void clearComposing() {
         if (composingStart < 0) {
@@ -11050,11 +11072,6 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    private void clampCaret() {
-        if (selection.caret() > buffer.length()) {
-            selection.setCaret(buffer.length());
-        }
-    }
 
     private void showSoftInput() {
         InputMethodManager manager =
