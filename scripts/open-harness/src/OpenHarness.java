@@ -4267,6 +4267,7 @@ public final class OpenHarness {
             scenario.run();
         } catch (Exception blown) {
             System.out.println("    [ÉCHEC] le scénario a levé : " + blown);
+            blown.printStackTrace(System.out);
             failures++;
         }
     }
