@@ -34,6 +34,7 @@ import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.doc.DocumentSession;
+import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.edit.EditCommands;
 import jo.pigma.editor.internal.input.InputBridge;
 import jo.pigma.editor.internal.suggest.SuggestionController;
@@ -302,7 +303,9 @@ public final class EditorView extends View {
     private List<LspSemanticToken> serverSemantics = List.of();
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
-    private final FoldComposite foldBounds = new FoldComposite();
+    /** Le contrôleur des plis (les bornes composées et leurs gestes). */
+    private final FoldingController foldBounds =
+            new FoldingController(new FoldsHost());
 
     /** Le doigt est-il tombé sur une carte ouverte ? — le geste entier lui revient. */
     private boolean downOnCard;
@@ -7134,30 +7137,12 @@ public final class EditorView extends View {
     }
 
     /**
-     * Replie ou déplie le bloc ouvert à cette ligne (la gouttière le
-     * demande au toucher) ; une ligne sans ouvrant ne fait rien.
-     *
-     * @param line indice de la ligne d'en-tête
+     * Bascule le pli d'une ligne d'en-tête : replié s'ouvre, ouvert
+     * se replie (le curseur dans la région repliée remonte à la fin
+     * de l'en-tête).
      */
     public void toggleFoldAt(int line) {
-        if (!foldBounds.foldStartsAt(line)) {
-            return;
-        }
-        if (folds.isFolded(line)) {
-            folds.unfold(line);
-        } else {
-            folds.fold(line);
-            // le curseur dans la région repliée : il remonte à la fin de
-            // l'en-tête (juste après l'ouvrant, la paire s'y encadre)
-            int end = foldBounds.foldEndLine(line);
-            int caretLine = buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
-            if (caretLine > line && caretLine <= end) {
-                selection.setCaret(buffer.getLineEnd(line));
-            }
-        }
-        rebuildFoldLayout();
-        ensureCaretVisible();
-        invalidate();
+        foldBounds.toggleFoldAt(line);
     }
 
     /**
@@ -7180,21 +7165,12 @@ public final class EditorView extends View {
     }
 
     /**
-     * Décale les en-têtes de plis suivant l'édition (les lignes après
-     * le point d'édition bougent du delta de lignes), puis reconstruit
+     * Décale les en-têtes de plis suivant l'édition, puis reconstruit
      * le plan des cachées — un pli dont l'en-tête n'ouvre plus rien se
      * dissout à la reconstruction.
      */
     private void shiftFolds(int start) {
-        if (!folds.hasFolds()) {
-            trackedLineCount = buffer.getLineCount();
-            return;
-        }
-        int line = buffer.lineOfOffset(start);
-        int delta = buffer.getLineCount() - trackedLineCount;
-        folds.shift(line, delta, buffer.getLineCount());
-        rebuildFoldLayout();
-        revealCaret();
+        foldBounds.shiftFolds(start);
     }
 
     /**
@@ -7202,20 +7178,7 @@ public final class EditorView extends View {
      * interne qui le cache s'ouvre (l'édition y arrive).
      */
     private void revealCaret() {
-        if (!folds.hasFolds()) {
-            return;
-        }
-        int line = buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
-        // la reconstruction peut annuler les plis (dernier ouvert) :
-        // la garde se relit à chaque tour
-        while (folds.isHidden(line)) {
-            int container = folds.headerHiding(line, foldBounds);
-            if (container < 0) {
-                return;
-            }
-            folds.unfold(container);
-            rebuildFoldLayout();
-        }
+        foldBounds.revealCaret();
     }
 
     /**
@@ -7224,8 +7187,7 @@ public final class EditorView extends View {
      * éditions — jamais par trame).
      */
     private void rebuildFoldLayout() {
-        trackedLineCount = buffer.getLineCount();
-        folds.rebuild(foldBounds, trackedLineCount);
+        foldBounds.rebuildFoldLayout();
     }
 
     /**
@@ -7718,6 +7680,65 @@ public final class EditorView extends View {
         }
     }
 
+    /** L'hôte du contrôleur des plis (la vue y dit son état). */
+    private final class FoldsHost implements FoldingController.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public FoldModel folds() {
+            return folds;
+        }
+
+        @Override
+        public StructureDocument structure() {
+            return structure;
+        }
+
+        @Override
+        public List<LspFoldingRange> serverFolds() {
+            return serverFolds;
+        }
+
+        @Override
+        public int caret() {
+            return selection.caret();
+        }
+
+        @Override
+        public int trackedLineCount() {
+            return trackedLineCount;
+        }
+
+        @Override
+        public void setTrackedLineCount(int count) {
+            trackedLineCount = count;
+        }
+
+        @Override
+        public void setCaret(int offset) {
+            selection.setCaret(offset);
+        }
+
+        @Override
+        public void ensureCaretVisible() {
+            EditorView.this.ensureCaretVisible();
+        }
+
+        @Override
+        public void rebuildFoldLayout() {
+            EditorView.this.rebuildFoldLayout();
+        }
+
+        @Override
+        public void invalidate() {
+            EditorView.this.invalidate();
+        }
+    }
+
     /** L'hôte du contrôleur des diagnostics (la vue y dit son état). */
     private final class DiagnosticsHost
             implements DiagnosticController.Host {
@@ -7770,41 +7791,6 @@ public final class EditorView extends View {
         @Override
         public void caretTo(int offset) {
             EditorView.this.caretTo(offset);
-        }
-    }
-
-    private final class FoldComposite implements FoldBounds {
-
-        @Override
-        public boolean foldStartsAt(int line) {
-            if (structure != null && structure.foldStartsAt(line)) {
-                return true;
-            }
-            return serverFoldEnd(line) >= 0;
-        }
-
-        @Override
-        public int foldEndLine(int header) {
-            if (structure != null && structure.foldStartsAt(header)) {
-                return structure.foldEndLine(header);
-            }
-            return serverFoldEnd(header);
-        }
-
-        /**
-         * La fin de la région du serveur ouverte à cette ligne (-1 :
-         * aucune).
-         *
-         * @param header la ligne d'en-tête
-         * @return la dernière ligne couverte, -1 sans région
-         */
-        private int serverFoldEnd(int header) {
-            for (LspFoldingRange range : serverFolds) {
-                if (range.startLine() == header) {
-                    return range.endLine();
-                }
-            }
-            return -1;
         }
     }
 
