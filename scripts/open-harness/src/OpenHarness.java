@@ -100,56 +100,56 @@ public final class OpenHarness {
         canvas = new Canvas();
         connection = editor.onCreateInputConnection(new EditorInfo());
 
-        opening();
-        panel();
-        themeToggle();
-        keywordCompletionNoServer();
-        kotlinDemo();
-        imeTyping();
-        keyEvents();
+        isolated(OpenHarness::opening);
+        isolated(OpenHarness::panel);
+        isolated(OpenHarness::themeToggle);
+        isolated(OpenHarness::keywordCompletionNoServer);
+        isolated(OpenHarness::kotlinDemo);
+        isolated(OpenHarness::imeTyping);
+        isolated(OpenHarness::keyEvents);
         enterDeleteStress("Kotlin", 28);
-        propagatedStrike();
-        bigFileAndStress();
-        selectAllAndCopyText();
-        doubleTapWord();
-        handleDrag();
-        loupe();
-        longPressDrag();
-        dragDropText();
-        dragDropLoupeAndPreview();
-        dragDropEdgeScroll();
-        searchAndReplace();
-        gotoLine();
-        hugeFile();
-        hugeFileCopyGesture();
-        replaceAllHugeFile();
-        hugeFileLanguages();
-        folds();
-        semanticFusion();
-        session47Popups();
-        completionCard();
-        signatureCard();
-        quickDoc();
-        selectionBar();
-        popupsSecondGeneration();
-        popupHostExclusion();
-        diagnosticsAndAmpoule();
-        languageServer();
-        lspEditorFacade();
-        lspProtocolFunctions();
-        lspDocumentCoverage();
-        popupsStepFiveOfTheServer();
-        workspaceSharedRegistry();
-        twoAxisScroll();
-        pinchZoom();
-        screenRestyle();
-        gutterBreakpoints();
-        blockGuides();
-        serverPositionsHostile();
-        connectionCycle();
-        crashJournalCapture();
-        stateSaveRestore();
-        copyMeasures();
+        isolated(OpenHarness::propagatedStrike);
+        isolated(OpenHarness::bigFileAndStress);
+        isolated(OpenHarness::selectAllAndCopyText);
+        isolated(OpenHarness::doubleTapWord);
+        isolated(OpenHarness::handleDrag);
+        isolated(OpenHarness::loupe);
+        isolated(OpenHarness::longPressDrag);
+        isolated(OpenHarness::dragDropText);
+        isolated(OpenHarness::dragDropLoupeAndPreview);
+        isolated(OpenHarness::dragDropEdgeScroll);
+        isolated(OpenHarness::searchAndReplace);
+        isolated(OpenHarness::gotoLine);
+        isolated(OpenHarness::hugeFile);
+        isolated(OpenHarness::hugeFileCopyGesture);
+        isolated(OpenHarness::replaceAllHugeFile);
+        isolated(OpenHarness::hugeFileLanguages);
+        isolated(OpenHarness::folds);
+        isolated(OpenHarness::semanticFusion);
+        isolated(OpenHarness::session47Popups);
+        isolated(OpenHarness::completionCard);
+        isolated(OpenHarness::signatureCard);
+        isolated(OpenHarness::quickDoc);
+        isolated(OpenHarness::selectionBar);
+        isolated(OpenHarness::popupsSecondGeneration);
+        isolated(OpenHarness::popupHostExclusion);
+        isolated(OpenHarness::diagnosticsAndAmpoule);
+        isolated(OpenHarness::languageServer);
+        isolated(OpenHarness::lspEditorFacade);
+        isolated(OpenHarness::lspProtocolFunctions);
+        isolated(OpenHarness::lspDocumentCoverage);
+        isolated(OpenHarness::popupsStepFiveOfTheServer);
+        isolated(OpenHarness::workspaceSharedRegistry);
+        isolated(OpenHarness::twoAxisScroll);
+        isolated(OpenHarness::pinchZoom);
+        isolated(OpenHarness::screenRestyle);
+        isolated(OpenHarness::gutterBreakpoints);
+        isolated(OpenHarness::blockGuides);
+        isolated(OpenHarness::serverPositionsHostile);
+        isolated(OpenHarness::connectionCycle);
+        isolated(OpenHarness::crashJournalCapture);
+        isolated(OpenHarness::stateSaveRestore);
+        isolated(OpenHarness::copyMeasures);
 
         System.out.println();
         System.out.println("résumé : " + (scenarios - failures) + "/" + scenarios
@@ -4253,6 +4253,27 @@ public final class OpenHarness {
         scenarios++;
         System.out.println();
         System.out.printf("%2d. %s%n", scenarios, name);
+    }
+
+    /**
+     * Un scénario isolé : son exception compte comme SON échec (la
+     * suite court quand même — un canal de serveur fermé au pire
+     * moment ne tue plus le harnais entier, le résumé vit).
+     *
+     * @param scenario le scénario à jouer
+     */
+    private static void isolated(ThrowingScenario scenario) {
+        try {
+            scenario.run();
+        } catch (Exception blown) {
+            System.out.println("    [ÉCHEC] le scénario a levé : " + blown);
+            failures++;
+        }
+    }
+
+    /** Un scénario qui peut lever (l'interruption y vit). */
+    private interface ThrowingScenario {
+        void run() throws Exception;
     }
 
     /**
