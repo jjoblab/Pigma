@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import jo.pigma.editor.EditorView;
+import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.editor.EditorView.SuggestionProvider;
 import java.util.ArrayList;
 import jo.pigma.syntax.Languages;
@@ -135,17 +136,79 @@ public final class CompletionArmingIT {
         assertTrue("la vraie frappe interroge la complétion",
                 askedPrefixes.stream().anyMatch(p -> !p.isEmpty()));
         askedPrefixes.clear();
-        // le tap désarme : le doigt touche le mot, le curseur y
-        // revient — aucune demande ne repart à la trame suivante
+        // LE TAP DANS LE MOT OUVRE LA CARTE (§9, l'origine TOUCHER) :
+        // le doigt touche le MILEU de « totalCounter » (la pose se
+        // calcule au mot : la colonne du début plus la moitié de sa
+        // longueur, en pixels de la vue), le curseur s'y pose — la
+        // carte y naît (elle vivra quelques secondes, le temps de
+        // lire), la demande part au serveur
         long now = android.os.SystemClock.uptimeMillis();
+        int wordStart = textA().indexOf("totalCounter");
+        int midColumn = wordStart - (textA().indexOf('\n') + 1) + 6;
+        float midX = editor.getPaddingLeft() + midColumn * editor.charWidth();
         float y = editor.getPaddingTop() + editor.lineHeight() * 1.5f;
         editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
-                android.view.MotionEvent.ACTION_DOWN, 200.0f, y, 0));
+                android.view.MotionEvent.ACTION_DOWN, midX, y, 0));
         editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
-                android.view.MotionEvent.ACTION_UP, 200.0f, y, 0));
+                android.view.MotionEvent.ACTION_UP, midX, y, 0));
         frame();
-        assertTrue("le tap n'interroge pas la complétion",
+        assertTrue("le tap dans le mot interroge la complétion (l'origine"
+                + " toucher)",
+                askedPrefixes.stream().anyMatch(p -> !p.isEmpty()));
+        // L'HÔTE PEUT L'ÉTEINDRE : sans le tap-complétion, le tap
+        // désarme à nouveau — aucune demande ne repart
+        askedPrefixes.clear();
+        editor.setTapCompletionEnabled(false);
+        editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                android.view.MotionEvent.ACTION_DOWN, midX, y, 0));
+        editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                android.view.MotionEvent.ACTION_UP, midX, y, 0));
+        frame();
+        assertTrue("le tap éteint n'interroge pas la complétion",
                 askedPrefixes.isEmpty());
+        editor.setTapCompletionEnabled(true);
+    }
+
+    /**
+     * §9 : LA CARTE NÉE DU TOUCHER SE RANGE À SON INACTIVITÉ — la
+     * durée porte l'origine (le toucher vit trois et demie secondes,
+     * la frappe huit, la demande quinze). La preuve se prend à
+     * l'horloge de Robolectric : le temps avance au-delà de
+     * l'échéance, la trame range la carte.
+     */
+    @Test
+    public void tapCompletionClosesWhenIdle() {
+        editor.setLanguage(Languages.JAVA, textA());
+        editor.awaitBackgroundFill(20_000L);
+        editor.setSuggestionProvider((SuggestionProvider) (prefix, line, column) ->
+                List.of(new CompletionCard.Entry("totalCompte", "la variable d'essai",
+                        CompletionCard.KIND_FIELD, false, "", false, "", -1, -1)));
+        // le tap au MILIEU de « totalCounter » ouvre la carte (l'origine
+        // TOUCHER — la pose se calcule au mot)
+        long now = android.os.SystemClock.uptimeMillis();
+        int wordStart = textA().indexOf("totalCounter");
+        int midColumn = wordStart - (textA().indexOf('\n') + 1) + 6;
+        float midX = editor.getPaddingLeft() + midColumn * editor.charWidth();
+        float y = editor.getPaddingTop() + editor.lineHeight() * 1.5f;
+        editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                android.view.MotionEvent.ACTION_DOWN, midX, y, 0));
+        editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                android.view.MotionEvent.ACTION_UP, midX, y, 0));
+        frame();
+        assertTrue("la carte vit au tap dans le mot",
+                editor.completionCard().isShown());
+        // LE TEMPS PASSE au-delà de l'inactivité du TOUCHER (3,5 s) :
+        // le sommeil de l'horloge de Robolectric avance l'uptime ET
+        // exécute les postDelayed — la minuterie tire, la carte se
+        // range
+        android.os.SystemClock.sleep(3600L);
+        // le looper pompe : la tâche postée (la fermeture par
+        // inactivité) s'exécute au temps avancé
+        org.robolectric.Shadows.shadowOf(
+                android.os.Looper.getMainLooper()).idle();
+        frame();
+        assertFalse("la carte née du toucher se range à son inactivité",
+                editor.completionCard().isShown());
     }
 
     private static EditorView findEditor(android.view.View view) {

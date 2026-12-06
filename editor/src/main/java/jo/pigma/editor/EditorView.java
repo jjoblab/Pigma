@@ -917,6 +917,40 @@ public final class EditorView extends View {
      */
     private boolean suggestionsArmed;
 
+    /**
+     * L'ORIGINE de la carte de complétion (§9 du rapport) : la
+     * FRAPPE (TYPED — la carte vit tant que le caret demeure dans
+     * le mot), le TOUCHER (TAP — la carte vit quelques secondes, le
+     * temps de lire), la DEMANDE (MANUAL — la carte vit jusqu'au
+     * choix). L'origine porte la durée d'inactivité qui range la
+     * carte.
+     */
+    private int completionOrigin = COMPLETION_ORIGIN_TYPED;
+
+    /** L'origine « la frappe » (la carte vit huit secondes d'inactivité). */
+    private static final int COMPLETION_ORIGIN_TYPED = 0;
+
+    /** L'origine « le toucher » (la carte vit trois et demie secondes). */
+    private static final int COMPLETION_ORIGIN_TAP = 1;
+
+    /** L'origine « la demande » (la carte vit quinze secondes). */
+    private static final int COMPLETION_ORIGIN_MANUAL = 2;
+
+    /**
+     * La durée d'inactivité par origine (ms) : le toucher vit court
+     * (le temps de lire), la frappe vit moyen, la demande vit long.
+     */
+    private static final long[] COMPLETION_IDLE_MILLIS = {8000L, 3500L, 15000L};
+
+    /** La dernière activité de la carte (ms, horloge de disponibilité). */
+    private long completionLastActivity;
+
+    /** La fermeture par inactivité (déposée puis retirée à chaque activité). */
+    private final Runnable completionIdleClose = this::closeCompletionIfIdle;
+
+    /** Vrai : le tap dans un mot y ouvre la complétion (§9, activé). */
+    private boolean tapCompletionEnabled = true;
+
     /** La paire d'appariement du curseur (L2), null si rien n'adjace. */
     private StructureDocument.BracketPair bracketPair;
 
@@ -4843,6 +4877,10 @@ public final class EditorView extends View {
 
             @Override
             public void armTyping() {
+                // la FRAPPE reprend ses droits (§9) : l'origine
+                // redevient la frappe, la carte y vivra huit
+                // secondes d'inactivité
+                completionOrigin = COMPLETION_ORIGIN_TYPED;
                 suggestionsArmed = true;
             }
         };
@@ -5336,6 +5374,16 @@ public final class EditorView extends View {
                             0.0f, maxScroll());
                     scrollX = clampToRange(scrollX - (event.getX() - touch.startX()),
                             0.0f, maxScrollX());
+                    // LE DÉFILEMENT RANGE LA CARTE NÉE DU TOUCHER
+                    // (§9) : le corps qui glisse emporte la carte du
+                    // tap — la carte née de la FRAPPE y survit (elle
+                    // se re-filtrera au repos), la carte du tap y
+                    // meurt (son ancre a bougé sous le doigt)
+                    if (completionOrigin == COMPLETION_ORIGIN_TAP
+                            && completionCard.isShown()) {
+                        completionCard.set(List.of(), "");
+                        suggestionWordStart = -1;
+                    }
                     touch.slideTo(event.getX(), event.getY());
                     invalidate();
                 }
@@ -6298,13 +6346,31 @@ public final class EditorView extends View {
         canvas.drawRect(gutterRight, 0.0f, getWidth(), bottom, stickyPaint);
         canvas.drawRect(gutterRight, bottom - dp(1), getWidth(), bottom,
                 stickyBorderPaint);
-        // LA GOUTTIÈRE DES RANGÉES ÉPINGLÉES : le numéro de ligne de
-        // chaque en-tête y vit (S1) — posé au panneau, hors
-        // défilement, comme les numéros du corps
+        // LA POUSSÉE PROGRESSIVE (§6, la suite du rapport) : le
+        // dernier rang (le plus interne) glisse du PIXEL PARTIEL du
+        // défilement (scrollY modulo la hauteur de ligne) —
+        // l'en-tête qui arrive SE POUSSE doucement sous les siens
+        // au lieu d'y sauter ; les rangées établies demeurent posées
+        float partial = scrollY % lineHeight;
+        float push = (sticky.count() >= StickyLines.MAX_PINNED
+                || lastRowPushes(first)) ? partial : 0.0f;
+        // LA GOUTTIÈRE DES RANGÉES ÉPINGLÉES : le numéro de ligne et
+        // le CHEVRON DE PLI de chaque en-tête y vivent (S1 et sa
+        // suite) — posés au panneau, hors défilement, comme ceux du
+        // corps
         if (lineNumbersEnabled) {
             for (int row = 0; row < sticky.count(); row++) {
+                float rowPush = row == sticky.count() - 1 ? push : 0.0f;
                 gutter.drawNumber(canvas, sticky.header(row),
-                        stickyBaseline(row), columns.numbersRight());
+                        stickyBaseline(row) + rowPush, columns.numbersRight());
+                // le chevron du pli épinglé : la rangée porte SON
+                // pli (l'en-tête EST une ouverture de pli — le
+                // chevron y vit comme au corps)
+                if (foldBounds.foldStartsAt(sticky.header(row))) {
+                    drawStickyFoldMarker(canvas, sticky.header(row),
+                            stickyBaseline(row) + rowPush,
+                            folds.isFolded(sticky.header(row)));
+                }
             }
         }
         // LE TEXTE ÉPINGLÉ SE PEINT DANS LA TRANSLATION DU CORPS,
@@ -6320,10 +6386,44 @@ public final class EditorView extends View {
             int start = buffer.getLineStart(line);
             int end = buffer.getLineEnd(line);
             if (end > start) {
-                drawTokens(canvas, line, start, end, stickyBaseline(row));
+                float rowPush = row == sticky.count() - 1 ? push : 0.0f;
+                drawTokens(canvas, line, start, end,
+                        stickyBaseline(row) + rowPush);
             }
         }
         canvas.restore();
+    }
+
+    /**
+     * Le dernier rang épingle se POUSSERA-t-il au pixel partiel : la
+     * rangée sous la bande vit à son tour une ouverture de pli (la
+     * ligne encore visible ouvre un bloc) — l'en-tête qui arrive
+     * s'y presse déjà, la poussée progressive l'y glisse.
+     */
+    private boolean lastRowPushes(int first) {
+        int below = lineOfVisibleIndex(
+                (int) ((scrollY + sticky.count() * lineHeight) / lineHeight));
+        return below < buffer.getLineCount()
+                && foldBounds.foldStartsAt(below)
+                && !isHidden(below);
+    }
+
+    /**
+     * Le chevron du pli d'une rangée épinglée : la rangée vit au
+     * sommet, hors défilement — son chevron y suit (le même dessin
+     * que la gouttière du corps : l'en-tête épinglé EST une
+     * ouverture de pli, son chevron ouvert y vit, SANS le filet —
+     * l'étendue du bloc se lit au corps).
+     */
+    private void drawStickyFoldMarker(Canvas canvas, int line, float baseline,
+            boolean isFolded) {
+        float mid = baseline + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
+        float cx = columns.foldCenter(lineNumbersEnabled);
+        if (isFolded) {
+            gutter.drawFoldAnchor(canvas, Gutter.FOLD_COLLAPSED, cx, mid);
+        } else {
+            gutter.drawFoldAnchor(canvas, Gutter.FOLD_EXPANDED_TOP, cx, mid);
+        }
     }
 
     /** La ligne de base d'une rangée épinglée (posée au sommet, sans
@@ -7941,6 +8041,81 @@ public final class EditorView extends View {
      * leçon du double-tap) ni sur une sélection vivante (le mot n'y
      * se tape pas).
      */
+    /**
+     * La carte de complétion se range si son inactivité a expiré
+     * (§9 du rapport) : la durée porte l'origine de la carte — le
+     * TOUCHER vit trois et demie secondes, la FRAPPE huit, la
+     * DEMANDE quinze. Toute interaction avec la carte (le choix, la
+     * navigation de la liste) réveille la minuterie ; la frappe la
+     * réarme d'office.
+     */
+    private void closeCompletionIfIdle() {
+        if (!completionCard.isShown()) {
+            return;
+        }
+        long idle = COMPLETION_IDLE_MILLIS[
+                Math.min(completionOrigin, COMPLETION_IDLE_MILLIS.length - 1)];
+        if (android.os.SystemClock.uptimeMillis() - completionLastActivity >= idle) {
+            completionCard.set(List.of(), "");
+            suggestionWordStart = -1;
+            // l'inactivité DÉSARME : la trame suivante ne ferait que
+            // re-naître la carte au même endroit (le caret n'a pas
+            // bougé) — la fermeture doit tenir
+            suggestionsArmed = false;
+            invalidate();
+        }
+    }
+
+    /**
+     * La minuterie d'inactivité se réveille : l'interaction courante
+     * (le choix, la navigation, la frappe) repousse l'échéance — la
+     * carte ne se range jamais sous le doigt qui la lit.
+     */
+    private void wakeCompletionIdle() {
+        completionLastActivity = android.os.SystemClock.uptimeMillis();
+        removeCallbacks(completionIdleClose);
+        if (completionCard.isShown()) {
+            postDelayed(completionIdleClose,
+                    COMPLETION_IDLE_MILLIS[Math.min(completionOrigin,
+                            COMPLETION_IDLE_MILLIS.length - 1)]);
+        }
+    }
+
+    /**
+     * Le tap ouvre-t-il la carte de complétion dans un mot (§9) :
+     * l'hôte peut l'éteindre — la carte ne naîtrait plus que de la
+     * frappe et de la demande.
+     *
+     * @param enabled vrai : le tap dans un mot ouvre la carte
+     */
+    public void setTapCompletionEnabled(boolean enabled) {
+        tapCompletionEnabled = enabled;
+    }
+
+    /**
+     * Le tap ouvre-t-il la carte de complétion.
+     *
+     * @return vrai : le tap ouvre (le défaut)
+     */
+    public boolean isTapCompletionEnabled() {
+        return tapCompletionEnabled;
+    }
+
+    /**
+     * La complétion se demande à la main (Ctrl+Espace, le geste de
+     * l'hôte) : la carte y naît à l'origine MANUAL — elle vivra
+     * jusqu'au choix ou à la demande contraire, l'inactivité y est
+     * longue.
+     */
+    public void requestCompletion() {
+        completionOrigin = COMPLETION_ORIGIN_MANUAL;
+        suggestionsArmed = true;
+        updateSuggestions();
+        if (completionCard.isShown()) {
+            wakeCompletionIdle();
+        }
+    }
+
     private void updateSuggestions() {
         if (touch.isHandleDragging() || touch.isTextDragging()) {
             completionCard.set(List.of(), "");
@@ -8067,6 +8242,13 @@ public final class EditorView extends View {
             }
         }
         completionCard.set(merged, prefix);
+        // LA NAISSANCE RÉVEILLE LA MINUTERIE (§9) : le tap arme,
+        // la carte naît à la trame — la minuterie ne pouvait pas se
+        // poser avant (la carte n'existait pas encore) ; elle se
+        // pose ici, à chaque naissance, l'origine porte la durée
+        if (completionCard.isShown()) {
+            wakeCompletionIdle();
+        }
         askChosenDocumentation();
     }
 
@@ -10795,6 +10977,22 @@ public final class EditorView extends View {
         selection.setCaret(offset);
         // un tap pose le curseur : la sélection se range
         selection.setAnchor(-1);
+        // LE TAP DANS UN MOT Y OUVRE LA COMPLÉTION (§9 du rapport) :
+        // la carte y naît à l'origine TOUCHER — elle vivra quelques
+        // secondes (le temps de lire), le doigt qui défile ou repose
+        // ailleurs la range. La frappe reprend ses droits au
+        // caractère suivant (l'origine redevient FRAPPE).
+        int wordStart = wordStartAt(offset);
+        if (tapCompletionEnabled && wordStart >= 0
+                && offset > wordStart
+                && offset < buffer.length()
+                && isWordChar(buffer.charAt(offset))) {
+            completionOrigin = COMPLETION_ORIGIN_TAP;
+            suggestionsArmed = true;
+            wakeCompletionIdle();
+        } else {
+            suggestionsArmed = false;
+        }
         invalidate();
     }
 
@@ -11078,6 +11276,9 @@ public final class EditorView extends View {
     protected void onDetachedFromWindow() {
         // annulation douce : la tranche en cours finit, le fil s'arrête
         backgroundFill.stop();
+        // la minuterie de complétion n'a plus d'écran (§9) : son
+        // rappel ne tirera pas hors fenêtre
+        removeCallbacks(completionIdleClose);
         super.onDetachedFromWindow();
     }
 
