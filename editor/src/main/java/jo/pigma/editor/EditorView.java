@@ -5568,12 +5568,46 @@ public final class EditorView extends View {
         int first = firstVisibleLine();
         int last = lastVisibleLine();
         updateStructureCaches();
-        // la bande de portée se peint avant le texte (le texte se
-        // dessine dessus), la sélection par-dessus elle, la recherche
-        // par-dessus tout ça (la correspondance courante domine), les
-        // guides et la paire après
+        // LA TRAME PEINT PAR COUCHES : le fond et ses couches posées
+        // (la gouttière, la bande de portée), le corps du texte dans
+        // sa translation, les couches du texte, les cartes, la
+        // minimap — l'odomètre clôt
+        drawBackgroundLayers(canvas, first, last, count);
+        // le corps du texte défile horizontalement (la translation
+        // n'y porte QUE lui), le curseur et le bandeau épinglé y
+        // vivent, le restore y clôt la translation
+        drawTextBody(canvas, first, last, count);
+        drawAnalysisAndCards(canvas, first, last, count);
+        drawFloatingCards(canvas);
+        drawAnimationsAndMinimap(canvas, frameBegin);
+    }
+
+    /**
+     * LES COUCHES DU FOND : la gouttière puis la bande de portée —
+     * la bande de portée se peint avant le texte (le texte se
+     * dessine dessus), la sélection par-dessus elle, la recherche
+     * par-dessus tout ça (la correspondance courante domine), les
+     * guides et la paire après.
+     */
+    private void drawBackgroundLayers(Canvas canvas, int first, int last,
+            int count) {
         drawGutter(canvas, first, last, count);
         drawScopeBand(canvas, first, last, count);
+    }
+
+    /**
+     * LE CORPS DU TEXTE : la translation horizontale n'y porte QUE
+     * lui (la gouttière, les cartes et le bandeau demeurent posés à
+     * la vue — le scrollX y est soustrait à la main aux rares
+     * endroits qui convertissent un point). La sélection, la
+     * recherche, les surlignages du serveur, puis chaque ligne
+     * visible (les jetons, le soft wrap, le pli replié coupé à son
+     * ouvrant, le placeholder, l'inlay, la composition), la
+     * structure, le blame en ligne, le curseur, le fantôme, les
+     * poignées, l'aperçu de dépôt et le bandeau épinglé — le restore
+     * y clôt la translation.
+     */
+    private void drawTextBody(Canvas canvas, int first, int last, int count) {
         // le corps du texte défile horizontalement : la translation
         // n'y porte QUE lui (la gouttière, les cartes et le bandeau
         // demeurent posés à la vue — le scrollX y est soustrait à la
@@ -5652,6 +5686,21 @@ public final class EditorView extends View {
         // au-dessus de lui)
         drawStickyLines(canvas, first);
         canvas.restore();
+    }
+
+    /**
+     * L'ANALYSE ET LES CARTES POSÉES : la loupe d'abord, puis les
+     * mises à jour (l'analyse, les candidats, la signature, la barre
+     * de sélection, les actions rapides — un déplacement de curseur
+     * rend ses candidats dans la même trame ; P0-4 du rapport : ces
+     * mises à jour devraient partir des événements, pas de la trame),
+     * les soulignés de diagnostic par-dessus le texte, le bandeau
+     * par-dessus tout, la popup d'info par-dessus le bandeau, et les
+     * cartes posées (complétion, signature, diagnostic, actions
+     * rapides, barre de sélection).
+     */
+    private void drawAnalysisAndCards(Canvas canvas, int first, int last,
+            int count) {
         drawLoupe(canvas);
         // les candidats AVANT leur dessin (un déplacement de curseur
         // rend ses candidats dans la même trame), les soulignés de
@@ -5676,6 +5725,20 @@ public final class EditorView extends View {
         drawDiagnosticCard(canvas);
         drawQuickActionCard(canvas);
         drawSelectionBar(canvas);
+    }
+
+    /**
+     * LES CARTES FLOTTANTES : les barres et cartes posées au caret
+     * (la recherche, l'aller-à, le renommage, la barre d'instruction
+     * de l'assistant, les usages, les cibles, les problèmes, le
+     * presse-papiers, la structure, la bulle de l'import, la
+     * définition en aperçu, l'aller au symbole, les fichiers
+     * récents, l'aperçu du renommage, l'entourer de, les extraits)
+     * glissent à leur pose nouvelle (au flot), par-dessus tout —
+     * le clavier délégué, la pose se recalcule ici : le caret les
+     * suit, le harnais la lit.
+     */
+    private void drawFloatingCards(Canvas canvas) {
         // les cartes de recherche et d'aller-à, par-dessus tout :
         // dessinées dans la vue, posées au
         // caret, le clavier délégué (la pose se recalcule ici : le
@@ -5903,6 +5966,21 @@ public final class EditorView extends View {
                     popupMetrics());
             canvas.restore();
         }
+    }
+
+    /**
+     * LES ANIMATIONS ET LA MINIMAP : le flot des cartes et le
+     * clignotement des champs réclament la trame suivante, le
+     * sélecteur de couleur se pose au littéral du caret, les
+     * animations de popup se jouent trame après trame, la minimap
+     * (sa réglette de structure au défilement, sa barre
+     * d'annulation/rétablissement) se dessine au bord droit, la
+     * fenêtre visible est payée (le reste remplit au fil de fond)
+     * et l'odomètre de trame clôt (la pire trame retient son temps
+     * moteur et sa signature de mémoire — la première lecture de
+     * l'horloge vit dans la trame qui la consomme).
+     */
+    private void drawAnimationsAndMinimap(Canvas canvas, long frameBegin) {
         // LE FLOT DES CARTES ET LE CLIGNOTEMENT DES CHAMPS : la trame
         // suivante se réclame tant qu'une carte glisse à sa pose neuve
         // ou qu'une barre à champ vit (son curseur clignote — la trame
@@ -5976,6 +6054,7 @@ public final class EditorView extends View {
             worstFrameMemoryDelta =
                     Runtime.getRuntime().freeMemory() - memoryAnchor;
         }
+        frameCount++;
         frameCount++;
     }
 
