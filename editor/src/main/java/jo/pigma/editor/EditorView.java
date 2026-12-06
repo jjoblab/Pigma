@@ -36,6 +36,7 @@ import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.render.GutterPainter;
+import jo.pigma.editor.internal.render.OverlayPainter;
 import jo.pigma.editor.internal.view.CaretAndViewport;
 import jo.pigma.editor.internal.edit.EditCommands;
 import jo.pigma.editor.internal.input.InputBridge;
@@ -305,6 +306,10 @@ public final class EditorView extends View {
     private List<LspSemanticToken> serverSemantics = List.of();
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
+    /** Le peintre des surcouches du curseur (le curseur, les poignées, l'âme ondulée). */
+    private final OverlayPainter overlayPainter =
+            new OverlayPainter(new OverlayHost(), caretPaint);
+
     /** Le peintre de la gouttière (le panneau, les marqueurs, les barres). */
     private final GutterPainter gutterPainter =
             new GutterPainter(new GutterHost());
@@ -5682,9 +5687,9 @@ public final class EditorView extends View {
         // où le caret repose (la marche du code ne le fait pas
         // clignoter — le repos seul le montre)
         drawInlineBlame(canvas);
-        drawCaret(canvas);
+        overlayPainter.drawCaret(canvas);
         drawGhostText(canvas);
-        drawSelectionHandles(canvas);
+        overlayPainter.drawSelectionHandles(canvas);
         drawDragPreview(canvas);
         // LE BANDEAU ÉPINGLÉ par-dessus le corps (le texte défile
         // dessous), AVANT les cartes et le bandeau (ils vivent
@@ -7826,6 +7831,140 @@ public final class EditorView extends View {
         @Override
         public float viewHeight() {
             return getHeight();
+        }
+
+        @Override
+        public float paddingTop() {
+            return getPaddingTop();
+        }
+
+        @Override
+        public float paddingLeft() {
+            return getPaddingLeft();
+        }
+
+        @Override
+        public float dp(int value) {
+            return EditorView.this.dp(value);
+        }
+    }
+
+    /** L'hôte du peintre des surcouches (la vue y dit son état). */
+    private final class OverlayHost implements OverlayPainter.Host {
+
+        @Override
+        public int caret() {
+            return selection.caret();
+        }
+
+        @Override
+        public int length() {
+            return buffer.length();
+        }
+
+        @Override
+        public int selectionStart() {
+            return EditorView.this.selectionStart();
+        }
+
+        @Override
+        public int selectionEnd() {
+            return EditorView.this.selectionEnd();
+        }
+
+        @Override
+        public boolean hasSelection() {
+            return EditorView.this.hasSelection();
+        }
+
+        @Override
+        public boolean isTextDragging() {
+            return touch.isTextDragging();
+        }
+
+        @Override
+        public int dropOffset() {
+            return touch.dropOffset();
+        }
+
+        @Override
+        public int lineOfOffset(int offset) {
+            return buffer.lineOfOffset(offset);
+        }
+
+        @Override
+        public int lineStart(int line) {
+            return buffer.getLineStart(line);
+        }
+
+        @Override
+        public boolean isHidden(int line) {
+            return EditorView.this.isHidden(line);
+        }
+
+        @Override
+        public int firstVisibleLine() {
+            return EditorView.this.firstVisibleLine();
+        }
+
+        @Override
+        public int lastVisibleLine() {
+            return EditorView.this.lastVisibleLine();
+        }
+
+        @Override
+        public int visibleIndexOf(int line) {
+            return EditorView.this.visibleIndexOf(line);
+        }
+
+        @Override
+        public float[] handleCenter(int offset) {
+            return EditorView.this.handleCenter(offset);
+        }
+
+        @Override
+        public Paint squigglePaint() {
+            return squigglePaint;
+        }
+
+        @Override
+        public Paint handlePaint() {
+            return handlePaint;
+        }
+
+        @Override
+        public Paint handleCorePaint() {
+            return handleCorePaint;
+        }
+
+        @Override
+        public float caretWidth() {
+            return caretWidth;
+        }
+
+        @Override
+        public float charWidth() {
+            return charWidth;
+        }
+
+        @Override
+        public float lineHeight() {
+            return lineHeight;
+        }
+
+        @Override
+        public float fontTop() {
+            return fontMetrics.top;
+        }
+
+        @Override
+        public float scrollX() {
+            return scrollX;
+        }
+
+        @Override
+        public float scrollY() {
+            return scrollY;
         }
 
         @Override
@@ -10151,33 +10290,6 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * L'âme ondulée d'une plage : une sinusoïde sous la ligne de
-     * base, une demi-période par glyphe — la corde vit sous le mot
-     * diagnostiqué, la sévérité y choisit sa couleur.
-     */
-    private void drawSquiggle(Canvas canvas, float fromX, float toX,
-            float baseline, int color) {
-        if (toX <= fromX) {
-            return;
-        }
-        squigglePaint.setColor(color);
-        float y = baseline + dp(3);
-        float half = charWidth / 2.0f;
-        if (half < 1.0f) {
-            half = 1.0f;
-        }
-        android.graphics.Path wave = new android.graphics.Path();
-        wave.moveTo(fromX, y);
-        boolean up = true;
-        for (float x = fromX; x < toX; x += half) {
-            float nextX = Math.min(x + half, toX);
-            wave.quadTo((x + nextX) / 2.0f, up ? y - dp(2) * 1.25f : y + dp(2) * 1.25f,
-                    nextX, y);
-            up = !up;
-        }
-        canvas.drawPath(wave, squigglePaint);
-    }
 
     /**
      * La couleur de l'âme ondulée selon la sévérité du protocole :
@@ -10224,7 +10336,7 @@ public final class EditorView extends View {
                 float baseline = lineBaseline(line);
                 float x1 = getPaddingLeft() + from * charWidth - scrollX;
                 float x2 = getPaddingLeft() + to * charWidth - scrollX;
-                drawSquiggle(canvas, x1, x2, baseline,
+                overlayPainter.drawSquiggle(canvas, x1, x2, baseline,
                         squiggleColorOf(diagnostic.severity()));
             }
         }
@@ -10499,50 +10611,8 @@ public final class EditorView extends View {
         canvas.drawText(text, endX, lineBaseline(line), blamePaint);
     }
 
-    private void drawCaret(Canvas canvas) {
-        // le temps du traîné-déposé, le curseur se dessine au point de
-        // dépôt : le doigt y voit où le texte se posera
-        int offset = Math.min(
-                touch.isTextDragging() ? touch.dropOffset() : selection.caret(),
-                buffer.length());
-        int line = buffer.lineOfOffset(offset);
-        if (line < firstVisibleLine() || line > lastVisibleLine() || isHidden(line)) {
-            return;
-        }
-        int column = offset - buffer.getLineStart(line);
-        float x = getPaddingLeft() + column * charWidth;
-        float top = getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
-        canvas.drawRect(x, top + dp(2), x + caretWidth, top + lineHeight - dp(2), caretPaint);
-    }
 
-    /**
-     * Les poignées de sélection : un cercle sous chaque borne (au-
-     * dessus de la ligne si elle touche le bas de la vue), un cœur
-     * blanc pour la visibilité — les bornes hors fenêtre ne portent
-     * pas de poignée (on n'y toucherait pas).
-     */
-    private void drawSelectionHandles(Canvas canvas) {
-        if (!hasSelection()) {
-            return;
-        }
-        drawHandle(canvas, selectionStart());
-        drawHandle(canvas, selectionEnd());
-    }
 
-    private void drawHandle(Canvas canvas, int offset) {
-        int line = buffer.lineOfOffset(offset);
-        if (line < firstVisibleLine() || line > lastVisibleLine() || isHidden(line)) {
-            return;
-        }
-        float[] center = handleCenter(offset);
-        // le centre vit aux coordonnées de la VUE (le tactile y saisit) ;
-        // le dessin se peint DANS la translation -scrollX du corps : le
-        // scrollX s'y rend AJOUTÉ, une soustraction de plus le ferait
-        // glisser au défilement (la bulle et la zone de saisie doivent
-        // coïncider en tout point)
-        canvas.drawCircle(center[0] + scrollX, center[1], dp(7), handlePaint);
-        canvas.drawCircle(center[0] + scrollX, center[1], dp(3), handleCorePaint);
-    }
 
     /**
      * La loupe de précision : pendant le traînement d'une poignée OU du
