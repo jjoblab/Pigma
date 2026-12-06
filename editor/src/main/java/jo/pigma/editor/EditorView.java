@@ -33,6 +33,7 @@ import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
+import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.edit.EditCommands;
 import jo.pigma.editor.internal.input.InputBridge;
 import jo.pigma.editor.internal.suggest.SuggestionController;
@@ -721,6 +722,10 @@ public final class EditorView extends View {
      * qui commente, la casse une sélection vivante) ; les DEUX cartes
      * y mènent leurs rangées.
      */
+    /** La vie du document (la sauvegarde et la restauration d'état). */
+    private final DocumentSession documentSession =
+            new DocumentSession(new SessionHost());
+
     /** Les commandes d'édition (le commentaire, l'entourage, les insertions). */
     private final EditCommands editCommands =
             new EditCommands(new EditHost());
@@ -2850,94 +2855,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Sauvegarde l'état du document OUVERT (A3) : le texte et son
-     * langage, le curseur et la sélection, le défilement, les plis
-     * repliés, l'historique d'annulation et l'identité de l'hôte —
-     * l'hôte à onglets le garde PAR ONGLET et le rend à
-     * {@link #restoreState(DocumentState)} au retour : l'aller-retour
-     * A → B → A rend à A sa position, ses plis et son annulation.
-     *
-     * @return l'état, jamais {@code null}
-     */
-    public DocumentState saveState() {
-        return new DocumentState(language, buffer.toString(),
-                Math.min(selection.caret(), buffer.length()),
-                selection.anchor(),
-                scrollX, scrollY,
-                List.copyOf(folds.foldedHeaders()),
-                undoStack.exportHistory(),
-                hostDocument);
-    }
 
-    /**
-     * Rouvre le document d'un état sauvegardé (A3) : ÉCHANGE le
-     * document courant SANS perdre l'état de celui qu'on quitte —
-     * l'hôte appelle {@link #saveState()} AVANT de changer d'onglet.
-     * Le curseur, la sélection, le défilement, les plis et
-     * L'ANNULATION du document rendu reviennent ; l'identité de l'hôte
-     * revient avec ({@link #hostDocument()}). Le changement de
-     * contexte y joue comme à toute ouverture (les popups se rangent,
-     * la pastille du diagnostic meurt).
-     *
-     * <p>La différence avec {@link #setLanguage(LanguageSyntax, String)}
-     * — qui demeure pour le CHARGEMENT intégral d'un fichier (tout se
-     * remet à zéro : c'est un fichier neuf) — : {@code restoreState}
-     * est le RETOUR à un document déjà ouvert par l'hôte, son état
-     * survit au voyage.</p>
-     *
-     * <p>Un invariant demeure : un curseur rendu DANS une région
-     * repliée l'ouvre (le curseur ne vit jamais caché — la politique
-     * de la vue prime sur l'état rendu).</p>
-     *
-     * @param state l'état à rouvrir, null : rien ne se passe
-     */
-    public void restoreState(DocumentState state) {
-        if (state == null) {
-            return;
-        }
-        // les deux chemins de la vue : le même texte réouvre son
-        // état cuit, l'autre texte part au remplacement intégral —
-        // les deux y perdent le contexte (popups, pastille)
-        setLanguage(state.language(), state.text());
-        hostDocument = state.hostDocument();
-        // L'ANNULATION rendue : ses unités parlent des offsets du
-        // texte rendu (la pile fut vidée au changement — l'historique
-        // transporté la regarnit)
-        undoStack.importHistory(state.history());
-        // LES PLIS rendus : les bornes se relisent au document rouvert
-        // (un en-tête sans ouvrant s'ignore à la reconstruction)
-        for (int header : state.foldedLines()) {
-            if (header >= 0 && header < buffer.getLineCount()) {
-                folds.fold(header);
-            }
-        }
-        rebuildFoldLayout();
-        // LE CURSEUR ET LA SÉLECTION rendus, PUIS le défilement (le
-        // curseur ne doit pas ramener la fenêtre : la position
-        // sauvegardée est la vérité du voyage)
-        if (state.anchor() >= 0 && state.anchor() != state.caret()) {
-            setSelection(state.anchor(), state.caret());
-        } else {
-            selection.setAnchor(-1);
-            selection.setCaret(Math.max(0,
-                    Math.min(state.caret(), buffer.length())));
-        }
-        scrollX = Math.max(0.0f, state.scrollX());
-        scrollY = Math.max(0.0f, state.scrollY());
-        clampCaret();
-        // T1 DU PROMPT : la carte se range APRÈS la pose du caret —
-        // la réponse en vol de la frappe d'avant (un postDifféré
-        // d'updateSuggestions) peut arriver après le désarmement du
-        // changement : la carte y naîtrait au caret restauré sans
-        // qu'on ait rien sollicité (le critère 3 du prompt)
-        completionCard.set(List.of(), "");
-        suggestionWordStart = -1;
-        // T3 : le clavier repart neuf au document rendu (setLanguage
-        // l'a fait pour le texte, la pose du caret par-dessus ne le
-        // défait pas — un seul redémarrage suffit, au bout)
-        invalidate();
-    }
 
     /**
      * T6 DU PROMPT ONGLETS — RÉACTIVER L'ONGLET COURANT SANS LE
@@ -7325,6 +7243,25 @@ public final class EditorView extends View {
         return new InputBridge(new InputHost());
     }
 
+
+    /**
+     * Sauvegarde l'état du document OUVERT (le texte et son langage,
+     * le curseur, le défilement, les plis, l'annulation, l'hôte) —
+     * l'hôte à onglets le garde par onglet et le rend au retour.
+     */
+    public DocumentState saveState() {
+        return documentSession.saveState();
+    }
+
+    /**
+     * Rouvre le document d'un état sauvegardé (le retour d'onglet) :
+     * le curseur, la sélection, le défilement, les plis et
+     * l'annulation reviennent ; l'identité de l'hôte revient avec.
+     */
+    public void restoreState(DocumentState state) {
+        documentSession.restoreState(state);
+    }
+
     /** Le commentaire de ligne se pose ou se retire sur l'étendue. */
     public void toggleLineComment() {
         editCommands.toggleLineComment();
@@ -7648,6 +7585,136 @@ public final class EditorView extends View {
         @Override
         public void armSuggestions() {
             suggestionsArmed = true;
+        }
+    }
+
+    /** L'hôte de la vie du document (la vue y dit son état). */
+    private final class SessionHost implements DocumentSession.Host {
+
+        @Override
+        public LanguageSyntax language() {
+            return language;
+        }
+
+        @Override
+        public String text() {
+            return buffer.toString();
+        }
+
+        @Override
+        public int length() {
+            return buffer.length();
+        }
+
+        @Override
+        public int lineCount() {
+            return buffer.getLineCount();
+        }
+
+        @Override
+        public int caret() {
+            return selection.caret();
+        }
+
+        @Override
+        public int anchor() {
+            return selection.anchor();
+        }
+
+        @Override
+        public float scrollX() {
+            return scrollX;
+        }
+
+        @Override
+        public float scrollY() {
+            return scrollY;
+        }
+
+        @Override
+        public Object hostDocument() {
+            return hostDocument;
+        }
+
+        @Override
+        public java.util.SortedSet<Integer> foldedHeaders() {
+            return folds.foldedHeaders();
+        }
+
+        @Override
+        public UndoStack.History exportHistory() {
+            return undoStack.exportHistory();
+        }
+
+        @Override
+        public void loadDocument(LanguageSyntax lang, String text) {
+            setLanguage(lang, text);
+        }
+
+        @Override
+        public void setHostDocument(Object identity) {
+            EditorView.this.setHostDocument(identity);
+        }
+
+        @Override
+        public void importHistory(UndoStack.History history) {
+            undoStack.importHistory(history);
+        }
+
+        @Override
+        public void foldLine(int header) {
+            folds.fold(header);
+        }
+
+        @Override
+        public void rebuildFoldLayout() {
+            EditorView.this.rebuildFoldLayout();
+        }
+
+        @Override
+        public void setSelection(int start, int end) {
+            EditorView.this.setSelection(start, end);
+        }
+
+        @Override
+        public void clearSelectionAnchor() {
+            selection.setAnchor(-1);
+        }
+
+        @Override
+        public void setCaret(int offset) {
+            selection.setCaret(offset);
+        }
+
+        @Override
+        public void setScroll(float x, float y) {
+            scrollX = x;
+            scrollY = y;
+        }
+
+        @Override
+        public void clampCaret() {
+            EditorView.this.clampCaret();
+        }
+
+        @Override
+        public void closeCompletionCard() {
+            completionCard.set(List.of(), "");
+        }
+
+        @Override
+        public void forgetSuggestionWord() {
+            suggestionWordStart = -1;
+        }
+
+        @Override
+        public void invalidate() {
+            EditorView.this.invalidate();
+        }
+
+        @Override
+        public void forgetPendingDocumentation() {
+            suggestionController.forgetPendingDocumentation();
         }
     }
 
