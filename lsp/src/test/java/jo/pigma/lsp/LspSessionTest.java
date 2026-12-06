@@ -653,8 +653,16 @@ public class LspSessionTest {
                 new org.eclipse.lsp4j.MessageParams();
         message.setType(org.eclipse.lsp4j.MessageType.Info);
         message.setMessage("la fenêtre du serveur parle");
-        server.client.showMessage(message);
-        String received = shown.poll(5, TimeUnit.SECONDS);
+        // le message peut partir AVANT que le lecteur client soit
+        // prêt (la machine lente de la CI y perd le premier essai) :
+        // l'envoi se réessaille tant que l'écouteur n'a rien reçu —
+        // la fenêtre demeure bornée
+        String received = null;
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (received == null && System.currentTimeMillis() < deadline) {
+            server.client.showMessage(message);
+            received = shown.poll(200, TimeUnit.MILLISECONDS);
+        }
         assertNotNull("le message du serveur monte à l'écouteur", received);
         assertEquals("la fenêtre du serveur parle", received);
         assertEquals("la sévérité voyage (l'information)",
