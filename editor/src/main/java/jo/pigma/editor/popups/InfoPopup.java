@@ -40,6 +40,12 @@ public final class InfoPopup {
     /** La part de la vue que la carte bornée peut couvrir (le défilement vit dessous). */
     private static final float MAX_VIEW_PART = 0.45f;
 
+    /** Le plancher de largeur de la boîte (dp) — une réponse courte garde une vraie boîte. */
+    private static final float MIN_BOX_DP = 280.0f;
+
+    /** Le plancher de rangées visibles quand la place manque (le clavier ouvert). */
+    private static final float MIN_ROWS_SHOWN = 6.0f;
+
     /** Le seuil du glissement qui distingue le défilement du tap (dp). */
     private static final int DRAG_SLOP_DP = 4;
 
@@ -438,9 +444,19 @@ public final class InfoPopup {
         rows = pane.layout(blocks, available, 0);
         float contentHeight = pane.height(rows);
         float rowHeight = style.textSizeSp() * density * style.fontScale() * 1.3f + 4.0f * density;
-        float maxHeight = Math.min(
-                metrics.viewHeight() * MAX_VIEW_PART,
-                Math.max(rowHeight, metrics.viewHeight() - 2 * metrics.paddingTop()));
+        // LA HAUTEUR À LA PLACE DISPONIBLE (§4 n°2 du rapport) : la
+        // plus grande des deux places — au-dessus de l'ancre
+        // (anchorTop moins la marge) ou en dessous (le reste de la
+        // vue après la ligne d'ancrage) ; au moins six rangées (le
+        // clavier ouvert ne rabote plus la boîte à trois lignes), au
+        // plus la vue moins ses marges (la boîte ne sort jamais)
+        float above = anchorTop - metrics.paddingTop() - 4.0f * density;
+        float below = metrics.viewHeight() - anchorTop
+                - metrics.lineHeight() - 4.0f * density;
+        float maxHeight = Math.max(Math.max(above, below),
+                MIN_ROWS_SHOWN * rowHeight);
+        maxHeight = Math.min(maxHeight, metrics.viewHeight()
+                - metrics.paddingTop());
         float boxHeight = Math.min(padding + rowHeight + contentHeight
                 + padding / 2.0f, maxHeight);
         float boxWidth = boxWidth(available, padding);
@@ -568,12 +584,20 @@ public final class InfoPopup {
 
     /** La largeur de la boîte : la plus large LIGNE du corps (le
      * repli ne l'élargit jamais), bornée à la place. */
+    /**
+     * La largeur de la boîte : la plus longue ligne du corps, bornée
+     * à la place — avec un PLANCHER (§4 n°1 du rapport) : une réponse
+     * courte ne donne plus une boîte minuscule, la boîte tient au
+     * moins 280 dp quand la place le permet (une vue étroite garde
+     * sa place pour limite).
+     */
     private float boxWidth(float available, float padding) {
         float widest = title == null ? 0.0f : titlePaint.measureText(title);
         for (String row : body.split("\n")) {
             widest = Math.max(widest, bodyPaint.measureText(row));
         }
-        return Math.min(available, widest) + 2.0f * padding;
+        float floor = Math.min(available, MIN_BOX_DP * density);
+        return Math.min(available, Math.max(widest, floor)) + 2.0f * padding;
     }
 
     /**
