@@ -154,7 +154,13 @@ public final class OpenHarness {
         System.out.println();
         System.out.println("résumé : " + (scenarios - failures) + "/" + scenarios
                 + " scénario(s) vert(s)");
-        System.exit(failures == 0 ? 0 : 1);
+        // LA SORTIE se fait tampon pleine : sans TTY (la CI), le
+        // résumé et les dernières lignes vivaient dans le tampon de
+        // stdout et se perdaient au System.exit — la sortie se vide
+        // AVANT de rendre la main au système
+        System.out.flush();
+        System.err.flush();
+        Runtime.getRuntime().halt(failures == 0 ? 0 : 1);
     }
 
     // ---------------------------------------------------------- scénarios
