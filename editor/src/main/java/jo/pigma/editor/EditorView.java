@@ -805,7 +805,7 @@ public final class EditorView extends View {
      * source unique des bornes — le padding de la vue, la colonne de
      * chaque dessin, la zone de chaque geste.
      */
-    private final GutterColumns columns;
+    private GutterColumns columns;
 
     /** Le registre des styles et des chaînes des popups. */
     private final PopupCoordinator popupRegistry =
@@ -1164,14 +1164,37 @@ public final class EditorView extends View {
 
     public EditorView(Context context) {
         super(context);
+        // LES QUATRE FINAUX : leur affectation ne vit qu'ici (la
+        // règle du langage) — le reste de la naissance descend dans
+        // les méthodes nommées, dans le même ordre
         buffer = TextBuffer.create(INITIAL_TEXT);
         undoStack = new UndoStack(buffer);
         layout = new LayoutModel(buffer, folds);
+        initDocuments();
+        initControllers();
+        initPaints();
+        initPopups();
+        initChrome();
+    }
+
+    /**
+     * LES DOCUMENTS : le modèle de mise en page, les analyses
+     * (syntaxe, structure, sémantique) et le remplissage en
+     * arrière-plan.
+     */
+    private void initDocuments() {
         syntax = SyntaxDocument.open(buffer, Languages.JAVA);
         structure = StructureDocument.open(buffer, syntax);
         semantic = SemanticDocument.open(buffer, syntax, structure,
                 new JavaDeclarations());
         backgroundFill = BackgroundFill.start(syntax);
+    }
+
+    /**
+     * LES CONTRÔLEURS : le peintre du corps, le chercheur, le
+     * balayeur aux bords et le pincement (chacun câblé à son hôte).
+     */
+    private void initControllers() {
         // LE PEINTRE DU CORPS DES LIGNES (le découpage — R1) : la vue
         // partage son pinceau de texte (la loupe et la mesure y
         // lisent le même objet — un seul réglage)
@@ -1358,6 +1381,14 @@ public final class EditorView extends View {
                 invalidate();
             }
         });
+    }
+
+    /**
+     * LES PEINTURES : la taille du texte appliquée puis l'encre des
+     * couches (curseur, paires, guides, poignées, loupe, recherche,
+     * surlignage du serveur, inlays).
+     */
+    private void initPaints() {
         applyTextSize(14.0f * getResources().getDisplayMetrics().scaledDensity);
         caretPaint.setColor(CARET_COLOR);
         syncStickyPaints();
@@ -1386,6 +1417,13 @@ public final class EditorView extends View {
         serverHighlightPaint.setStyle(Paint.Style.FILL);
         serverHighlightPaint.setColor(0x332979FF);
         inlayPaint.setColor(0xFF8A8A93);
+    }
+
+    /**
+     * LES CARTES : les popups vivantes, leur inscription au registre
+     * des styles et au gestionnaire.
+     */
+    private void initPopups() {
         infoPopup = new InfoPopup(dp(1));
         diagnosticPaint.setStyle(Paint.Style.STROKE);
         diagnosticPaint.setStrokeWidth(dp(2));
@@ -1410,6 +1448,13 @@ public final class EditorView extends View {
         diagnosticCard = new DiagnosticCard(dp(1));
         quickActionCard = new QuickActionCard(dp(1));
         registerPopupStyleSinks();
+    }
+
+    /**
+     * LE PUPITRE : la gouttière, la minimap, le contrat d'entrée, le
+     * tampon écouté, le padding de gouttière et le focus.
+     */
+    private void initChrome() {
         registerPopups();
         gutter = new Gutter(dp(1));
         popupRegistry.register(gutter::setStyle, null);
