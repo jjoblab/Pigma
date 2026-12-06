@@ -32,6 +32,7 @@ import jo.pigma.editor.popups.ActionRegistry;
 import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
+import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
 import jo.pigma.editor.popups.QuickActionCard;
 import jo.pigma.editor.popups.RenameCard;
@@ -806,6 +807,10 @@ public final class EditorView extends View {
      */
     private final GutterColumns columns;
 
+    /** Le registre des styles et des chaînes des popups. */
+    private final PopupCoordinator popupRegistry =
+            new PopupCoordinator();
+
     /** Le texte de RÉFÉRENCE des barres de changement (null : aucune barre). */
     private String changeBase;
 
@@ -1404,8 +1409,10 @@ public final class EditorView extends View {
         colorPickerCard = new ColorPickerCard(dp(1));
         diagnosticCard = new DiagnosticCard(dp(1));
         quickActionCard = new QuickActionCard(dp(1));
+        registerPopupStyleSinks();
         registerPopups();
         gutter = new Gutter(dp(1));
+        popupRegistry.register(gutter::setStyle, null);
         columns = new GutterColumns(dp(1));
         // le panneau de la gouttière part à la teinte du fond courant
         gutter.setPanelColor(themeBackground);
@@ -1765,18 +1772,6 @@ public final class EditorView extends View {
         // sans crier)
         blamePaint.setColor((popupStyle.hintArgb() & 0x00FFFFFF) | 0x73000000);
         blamePaint.setTextSize(textPaint.getTextSize() * 0.86f);
-        infoPopup.setStyle(popupStyle);
-        completionCard.setStyle(popupStyle);
-        signatureCard.setStyle(popupStyle);
-        selectionBar.setStyle(popupStyle);
-        overflowCard.setStyle(popupStyle);
-        historyCard.setStyle(popupStyle);
-        revertCard.setStyle(popupStyle);
-        usageCard.setStyle(popupStyle);
-        colorPickerCard.setStyle(popupStyle);
-        diagnosticCard.setStyle(popupStyle);
-        quickActionCard.setStyle(popupStyle);
-        gutter.setStyle(popupStyle);
         // la pastille : l'ampoule au trait à l'ACCENT — la même encre
         // que l'étage des correctifs de la carte (le retour du terrain
         // : le petit icône du trait diagnostiqué porte LA MÊME ampoule
@@ -1786,54 +1781,7 @@ public final class EditorView extends View {
         badgeBulbPaint.setStrokeCap(Paint.Cap.ROUND);
         badgeBulbPaint.setStrokeJoin(Paint.Join.ROUND);
         badgeBulbPaint.setStrokeWidth(dp(18) * (1.4f / (22.0f * 0.72f)));
-        if (renameBar != null) {
-            renameBar.setStyle(popupStyle);
-        }
-        if (searchBar != null) {
-            searchBar.setStyle(popupStyle);
-        }
-        if (gotoBar != null) {
-            gotoBar.setStyle(popupStyle);
-        }
-        if (targetCard != null) {
-            targetCard.setStyle(popupStyle);
-        }
-        if (problemsCard != null) {
-            problemsCard.setStyle(popupStyle);
-        }
-        if (clipboardCard != null) {
-            clipboardCard.setStyle(popupStyle);
-        }
-        if (structureCard != null) {
-            structureCard.setStyle(popupStyle);
-        }
-        if (importBubbleCard != null) {
-            importBubbleCard.setStyle(popupStyle);
-        }
-        if (previewCard != null) {
-            previewCard.setStyle(popupStyle);
-        }
-        if (gotoCard != null) {
-            gotoCard.setStyle(popupStyle);
-        }
-        if (recentCard != null) {
-            recentCard.setStyle(popupStyle);
-        }
-        if (renamePreviewCard != null) {
-            renamePreviewCard.setStyle(popupStyle);
-        }
-        if (aiEditBar != null) {
-            aiEditBar.setStyle(popupStyle);
-        }
-        if (aiDiffCard != null) {
-            aiDiffCard.setStyle(popupStyle);
-        }
-        if (surroundCard != null) {
-            surroundCard.setStyle(popupStyle);
-        }
-        if (snippetCard != null) {
-            snippetCard.setStyle(popupStyle);
-        }
+        popupRegistry.applyStyle(popupStyle);
         invalidate();
     }
 
@@ -1853,54 +1801,7 @@ public final class EditorView extends View {
      */
     public void setPopupStrings(PopupStrings fresh) {
         popupStrings = fresh == null ? PopupStrings.defaults() : fresh;
-        if (gotoBar != null) {
-            gotoBar.setStrings(popupStrings);
-        }
-        if (historyCard != null) {
-            historyCard.setStrings(popupStrings);
-        }
-        if (quickActionCard != null) {
-            quickActionCard.setStrings(popupStrings);
-        }
-        if (targetCard != null) {
-            targetCard.setStrings(popupStrings);
-        }
-        if (problemsCard != null) {
-            problemsCard.setStrings(popupStrings);
-        }
-        if (clipboardCard != null) {
-            clipboardCard.setStrings(popupStrings);
-        }
-        if (structureCard != null) {
-            structureCard.setStrings(popupStrings);
-        }
-        if (importBubbleCard != null) {
-            importBubbleCard.setStrings(popupStrings);
-        }
-        if (previewCard != null) {
-            previewCard.setStrings(popupStrings);
-        }
-        if (gotoCard != null) {
-            gotoCard.setStrings(popupStrings);
-        }
-        if (recentCard != null) {
-            recentCard.setStrings(popupStrings);
-        }
-        if (renamePreviewCard != null) {
-            renamePreviewCard.setStrings(popupStrings);
-        }
-        if (aiEditBar != null) {
-            aiEditBar.setStrings(popupStrings);
-        }
-        if (aiDiffCard != null) {
-            aiDiffCard.setStrings(popupStrings);
-        }
-        if (surroundCard != null) {
-            surroundCard.setStrings(popupStrings);
-        }
-        if (snippetCard != null) {
-            snippetCard.setStrings(popupStrings);
-        }
+        popupRegistry.applyStrings(popupStrings);
         invalidate();
     }
 
@@ -3925,8 +3826,8 @@ public final class EditorView extends View {
         }
         if (searchBar == null) {
             searchBar = new SearchBar(dp(1));
+            popupRegistry.registerLazy(searchBar::setStyle, null);
             searchBar.bind(this);
-            searchBar.setStyle(popupStyle);
             // la barre s'instruit au gestionnaire — sa fermeture et sa
             // vie y demeurent (l'inscription unique de toutes les
             // popups, D-P4)
@@ -3971,8 +3872,8 @@ public final class EditorView extends View {
         }
         if (gotoBar == null) {
             gotoBar = new GotoBar(dp(1));
+            popupRegistry.registerLazy(gotoBar::setStyle, gotoBar::setStrings);
             gotoBar.bind(this);
-            gotoBar.setStyle(popupStyle);
             // la barre s'instruit au gestionnaire (l'inscription unique)
             popups.register(gotoBar, PopupHost.Role.KEYBOARD,
                     gotoBar::hide, gotoBar::isShown);
@@ -4009,6 +3910,7 @@ public final class EditorView extends View {
     public void showRenamePopup(String symbol, RenameCard.RenameTarget target) {
         if (renameBar == null) {
             renameBar = new RenameCard(dp(1));
+            popupRegistry.registerLazy(renameBar::setStyle, null);
             renameBar.bind(this);
             // la carte s'instruit au gestionnaire (l'inscription unique)
             popups.register(renameBar, PopupHost.Role.KEYBOARD,
@@ -4042,6 +3944,7 @@ public final class EditorView extends View {
     public void showAiEditPopup(AiEditBar.EditTarget target) {
         if (aiEditBar == null) {
             aiEditBar = new AiEditBar(dp(1));
+            popupRegistry.registerLazy(aiEditBar::setStyle, aiEditBar::setStrings);
             aiEditBar.bind(this);
             // la barre s'instruit au gestionnaire (l'inscription unique)
             popups.register(aiEditBar, PopupHost.Role.KEYBOARD,
@@ -4088,6 +3991,7 @@ public final class EditorView extends View {
             String afterText, AiDiffCard.Verdicts verdicts) {
         if (aiDiffCard == null) {
             aiDiffCard = new AiDiffCard(dp(1));
+            popupRegistry.registerLazy(aiDiffCard::setStyle, aiDiffCard::setStrings);
             aiDiffCard.bind(this, verdicts);
             popups.register(aiDiffCard, PopupHost.Role.FLOATING,
                     aiDiffCard::close, aiDiffCard::isShown);
@@ -4142,6 +4046,25 @@ public final class EditorView extends View {
      * débordement, l'historique) vit de son ancre. L'annonce des
      * ouvertures s'y branche — la SOURCE UNIQUE de l'accessibilité.
      */
+    /**
+     * LES CARTES VIVANTES du registre des popups (l'ordre du
+     * registre est l'ordre d'application du style — les cartes
+     * paresseuses s'y joignent à leur naissance).
+     */
+    private void registerPopupStyleSinks() {
+        popupRegistry.register(infoPopup::setStyle, null);
+        popupRegistry.register(completionCard::setStyle, null);
+        popupRegistry.register(signatureCard::setStyle, null);
+        popupRegistry.register(selectionBar::setStyle, null);
+        popupRegistry.register(overflowCard::setStyle, null);
+        popupRegistry.register(historyCard::setStyle, null);
+        popupRegistry.register(revertCard::setStyle, null);
+        popupRegistry.register(usageCard::setStyle, null);
+        popupRegistry.register(colorPickerCard::setStyle, null);
+        popupRegistry.register(diagnosticCard::setStyle, null);
+        popupRegistry.register(quickActionCard::setStyle, null);
+    }
+
     private void registerPopups() {
         popups.register(infoPopup, PopupHost.Role.FLOATING,
                 infoPopup::dismiss, () -> infoPopup.text() != null);
@@ -9232,7 +9155,7 @@ public final class EditorView extends View {
         }
         if (targetCard == null) {
             targetCard = new TargetCard(dp(1));
-            targetCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(targetCard::setStyle, targetCard::setStrings);
             targetCard.bind(this);
             popups.register(targetCard, PopupHost.Role.FLOATING,
                     targetCard::close, targetCard::isShown);
@@ -9273,7 +9196,7 @@ public final class EditorView extends View {
         }
         if (problemsCard == null) {
             problemsCard = new ProblemsCard(dp(1));
-            problemsCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(problemsCard::setStyle, problemsCard::setStrings);
             problemsCard.bind(this);
             popups.register(problemsCard, PopupHost.Role.FLOATING,
                     problemsCard::close, problemsCard::isShown);
@@ -9302,7 +9225,7 @@ public final class EditorView extends View {
         }
         if (clipboardCard == null) {
             clipboardCard = new ClipboardCard(dp(1));
-            clipboardCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(clipboardCard::setStyle, clipboardCard::setStrings);
             popups.register(clipboardCard, PopupHost.Role.FLOATING,
                     clipboardCard::close, clipboardCard::isShown);
         }
@@ -9346,7 +9269,7 @@ public final class EditorView extends View {
         }
         if (structureCard == null) {
             structureCard = new StructureCard(dp(1));
-            structureCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(structureCard::setStyle, structureCard::setStrings);
             structureCard.bind(this);
             popups.register(structureCard, PopupHost.Role.KEYBOARD,
                     structureCard::close, structureCard::isShown);
@@ -9380,7 +9303,7 @@ public final class EditorView extends View {
         }
         if (importBubbleCard == null) {
             importBubbleCard = new ImportBubbleCard(dp(1));
-            importBubbleCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(importBubbleCard::setStyle, importBubbleCard::setStrings);
             importBubbleCard.bind(this);
             popups.register(importBubbleCard, PopupHost.Role.FLOATING,
                     importBubbleCard::close, importBubbleCard::isShown);
@@ -9411,7 +9334,7 @@ public final class EditorView extends View {
         }
         if (previewCard == null) {
             previewCard = new PreviewCard(dp(1));
-            previewCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(previewCard::setStyle, previewCard::setStrings);
             previewCard.bind(this);
             popups.register(previewCard, PopupHost.Role.FLOATING,
                     previewCard::close, previewCard::isShown);
@@ -9456,7 +9379,7 @@ public final class EditorView extends View {
         }
         if (gotoCard == null) {
             gotoCard = new GotoCard(dp(1));
-            gotoCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(gotoCard::setStyle, gotoCard::setStrings);
             gotoCard.bind(this);
             popups.register(gotoCard, PopupHost.Role.KEYBOARD,
                     gotoCard::close, gotoCard::isShown);
@@ -9485,7 +9408,7 @@ public final class EditorView extends View {
         }
         if (recentCard == null) {
             recentCard = new RecentCard(dp(1));
-            recentCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(recentCard::setStyle, recentCard::setStrings);
             recentCard.bind(this);
             popups.register(recentCard, PopupHost.Role.FLOATING,
                     recentCard::close, recentCard::isShown);
@@ -9523,7 +9446,7 @@ public final class EditorView extends View {
         }
         if (renamePreviewCard == null) {
             renamePreviewCard = new RenamePreviewCard(dp(1));
-            renamePreviewCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(renamePreviewCard::setStyle, renamePreviewCard::setStrings);
             renamePreviewCard.bind(this, retained -> {
                 // les remplacements retenus se posent EN UNE unité
                 // d'annulation (la leçon du protocole : le renommage
@@ -9563,7 +9486,7 @@ public final class EditorView extends View {
         }
         if (surroundCard == null) {
             surroundCard = new SurroundCard(dp(1));
-            surroundCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(surroundCard::setStyle, surroundCard::setStrings);
             surroundCard.bind(this);
             popups.register(surroundCard, PopupHost.Role.FLOATING,
                     surroundCard::close, surroundCard::isShown);
@@ -9696,7 +9619,7 @@ public final class EditorView extends View {
         }
         if (snippetCard == null) {
             snippetCard = new SnippetCard(dp(1));
-            snippetCard.setStrings(popupStrings);
+            popupRegistry.registerLazy(snippetCard::setStyle, snippetCard::setStrings);
             snippetCard.bind(this, this::insertSnippet);
             popups.register(snippetCard, PopupHost.Role.FLOATING,
                     snippetCard::close, snippetCard::isShown);
