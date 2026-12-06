@@ -35,6 +35,7 @@ import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
+import jo.pigma.editor.internal.render.GutterPainter;
 import jo.pigma.editor.internal.view.CaretAndViewport;
 import jo.pigma.editor.internal.edit.EditCommands;
 import jo.pigma.editor.internal.input.InputBridge;
@@ -304,6 +305,10 @@ public final class EditorView extends View {
     private List<LspSemanticToken> serverSemantics = List.of();
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
+    /** Le peintre de la gouttière (le panneau, les marqueurs, les barres). */
+    private final GutterPainter gutterPainter =
+            new GutterPainter(new GutterHost());
+
     /** Le curseur et la fenêtre (les déplacements et les conversions). */
     private final CaretAndViewport caretViewport =
             new CaretAndViewport(new ViewportHost());
@@ -5591,7 +5596,7 @@ public final class EditorView extends View {
      */
     private void drawBackgroundLayers(Canvas canvas, int first, int last,
             int count) {
-        drawGutter(canvas, first, last, count);
+        gutterPainter.drawGutter(canvas, first, last, count);
         drawScopeBand(canvas, first, last, count);
     }
 
@@ -6614,112 +6619,7 @@ public final class EditorView extends View {
                 dp(16), dp(16), dp(16));
     }
 
-    /**
-     * La gouttière : le numéro de chaque ligne visible, aligné à
-     * droite dans son champ délimité — puis la colonne des ICÔNES à
-     * gauche des numéros, UN SEUL GLYPHE par ligne (le rond rouge de
-     * l'erreur, le triangle ambre de l'avertissement, l'ampoule
-     * jaune des actions rapides de la ligne du curseur) — le pinceau
-     * vit au paquet, la vue ne fournit que la géométrie nommée
-     * ({@link GutterColumns}).
-     */
-    private void drawGutter(Canvas canvas, int first, int last, int count) {
-        float markerCx = columns.iconsCenter();
-        // le panneau d'abord : le fond translucide et l'ombre
-        // d'élévation (la gouttière flotte au-dessus du texte — les
-        // numéros et marqueurs s'y dessinent dessus)
-        gutter.drawPanel(canvas, 0.0f, getHeight(),
-                getPaddingLeft() - dp(8));
-        int caretLine = caretLine();
-        for (int line = first; line <= last && line < count; line++) {
-            if (isHidden(line)) {
-                continue;
-            }
-            if (lineNumbersEnabled) {
-                gutter.drawNumber(canvas, line, lineBaseline(line),
-                        columns.numbersRight());
-            }
-            float cy = lineBaseline(line)
-                    + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
-            // UN GLYPHE PAR LIGNE dans la colonne délimitée des
-            // icônes : la discipline de l'éditeur de référence — sa
-            // gouttière n'y tient qu'un glyphe, les empilements
-            // d'hier s'y recouvraient (le dernier dessiné cachait
-            // les autres). La priorité vit au glyphe
-            int glyph = gutterGlyph(line, caretLine);
-            if (glyph != 0) {
-                gutter.drawMarker(canvas, glyph, markerCx, cy);
-            }
-            // LE MARQUEUR DE PLI DE LA GOUTTIÈRE (le retour de
-            // terrain : il vivait dans drawStructure, DANS la
-            // translation du corps — il défilait avec le texte) : le
-            // replié porte son carré au plus, l'ouvert son chevron
-            // haut et son filet — posé au panneau, hors défilement
-            if (foldBounds.foldStartsAt(line)) {
-                drawFoldMarker(canvas, line, folds.isFolded(line));
-            }
-        }
-        // LES BARRES DE CHANGEMENT par-dessus la colonne : l'interstice
-        // qui leur est réservé les porte, la hauteur suit la mise en
-        // page VISIBLE (les plis compactent)
-        drawChangeStripes(canvas, count);
-    }
 
-    /**
-     * LES BARRES DE CHANGEMENT de la gouttière : chaque étirement
-     * peint sa barre dans l'interstice qui lui est réservé — le vert
-     * de l'ajouté, l'ambre du modifié, de la première à la dernière
-     * ligne VISIBLE de l'étirement ; le chevron rouge de la
-     * suppression vit à la FRONTIÈRE (là où vivaient les lignes
-     * parties : au-dessus de la ligne qui suit, sous la dernière
-     * ligne en fin de document). Un étirement qui naît caché (replié)
-     * ne se peint pas : la référence ne se lit pas à travers un pli.
-     *
-     * @param canvas le canevas de la trame
-     * @param count   le nombre de lignes du document
-     */
-    private void drawChangeStripes(Canvas canvas, int count) {
-        if (changeStretches.isEmpty() || count <= 0) {
-            return;
-        }
-        float cx = columns.stripeCenter(lineNumbersEnabled);
-        for (LineChange change : changeStretches) {
-            if (change.newStart() >= count
-                    && change.kind() != LineChange.Kind.DELETED) {
-                continue;
-            }
-            if (change.newStart() < count && isHidden(change.newStart())) {
-                // la naissance de l'étirement vit sous un pli : la
-                // barre ne se devine pas, elle se montre ou se tait
-                continue;
-            }
-            if (change.kind() == LineChange.Kind.DELETED) {
-                // la FRONTIÈRE : le haut de la ligne qui suit la
-                // disparition, le bas du document si la fin y passait
-                float boundary = change.newStart() >= count
-                        ? getPaddingTop()
-                                + (visibleIndexOf(count - 1) + 1) * lineHeight
-                        : getPaddingTop()
-                                + visibleIndexOf(change.newStart()) * lineHeight;
-                gutter.drawChangeStripe(canvas, Gutter.CHANGE_DELETED, cx,
-                        boundary - lineHeight * 0.3f,
-                        boundary + lineHeight * 0.3f);
-                continue;
-            }
-            int lastLine = Math.min(change.newEnd() - 1, count - 1);
-            float top = getPaddingTop()
-                    + visibleIndexOf(change.newStart()) * lineHeight;
-            float bottom = getPaddingTop()
-                    + (visibleIndexOf(lastLine) + 1) * lineHeight;
-            if (bottom <= top) {
-                continue;
-            }
-            gutter.drawChangeStripe(canvas,
-                    change.kind() == LineChange.Kind.ADDED
-                            ? Gutter.CHANGE_ADDED : Gutter.CHANGE_MODIFIED,
-                    cx, top, bottom);
-        }
-    }
 
     /**
      * Le texte de la BULLE de la réglette : la chaîne des
@@ -6956,59 +6856,6 @@ public final class EditorView extends View {
         return false;
     }
 
-    /**
-     * Le marqueur de pli dans la gouttière : un cadre et son signe —
-     * moins quand le bloc est ouvert, plus quand il est replié.
-     */
-    private void drawFoldMarker(Canvas canvas, int line, boolean isFolded) {
-        // LES CHEVRONS DANS LE PANNEAU DE LA GOUTTIÈRE à la référence
-        // (EditorGutterComponentImpl y dessine ses chevrons dans la
-        // COLONNE DES PLIS — APRÈS les numéros, DANS le panneau,
-        // jamais dans le corps du texte) : le pli REPLIÉ porte son
-        // carré au plus à la ligne d'ouverture ; le pli OUVERT porte
-        // DEUX chevrons — haut à l'ouverture, bas à la fermeture —
-        // joints par le filet vertical pointillé
-        float baseline = lineBaseline(line);
-        float mid = baseline + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
-        // LA COLONNE DES PLIS (la géométrie délimitée porte son
-        // centre : l'ancre à 16 dp du filet — le retour du terrain
-        // avait porté le carré de 12 dp DANS le panneau, à deux dp du
-        // filet) : le centre suit le filet, la mise en page sans
-        // numéros resserre la gouttière et le chevron y suit
-        float cx = columns.foldCenter(lineNumbersEnabled);
-        if (isFolded) {
-            gutter.drawFoldAnchor(canvas, Gutter.FOLD_COLLAPSED, cx, mid);
-            return;
-        }
-        // le pli ouvert : les bornes hautes et basses, le filet entre
-        int endLine = foldBounds.foldEndLine(line);
-        if (endLine < 0) {
-            gutter.drawFoldAnchor(canvas, Gutter.FOLD_COLLAPSED, cx, mid);
-            return;
-        }
-        // LE CHEVRON DE L'OUVERTURE VIT (le retour de terrain
-        // l'avait tué AVEC celui de la fermeture : le pli
-        // ouvert ne portait plus AUCUNE icône — l'utilisateur ne voyait
-        // plus où plier) : le « moins » dirigé vers le bas naît à la
-        // ligne d'ouverture, SEUL — la ligne de l'accolade fermante ne
-        // porte toujours rien (le chevron bas doublait l'information)
-        gutter.drawFoldAnchor(canvas, Gutter.FOLD_EXPANDED_TOP, cx, mid);
-        // LE PLI OUVERT NE MARQUE QUE SA NAISSANCE (le retour du
-        // terrain : le chevron de la ligne fermante doublait
-        // l'information et surchargeait le bord) : la BORNE BASSE et
-        // son filet portent l'étendue, rien ne se dessine à la ligne
-        // de l'accolade fermante
-        if (endLine < buffer.getLineCount() && !isHidden(endLine)) {
-            float endBaseline = lineBaseline(endLine);
-            float endMid = endBaseline
-                    + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
-            gutter.drawFoldLine(canvas, cx, mid + dp(6), endMid - dp(6));
-        } else {
-            // la borne basse cachée (pli dans le pli) : le filet va
-            // jusqu'au bas de la fenêtre visible
-            gutter.drawFoldLine(canvas, cx, mid + dp(6), getHeight());
-        }
-    }
 
     /**
      * Surligne un bout de paire s'il est visible : un cadre fin autour
@@ -7895,6 +7742,105 @@ public final class EditorView extends View {
         @Override
         public int lineOfVisibleIndex(int index) {
             return EditorView.this.lineOfVisibleIndex(index);
+        }
+    }
+
+    /** L'hôte du peintre de la gouttière (la vue y dit son état). */
+    private final class GutterHost implements GutterPainter.Host {
+
+        @Override
+        public Gutter gutter() {
+            return gutter;
+        }
+
+        @Override
+        public GutterColumns columns() {
+            return columns;
+        }
+
+        @Override
+        public FoldBounds foldBounds() {
+            return foldBounds;
+        }
+
+        @Override
+        public FoldModel folds() {
+            return folds;
+        }
+
+        @Override
+        public List<LineChange> changeStretches() {
+            return changeStretches;
+        }
+
+        @Override
+        public int gutterGlyph(int line, int caretLine) {
+            return EditorView.this.gutterGlyph(line, caretLine);
+        }
+
+        @Override
+        public int caretLine() {
+            return EditorView.this.caretLine();
+        }
+
+        @Override
+        public int lineCount() {
+            return buffer.getLineCount();
+        }
+
+        @Override
+        public boolean isHidden(int line) {
+            return EditorView.this.isHidden(line);
+        }
+
+        @Override
+        public int visibleIndexOf(int line) {
+            return EditorView.this.visibleIndexOf(line);
+        }
+
+        @Override
+        public boolean lineNumbersEnabled() {
+            return lineNumbersEnabled;
+        }
+
+        @Override
+        public float lineBaseline(int line) {
+            return EditorView.this.lineBaseline(line);
+        }
+
+        @Override
+        public float lineHeight() {
+            return lineHeight;
+        }
+
+        @Override
+        public float fontTop() {
+            return fontMetrics.top;
+        }
+
+        @Override
+        public float fontBottom() {
+            return fontMetrics.bottom;
+        }
+
+        @Override
+        public float viewHeight() {
+            return getHeight();
+        }
+
+        @Override
+        public float paddingTop() {
+            return getPaddingTop();
+        }
+
+        @Override
+        public float paddingLeft() {
+            return getPaddingLeft();
+        }
+
+        @Override
+        public float dp(int value) {
+            return EditorView.this.dp(value);
         }
     }
 
