@@ -32,6 +32,7 @@ import jo.pigma.editor.popups.ActionRegistry;
 import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
+import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
 import jo.pigma.editor.popups.QuickActionCard;
@@ -810,6 +811,10 @@ public final class EditorView extends View {
     /** Le registre des styles et des chaînes des popups. */
     private final PopupCoordinator popupRegistry =
             new PopupCoordinator();
+
+    /** Le contrôleur des diagnostics (la fusion des avis et des actions). */
+    private final DiagnosticController diagnosticController =
+            new DiagnosticController(new DiagnosticsHost());
 
     /** Le texte de RÉFÉRENCE des barres de changement (null : aucune barre). */
     private String changeBase;
@@ -2093,85 +2098,7 @@ public final class EditorView extends View {
      * @return les diagnostics, jamais null
      */
     public List<DiagnosticCard.Entry> diagnosticsOfLine(int line) {
-        List<DiagnosticCard.Entry> found = new ArrayList<>();
-        // la plage du premier diagnostic LOCAL (l'étage de
-        // l'assistant la reçoit : son correctif exige une plage
-        // vraie, -1 quand la ligne ne la connaît pas)
-        int firstStart = -1;
-        int firstEnd = -1;
-        if (diagnosticProvider != null) {
-            List<DiagnosticCard.Entry> hosted = diagnosticProvider.diagnosticsAt(line);
-            if (hosted != null) {
-                found.addAll(hosted);
-            }
-        }
-        if (diagnostics != null && analysisRevision == buffer.getRevision()) {
-            int lineStart = buffer.getLineStart(line);
-            int lineEnd = buffer.getLineEnd(line);
-            for (DiagnosticsDocument.Diagnostic local
-                    : diagnostics.betweenLines(line, line)) {
-                if (local.start() >= lineStart && local.start() < lineEnd) {
-                    if (firstStart < 0) {
-                        firstStart = local.start();
-                        firstEnd = local.end();
-                    }
-                    found.add(new DiagnosticCard.Entry(
-                            DiagnosticCard.SEVERITY_ERROR, local.message(),
-                            localFixesOf(local, lineStart, lineEnd)));
-                }
-            }
-        }
-        // L'ÉTAGE DES CORRECTIFS (la leçon de la référence : sa popup
-        // d'erreur porte le message ET ses correctifs DANS la même
-        // carte) : les correctifs du serveur de langage descendent à
-        // CHAQUE diagnostic de la ligne — le premier diagnostic les
-        // porte (l'étage se dessine sous ses messages, le tap
-        // l'exécute) ; la réponse asynchrone du serveur rouvre la
-        // carte ouverte (le cache du fournisseur vit dans la façade).
-        // Le préfixe du correctif se lit AUX CHAÎNES POSÉES (le
-        // serveur étiquette à fixTitle — l'hôte qui localise son
-        // préfixe n'y casse pas le décodage)
-        String fixPrefix = popupStrings.fixTitle("");
-        if (!found.isEmpty() && serverQuickActionProvider != null) {
-            List<QuickActionCard.Entry> served =
-                    serverQuickActionProvider.quickActionsAt(line, 0);
-            if (served != null && !served.isEmpty()) {
-                List<DiagnosticCard.Fix> fixes = new ArrayList<>();
-                for (QuickActionCard.Entry action : served) {
-                    if (action.label() != null
-                            && action.label().startsWith(fixPrefix)) {
-                        fixes.add(new DiagnosticCard.Fix(
-                                action.label().substring(fixPrefix.length()),
-                                action.action()));
-                    }
-                }
-                if (!fixes.isEmpty()) {
-                    found.set(0, new DiagnosticCard.Entry(
-                            found.get(0).severity(),
-                            found.get(0).message(), fixes));
-                }
-            }
-        }
-        // LES RANGÉES DE L'ASSISTANT (B2) : elles RALLONGENT l'étage
-        // du premier diagnostic (elles ne remplacent jamais les
-        // correctifs du serveur ni les locaux — la rangée de
-        // l'assistant dit ce qu'elle fait : « Expliquer l'erreur »,
-        // « Corriger avec l'assistant »)
-        if (!found.isEmpty() && assistantProvider != null) {
-            List<DiagnosticCard.Fix> hosted = assistantProvider.diagnosticFixesAt(
-                    line, found.get(0).message() == null
-                            ? "" : found.get(0).message(),
-                    firstStart, firstEnd);
-            if (hosted != null && !hosted.isEmpty()) {
-                List<DiagnosticCard.Fix> fixes = new ArrayList<>(
-                        found.get(0).fixes());
-                fixes.addAll(hosted);
-                found.set(0, new DiagnosticCard.Entry(
-                        found.get(0).severity(),
-                        found.get(0).message(), fixes));
-            }
-        }
-        return found;
+        return diagnosticController.diagnosticsOfLine(line);
     }
 
     /**
@@ -2201,49 +2128,7 @@ public final class EditorView extends View {
      */
     private List<DiagnosticCard.Fix> localFixesOf(
             DiagnosticsDocument.Diagnostic local, int lineStart, int lineEnd) {
-        List<DiagnosticCard.Fix> fixes = new ArrayList<>();
-        String message = local.message();
-        if (message.startsWith("fermant orphelin")) {
-            // « fermant orphelin : « } » sans ouvrant » — le signe se
-            // lit entre les guillemets du message, sa suppression
-            // guérit la ligne
-            int open = message.lastIndexOf('\u00AB');
-            int close = message.lastIndexOf('\u00BB');
-            if (open >= 0 && close > open) {
-                String sign = message.substring(open + 1, close).trim();
-                if (sign.length() == 1) {
-                    fixes.add(new DiagnosticCard.Fix(
-                            popupStrings.fixTitle(
-                                    "Supprimer \u00AB " + sign + " \u00BB"),
-                            () -> {
-                                applyEdit(local.start(), local.end(), "");
-                                releaseAnalysisThrottle();
-                            }));
-                }
-            }
-        } else if (message.startsWith("ouvrant non fermé")) {
-            // l'ouvrant se referme : le fermant apparié s'insère à la
-            // fin de la ligne (le bloc se clôt là où il vit)
-            char opener = safeCharAt(local.start());
-            char closer = switch (opener) {
-                case '{' -> '}';
-                case '(' -> ')';
-                case '[' -> ']';
-                default -> 0;
-            };
-            if (closer != 0) {
-                int insertAt = Math.min(local.end(), buffer.length());
-                fixes.add(new DiagnosticCard.Fix(
-                        popupStrings.fixTitle(
-                                "Insérer \u00AB " + closer + " \u00BB"),
-                        () -> {
-                            applyEdit(insertAt, insertAt,
-                                    String.valueOf(closer));
-                            releaseAnalysisThrottle();
-                        }));
-            }
-        }
-        return fixes;
+        return diagnosticController.localFixesOf(local, lineStart, lineEnd);
     }
 
     /** Le caractère à un décalage (0 : hors bornes — l'édition d'avant a pu le tuer). */
@@ -7575,6 +7460,61 @@ public final class EditorView extends View {
      * pli local prime), la région du SERVEUR complète (le protocole
      * foldingRange par-dessus).
      */
+    /** L'hôte du contrôleur des diagnostics (la vue y dit son état). */
+    private final class DiagnosticsHost
+            implements DiagnosticController.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public DiagnosticsDocument diagnostics() {
+            return EditorView.this.diagnostics;
+        }
+
+        @Override
+        public int analysisRevision() {
+            return analysisRevision;
+        }
+
+        @Override
+        public DiagnosticProvider diagnosticProvider() {
+            return diagnosticProvider;
+        }
+
+        @Override
+        public QuickActionProvider serverQuickActionProvider() {
+            return serverQuickActionProvider;
+        }
+
+        @Override
+        public AssistantProvider assistantProvider() {
+            return assistantProvider;
+        }
+
+        @Override
+        public PopupStrings popupStrings() {
+            return popupStrings;
+        }
+
+        @Override
+        public void applyEdit(int start, int end, String text) {
+            EditorView.this.applyEdit(start, end, text);
+        }
+
+        @Override
+        public void releaseAnalysisThrottle() {
+            EditorView.this.releaseAnalysisThrottle();
+        }
+
+        @Override
+        public void caretTo(int offset) {
+            EditorView.this.caretTo(offset);
+        }
+    }
+
     private final class FoldComposite implements FoldBounds {
 
         @Override
@@ -9142,40 +9082,7 @@ public final class EditorView extends View {
      * rangée porte son extrait (B7) et sa navigation.
      */
     private List<UsageCard.Usage> localUsages(String symbol, int caret) {
-        List<UsageCard.Usage> found = new ArrayList<>();
-        int from = Math.max(0, caret - 8192);
-        int to = Math.min(buffer.length(), caret + 4096);
-        for (int at = from; at < to && found.size() < 24; ) {
-            char c = buffer.charAt(at);
-            if (Character.isJavaIdentifierStart(c)) {
-                int start = at;
-                while (at < to && Character.isJavaIdentifierPart(buffer.charAt(at))) {
-                    at++;
-                }
-                if (buffer.getText(start, at).toString().equals(symbol)) {
-                    final int line = buffer.lineOfOffset(start);
-                    final int column = start - buffer.getLineStart(line);
-                    // L'EXTRAIT de la ligne (B7) : le code se lit dans
-                    // la carte — la ligne coupée au plafond d'affichage
-                    int lineStart = buffer.getLineStart(line);
-                    String lineText = buffer.getText(lineStart,
-                            buffer.getLineEnd(line)).toString();
-                    final String excerpt = lineText.length() > 80
-                            ? lineText.substring(0, 80) : lineText;
-                    // la ligne se BORNE au moment de la navigation (la
-                    // carte peut vivre plus que le document d'avant :
-                    // une annulation a pu tuer sa ligne — la navigation
-                    // y reste dans le texte vivant)
-                    found.add(new UsageCard.Usage(line, column, "", excerpt,
-                            () -> caretTo(buffer.getLineStart(
-                                    Math.min(line, buffer.getLineCount() - 1))
-                                    + column)));
-                }
-            } else {
-                at++;
-            }
-        }
-        return found;
+        return diagnosticController.localUsages(symbol, caret);
     }
 
     /** La carte des usages (le harnais la lit). */
