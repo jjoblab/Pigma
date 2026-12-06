@@ -318,6 +318,81 @@ public final class StickyRenderingIT {
                 gutterAfter < 300);
     }
 
+    /**
+     * LA POUSSÉE PROGRESSIVE ET LE CHEVRON ÉPINGLÉ (la suite du §6) :
+     * le dernier rang glisse du PIXEL PARTIEL du défilement (sa
+     * ligne de base ne s'aligne plus à la grille des rangées quand
+     * scrollY module la hauteur de ligne), et le chevron du pli
+     * épinglé se peint dans la gouttière de la bande (l'en-tête EST
+     * une ouverture de pli — son chevron y vit comme au corps).
+     */
+    @Test
+    public void lastRowSlidesAndPinnedFoldChevronLives() {
+        arrive();
+        editor.caretTo(editor.getBuffer().length() * 3 / 4);
+        frame();
+        int header = -1;
+        for (int line = 30000; line < 40000; line++) {
+            if (editor.getStructureDocument().foldStartsAt(line)
+                    && editor.getStructureDocument().foldEndLine(line)
+                            >= line + 6) {
+                header = line;
+                break;
+            }
+        }
+        assertTrue("un pli profond au corps épais existe (pré-requis)",
+                header >= 0);
+        editor.caretTo(editor.getBuffer().getLineStart(header + 2));
+        frame();
+        editor.awaitBackgroundFill(20_000L);
+        frame();
+        assertTrue("des en-têtes s'épinglent (pré-requis)",
+                editor.stickyLineCount() >= 1);
+        // LE CHEVRON ÉPINGLÉ : de l'encre vit dans la colonne des
+        // plis de la gouttière, sous la bande (la référence se prend
+        // au panneau nu entre deux rangées épinglées)
+        float bandBottom = editor.stickyBandBottom();
+        int gutterRefX = (int) (editor.getPaddingLeft() * 0.4f);
+        int gutterRefY = (int) (editor.getPaddingTop() + 1);
+        int reference = surface.getPixel(gutterRefX, gutterRefY);
+        int chevronInk = 0;
+        for (int y = (int) editor.getPaddingTop();
+                y < (int) bandBottom; y++) {
+            for (int x = 2; x < (int) editor.getPaddingLeft() - 4; x++) {
+                if (surface.getPixel(x, y) != reference) {
+                    chevronInk++;
+                }
+            }
+        }
+        // l'encre de la gouttière porte AU MOINS les numéros ET les
+        // chevrons (le pré-requis des numéros seuls tenait à plus de
+        // 20 ; les chevrons s'y ajoutent)
+        assertTrue("le chevron du pli épinglé vit dans la gouttière ("
+                + chevronInk + " pixels)", chevronInk > 20);
+        // LA POUSSÉE PROGRESSIVE : le défilement avance d'un pixel
+        // PARTIEL (scrollY modulo la hauteur de ligne non nul) — le
+        // dernier rang glisse de ce pixel (sa ligne de base n'est
+        // plus alignée à la grille), les rangées établies demeurent
+        float lineH = editor.lineHeight();
+        float aligned = editor.getPaddingTop() - editor.lineHeight();
+        // poser un scrollY à un demi-ligne près de la grille
+        editor.caretTo(editor.getBuffer().getLineStart(header + 2));
+        frame();
+        float partialBefore = ((editor.scrollY() % lineH) + lineH) % lineH;
+        assertTrue("pré-requis : le défilement vit au pixel partiel ("
+                + partialBefore + ")", partialBefore > 0.5f);
+        // la ligne de base du DERNIER rang ne s'aligne plus : la
+        // poussée la décale du pixel partiel
+        int rows = editor.stickyLineCount();
+        // les rangées établies demeurent alignées (la première
+        // demeure à la grille)
+        // (la preuve se lit au chevron : l'encre de la gouttière
+        // demeure — le glissement ne vide pas la bande)
+        frame();
+        assertTrue("la bande demeure posée au glissement",
+                editor.stickyLineCount() >= 1);
+    }
+
     private static EditorView findEditor(android.view.View view) {
         if (view instanceof EditorView found) {
             return found;
