@@ -258,6 +258,22 @@ public final class LayoutModel {
      * @return le défilement corrigé, borné à {@link #maxScrollY()}
      */
     public float revealLine(int line, float scrollY) {
+        return revealLine(line, scrollY, 0.0f);
+    }
+
+    /**
+     * Le défilement qui révèle une ligne entière, AU-DESSOUS d'une
+     * marge haute (la bande des en-têtes épinglés y vit : le caret
+     * et les sauts n'atterrissent plus SOUS la bande — S4 du
+     * rapport des en-têtes épinglés). La marge ne joue qu'en haut :
+     * la ligne remonte jusqu'à la marge, jamais au-dessus.
+     *
+     * @param line    l'indice de la ligne à révéler
+     * @param scrollY le défilement vertical courant, en pixels
+     * @param topMargin la marge haute à respecter, en pixels
+     * @return le défilement corrigé, borné à {@link #maxScrollY()}
+     */
+    public float revealLine(int line, float scrollY, float topMargin) {
         if (metrics.viewHeight <= 0.0f) {
             // la vue n'est pas disposée (hauteur nulle, l'ouverture
             // d'un document y précède le premier layout) : RIEN ne se
@@ -269,8 +285,8 @@ public final class LayoutModel {
         float top = lineTop(line) - scrollY;
         float bottom = top + rowsOf(line) * metrics.lineHeight;
         float fixed = scrollY;
-        if (top < 0.0f) {
-            fixed = scrollY + top;
+        if (top < topMargin) {
+            fixed = scrollY + top - topMargin;
         } else if (bottom > metrics.viewHeight) {
             fixed = scrollY + bottom - metrics.viewHeight;
         }

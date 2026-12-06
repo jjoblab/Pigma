@@ -159,18 +159,28 @@ public final class StickyRenderingIT {
                 editor.scrollY() > 0.0f);
         int count = editor.stickyLineCount();
         assertTrue("des en-têtes s'épinglent (" + count + ")", count >= 1);
-        int first = editor.firstVisibleLine();
-        int inner = innermostEnclosingFold(first);
-        assertTrue("un pli englobant existe (pré-requis)", inner >= 0);
-        assertEquals("le dernier rang épingle le pli le plus interne",
-                inner, editor.stickyLine(count - 1));
+        // L'INVARIANT DE LA RÉFÉRENCE SOUS LA BANDE (S3) : la fin du
+        // bloc du pli le plus interne épingle COUVRE la première
+        // ligne encore visible (la bande masque count rangées) — un
+        // en-tête périmé (son bloc fini SOUS la bande) ne s'épingle
+        // plus, les à-coups du défaut y mouraient
+        int underBand = editor.firstVisibleLine() + count;
+        int inner = editor.stickyLine(count - 1);
+        assertTrue("le pli le plus interne couvre la ligne sous la bande"
+                + " (en-tête " + inner + ", ligne sous la bande " + underBand
+                + ", fin " + editor.getStructureDocument()
+                        .foldEndLine(inner) + ")",
+                editor.getStructureDocument().foldEndLine(inner) >= underBand);
         // LE FILET vit au bas du bandeau : le fond couvre, le filet
         // borde, le dessous redevient le panneau
         float bandBottom = editor.stickyBandBottom();
         assertTrue("le bandeau vit", bandBottom > editor.getPaddingTop());
-        int plain = surface.getPixel(5, (int) editor.getPaddingTop() + 2);
-        int filet = surface.getPixel(5, (int) bandBottom - 1);
-        int below = surface.getPixel(5, (int) bandBottom + 6);
+        // le fond ne couvre plus la gouttière : le filet se lit dans
+        // la zone de texte (au-delà du panneau de la gouttière)
+        int probeX = (int) editor.getPaddingLeft() + 20;
+        int plain = surface.getPixel(probeX, (int) editor.getPaddingTop() + 2);
+        int filet = surface.getPixel(probeX, (int) bandBottom - 1);
+        int below = surface.getPixel(probeX, (int) bandBottom + 6);
         assertTrue("le filet du bandeau vit à son bas", filet != plain);
         assertEquals("le dessous du filet redevient le panneau", plain, below);
         // LE TEXTE ÉPINGLÉ porte son encre au dernier rang
@@ -189,6 +199,123 @@ public final class StickyRenderingIT {
         frame();
         assertEquals("le bandeau retiré n'épingle plus rien", 0,
                 editor.stickyLineCount());
+    }
+
+    /**
+     * LA GOUTTIÈRE DEMEURE SOUS LA BANDE et LE TEXTE ÉPINGLÉ SE
+     * DÉCOUPE (S1/S2 du rapport des en-têtes épinglés) : le numéro
+     * de ligne de chaque rangée épinglée se lit dans la gouttière
+     * (la bande ne couvre plus le panneau), et le défilement
+     * horizontal n'emporte pas le texte épinglé hors de sa zone —
+     * rien ne s'y peint au-dessus de la gouttière.
+     */
+    @Test
+    public void gutterSurvivesAndPinnedTextIsClipped() {
+        arrive();
+        editor.caretTo(editor.getBuffer().length() * 3 / 4);
+        frame();
+        int header = -1;
+        for (int line = 30000; line < 40000; line++) {
+            if (editor.getStructureDocument().foldStartsAt(line)
+                    && editor.getStructureDocument().foldEndLine(line)
+                            >= line + 6) {
+                header = line;
+                break;
+            }
+        }
+        assertTrue("un pli profond au corps épais existe (pré-requis)",
+                header >= 0);
+        editor.caretTo(editor.getBuffer().getLineStart(header + 2));
+        frame();
+        editor.awaitBackgroundFill(20_000L);
+        frame();
+        assertTrue("des en-têtes s'épinglent (pré-requis)",
+                editor.stickyLineCount() >= 1);
+        // LA GOUTTIÈRE : le numéro de la première rangée épinglée s'y
+        // lit (de l'encre vit dans la colonne des numéros sous la
+        // bande — la référence se prend au panneau nu de la gouttière
+        // au-dessus du texte, hors bande)
+        int pinned = editor.stickyLine(0);
+        float bandBottom = editor.stickyBandBottom();
+        int gutterRefX = (int) (editor.getPaddingLeft() * 0.4f);
+        int gutterRefY = (int) (editor.getPaddingTop() + 1);
+        int reference = surface.getPixel(gutterRefX, gutterRefY);
+        int gutterInk = 0;
+        for (int y = (int) editor.getPaddingTop();
+                y < (int) bandBottom; y++) {
+            for (int x = 2; x < (int) editor.getPaddingLeft() - 4; x++) {
+                if (surface.getPixel(x, y) != reference) {
+                    gutterInk++;
+                }
+            }
+        }
+        assertTrue("le numéro épinglé se lit dans la gouttière ("
+                + gutterInk + " pixels, en-tête ligne " + pinned + ")",
+                gutterInk > 20);
+        // LE TEXTE ÉPINGLÉ CLIPÉ (S2) : la preuve vit sur le gros
+        // fichier À LIGNE MONSTRE (son défilement horizontal y vit) —
+        // le gros fichier hors normes vit en blocs courts, rien n'y
+        // dépasse la vue, le geste n'y défile rien
+        editor.setLanguage(Languages.JAVA, DemoTexts.bigFile());
+        editor.awaitBackgroundFill(20_000L);
+        // la fenêtre se pose sur la ligne monstre (au bloc 2 du
+        // bigFile : la ligne monstre suit le bloc 2, l'index se lit
+        // au texte)
+        int monster = -1;
+        for (int line = 0; line < editor.getBuffer().getLineCount(); line++) {
+            int start = editor.getBuffer().getLineStart(line);
+            int end = editor.getBuffer().getLineEnd(line);
+            if (end - start > 1000) {
+                monster = line;
+                break;
+            }
+        }
+        assertTrue("la ligne monstre existe (pré-requis)", monster >= 0);
+        // la fenêtre se pose DANS la classe d'un bloc VOISIN de la
+        // ligne monstre (elle vit au niveau racine : aucun pli ne
+        // l'englobe — la classe du bloc d'AVANT porte des lignes
+        // épaisses, son en-tête s'y épingle)
+        int inside = -1;
+        for (int line = monster - 1; line >= 0 && inside < 0; line--) {
+            if (editor.getStructureDocument().foldStartsAt(line)
+                    && editor.getStructureDocument().foldEndLine(line)
+                            >= line + 4) {
+                inside = line;
+            }
+        }
+        assertTrue("une classe épaisse existe (pré-requis)", inside >= 0);
+        editor.caretTo(editor.getBuffer().getLineStart(inside + 2));
+        frame();
+        // un pli englobant épingle
+        assertTrue("des en-têtes s'épinglent sur le gros fichier ("
+                + editor.stickyLineCount() + ")",
+                editor.stickyLineCount() >= 1);
+        float bandBottom2 = editor.stickyBandBottom();
+        int reference2 = surface.getPixel(gutterRefX, gutterRefY);
+        long now = android.os.SystemClock.uptimeMillis();
+        editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                android.view.MotionEvent.ACTION_DOWN, 600.0f, 800.0f, 0));
+        editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
+                android.view.MotionEvent.ACTION_MOVE, 60.0f, 800.0f, 0));
+        frame();
+        assertTrue("le corps a défilé en largeur (pré-requis)",
+                editor.scrollX() > 100.0f);
+        // la gouttière sous la bande ne porte que SES numéros (les
+        // numéros épinglés, S1) : l'encre y demeure AVANT et APRÈS le
+        // défilement horizontal au même ordre — le texte épinglé qui
+        // déborderait s'y peindrait par centaines de pixels de glyphes
+        int gutterAfter = 0;
+        for (int y = (int) editor.getPaddingTop();
+                y < (int) bandBottom2; y++) {
+            for (int x = 2; x < (int) editor.getPaddingLeft() - 4; x++) {
+                if (surface.getPixel(x, y) != reference2) {
+                    gutterAfter++;
+                }
+            }
+        }
+        assertTrue("le texte épinglé ne déborde pas sur la gouttière ("
+                + gutterAfter + " pixels, l'ordre des numéros d'avant)",
+                gutterAfter < 300);
     }
 
     private static EditorView findEditor(android.view.View view) {

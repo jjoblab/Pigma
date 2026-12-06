@@ -1681,6 +1681,37 @@ public final class EditorView extends View {
      */
     public void setPopupStyle(PopupStyle fresh) {
         popupStyle = fresh == null ? PopupStyle.defaults() : fresh;
+        // §4 : le facteur de police du SYSTÈME se pose d'office (les
+        // tailles en sp des popups suivent l'échelle de police de
+        // l'utilisateur — le défaut la ignorait) ; l'hôte qui pose
+        // SON facteur (déjà réglé) garde le sien : la vue ne
+        // l'écrase que depuis le style par défaut
+        if (fresh != null) {
+            android.util.DisplayMetrics metrics =
+                    getResources().getDisplayMetrics();
+            float system = metrics.scaledDensity / metrics.density;
+            if (fresh.fontScale() == 1.0f && system != 1.0f) {
+                popupStyle = PopupStyle.builder()
+                        .textSizeSp(fresh.textSizeSp())
+                        .secondarySizeSp(fresh.secondarySizeSp())
+                        .rowHeightDp(fresh.rowHeightDp())
+                        .headerHeightDp(fresh.headerHeightDp())
+                        .minCardWidthDp(fresh.minCardWidthDp())
+                        .maxCardWidthDp(fresh.maxCardWidthDp())
+                        .cornerRadiusDp(fresh.cornerRadiusDp())
+                        .backgroundArgb(fresh.backgroundArgb())
+                        .borderArgb(fresh.borderArgb())
+                        .accentArgb(fresh.accentArgb())
+                        .textArgb(fresh.textArgb())
+                        .hintArgb(fresh.hintArgb())
+                        .secondaryArgb(fresh.secondaryArgb())
+                        .errorArgb(fresh.errorArgb())
+                        .warningArgb(fresh.warningArgb())
+                        .lightbulbArgb(fresh.lightbulbArgb())
+                        .fontScale(system)
+                        .build();
+            }
+        }
         // l'encre du fantôme suit le thème (la proposition s'y lit
         // effacée — l'indication du style posé)
         ghostPaint.setColor(popupStyle.hintArgb());
@@ -3115,6 +3146,7 @@ public final class EditorView extends View {
                 .minCardWidthDp(base.minCardWidthDp())
                 .maxCardWidthDp(base.maxCardWidthDp())
                 .cornerRadiusDp(base.cornerRadiusDp())
+                .fontScale(base.fontScale())
                 .build();
     }
 
@@ -6236,19 +6268,53 @@ public final class EditorView extends View {
         if (!stickyLinesShown) {
             return;
         }
-        sticky.update(first, foldBounds, buffer.getLineCount(), this::isHidden);
+        // LA LIGNE DE RÉFÉRENCE VIT SOUS LA BANDE (S3 du rapport) :
+        // la bande masque count rangées — le calcul des en-têtes se
+        // fait sur la première ligne ENCORE VISIBLE, et l'ajout d'un
+        // en-tête abaisse la référence : la boucle se joue jusqu'à
+        // la stabilité (un en-tête de plus ne change plus la ligne
+        // sous la bande)
+        int reference = first;
+        for (int round = 0; round <= StickyLines.MAX_PINNED + 1; round++) {
+            sticky.update(reference, foldBounds, buffer.getLineCount(),
+                    this::isHidden);
+            int below = lineOfVisibleIndex(
+                    (int) ((scrollY + sticky.count() * lineHeight) / lineHeight));
+            if (below <= reference) {
+                break;
+            }
+            reference = below;
+        }
         if (sticky.count() == 0) {
             return;
         }
-        // le fond se peint HORS de la translation du corps : il pose
-        // sur la vue, le filet avec lui
+        // LE FOND SE PEINT DANS L'ESPACE VUE, EN RESPECTANT LA
+        // GOUTTIÈRE (S1 du rapport) : le panneau de la gouttière
+        // demeure visible sous la bande — les numéros de ligne et
+        // les chevrons de pli des rangées épinglées s'y redessinent
+        // par-dessus ; le fond ne couvre que la zone de texte
         float bottom = stickyBandBottom();
-        int fillSave = canvas.save();
-        canvas.translate(scrollX, 0.0f);
-        canvas.drawRect(0.0f, 0.0f, getWidth(), bottom, stickyPaint);
-        canvas.drawRect(0.0f, bottom - dp(1), getWidth(), bottom,
+        float gutterRight = getPaddingLeft() - dp(8);
+        canvas.drawRect(gutterRight, 0.0f, getWidth(), bottom, stickyPaint);
+        canvas.drawRect(gutterRight, bottom - dp(1), getWidth(), bottom,
                 stickyBorderPaint);
-        canvas.restore();
+        // LA GOUTTIÈRE DES RANGÉES ÉPINGLÉES : le numéro de ligne de
+        // chaque en-tête y vit (S1) — posé au panneau, hors
+        // défilement, comme les numéros du corps
+        if (lineNumbersEnabled) {
+            for (int row = 0; row < sticky.count(); row++) {
+                gutter.drawNumber(canvas, sticky.header(row),
+                        stickyBaseline(row), columns.numbersRight());
+            }
+        }
+        // LE TEXTE ÉPINGLÉ SE PEINT DANS LA TRANSLATION DU CORPS,
+        // DÉCOUPÉ À LA ZONE DE TEXTE (S2 du rapport) : le défilement
+        // horizontal y glisse le texte sous la bande opaque, la
+        // découpe le borne à sa zone — jamais sur la gouttière
+        int textSave = canvas.save();
+        canvas.translate(-scrollX, 0.0f);
+        canvas.clipRect(scrollX + gutterRight, 0.0f,
+                scrollX + getWidth(), bottom);
         for (int row = 0; row < sticky.count(); row++) {
             int line = sticky.header(row);
             int start = buffer.getLineStart(line);
@@ -6257,6 +6323,7 @@ public final class EditorView extends View {
                 drawTokens(canvas, line, start, end, stickyBaseline(row));
             }
         }
+        canvas.restore();
     }
 
     /** La ligne de base d'une rangée épinglée (posée au sommet, sans
@@ -10871,7 +10938,10 @@ public final class EditorView extends View {
         revealCaret();
         syncLayoutMetrics();
         int line = buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
-        scrollY = layout.revealLine(line, scrollY);
+        // la bande des en-têtes épinglés couvre le haut de la vue :
+        // le caret s'y révèle AU-DESSOUS, jamais dessous (S4)
+        scrollY = layout.revealLine(line, scrollY,
+                stickyLinesShown ? stickyBandBottom() - getPaddingTop() : 0.0f);
     }
 
     /**
