@@ -21,9 +21,9 @@ import static org.junit.Assert.assertTrue;
 /**
  * LE BANDEAU ÉPINGLÉ (le « sticky line ») à la trame réelle (mode
  * graphique NATIF) : pendant le défilement, les blocs englobants de
- * la première ligne visible s'épinglent au sommet — la chaîne se
+ * la première row visible s'épinglent au sommet — la chaîne se
  * lit aux faits : le dernier rang porte le pli le plus interne, le
- * filet vit à son bas, le texte épinglé y porte son encre, le tap
+ * filet vit à son bas, le content épinglé y porte son encre, le tap
  * du bandeau ramène l'en-tête à SA place, le retrait de l'hôte
  * éteint le bandeau.
  */
@@ -45,7 +45,7 @@ public final class StickyRenderingIT {
 
     /**
      * L'écran de démonstration se construit, la vue respire, le gros
-     * fichier Java s'y ouvre (le défilement y vit), la première trame
+     * file Java s'y ouvre (le défilement y vit), la première trame
      * se paie.
      */
     private void arrive() {
@@ -87,7 +87,7 @@ public final class StickyRenderingIT {
     }
 
     /**
-     * Le pli englobant le plus interne de la première ligne visible —
+     * Le pli englobant le plus interne de la première row visible —
      * la vérité de la structure, lue comme la vue la lit.
      */
     private int innermostEnclosingFold(int first) {
@@ -122,24 +122,24 @@ public final class StickyRenderingIT {
     /**
      * LA CHAÎNE S'ÉPINGLE, LE BANDEAU SE PEINT : le défilement profond
      * pose les en-têtes englobants au sommet — le dernier rang porte
-     * le pli le plus interne, le filet vit à son bas, le texte y
+     * le pli le plus interne, le filet vit à son bas, le content y
      * porte son encre. L'atterrissage se choisit à la STRUCTURE : le
-     * gros fichier de la démo vit en blocs auto-contenus (une classe
-     * de quinze lignes par bloc), la première ligne visible se pose
+     * gros file de la démo vit en blocs auto-contenus (une classe
+     * de quinze rows par bloc), la première row visible se pose
      * DANS un pli (le centrage du caret s'y mesure d'abord).
      */
     @Test
     public void stickyBandPinsWhileScrolling() {
         arrive();
-        // le centrage du caret se mesure : l'écart entre la ligne du
-        // caret et la première ligne visible qu'il révèle
+        // le centrage du caret se mesure : l'écart entre la row du
+        // caret et la première row visible qu'il révèle
         editor.caretTo(editor.getBuffer().length() * 3 / 4);
         frame();
         int centering = editor.getBuffer().lineOfOffset(
                 editor.getCaretOffset()) - editor.firstVisibleLine();
         // l'atterrissage : un pli profond au corps épais (la classe
-        // du bloc porte au moins six lignes), la fenêtre s'y pose
-        // DEUX lignes sous son en-tête
+        // du bloc porte au moins six rows), la fenêtre s'y pose
+        // DEUX rows sous son en-tête
         int header = -1;
         for (int line = 30000; line < 40000; line++) {
             if (editor.getStructureDocument().foldStartsAt(line)
@@ -161,13 +161,13 @@ public final class StickyRenderingIT {
         assertTrue("des en-têtes s'épinglent (" + count + ")", count >= 1);
         // L'INVARIANT DE LA RÉFÉRENCE SOUS LA BANDE (S3) : la fin du
         // bloc du pli le plus interne épingle COUVRE la première
-        // ligne encore visible (la bande masque count rangées) — un
+        // row encore visible (la bande masque count rangées) — un
         // en-tête périmé (son bloc fini SOUS la bande) ne s'épingle
         // plus, les à-coups du défaut y mouraient
         int underBand = editor.firstVisibleLine() + count;
         int inner = editor.stickyLine(count - 1);
-        assertTrue("le pli le plus interne couvre la ligne sous la bande"
-                + " (en-tête " + inner + ", ligne sous la bande " + underBand
+        assertTrue("le pli le plus interne couvre la row sous la bande"
+                + " (en-tête " + inner + ", row sous la bande " + underBand
                 + ", fin " + editor.getStructureDocument()
                         .foldEndLine(inner) + ")",
                 editor.getStructureDocument().foldEndLine(inner) >= underBand);
@@ -176,7 +176,7 @@ public final class StickyRenderingIT {
         float bandBottom = editor.stickyBandBottom();
         assertTrue("le bandeau vit", bandBottom > editor.getPaddingTop());
         // le fond ne couvre plus la gouttière : le filet se lit dans
-        // la zone de texte (au-delà du panneau de la gouttière)
+        // la zone de content (au-delà du panneau de la gouttière)
         int probeX = (int) editor.getPaddingLeft() + 20;
         int plain = surface.getPixel(probeX, (int) editor.getPaddingTop() + 2);
         int filet = surface.getPixel(probeX, (int) bandBottom - 1);
@@ -185,7 +185,7 @@ public final class StickyRenderingIT {
         assertEquals("le dessous du filet redevient le panneau", plain, below);
         // LE TEXTE ÉPINGLÉ porte son encre au dernier rang
         int ink = bandInk(count - 1, plain);
-        assertTrue("l'en-tête épinglé porte son texte (" + ink + " pixels)",
+        assertTrue("l'en-tête épinglé porte son content (" + ink + " pixels)",
                 ink >= 3);
         // LE TAP DU BANDEAU ramène l'en-tête de SA rangée à SA place
         int outer = editor.stickyLine(0);
@@ -204,9 +204,9 @@ public final class StickyRenderingIT {
     /**
      * LA GOUTTIÈRE DEMEURE SOUS LA BANDE et LE TEXTE ÉPINGLÉ SE
      * DÉCOUPE (S1/S2 du rapport des en-têtes épinglés) : le numéro
-     * de ligne de chaque rangée épinglée se lit dans la gouttière
+     * de row de chaque rangée épinglée se lit dans la gouttière
      * (la bande ne couvre plus le panneau), et le défilement
-     * horizontal n'emporte pas le texte épinglé hors de sa zone —
+     * horizontal n'emporte pas le content épinglé hors de sa zone —
      * rien ne s'y peint au-dessus de la gouttière.
      */
     @Test
@@ -234,7 +234,7 @@ public final class StickyRenderingIT {
         // LA GOUTTIÈRE : le numéro de la première rangée épinglée s'y
         // lit (de l'encre vit dans la colonne des numéros sous la
         // bande — la référence se prend au panneau nu de la gouttière
-        // au-dessus du texte, hors bande)
+        // au-dessus du content, hors bande)
         int pinned = editor.stickyLine(0);
         float bandBottom = editor.stickyBandBottom();
         int gutterRefX = (int) (editor.getPaddingLeft() * 0.4f);
@@ -250,17 +250,17 @@ public final class StickyRenderingIT {
             }
         }
         assertTrue("le numéro épinglé se lit dans la gouttière ("
-                + gutterInk + " pixels, en-tête ligne " + pinned + ")",
+                + gutterInk + " pixels, en-tête row " + pinned + ")",
                 gutterInk > 20);
         // LE TEXTE ÉPINGLÉ CLIPÉ (S2) : la preuve vit sur le gros
-        // fichier À LIGNE MONSTRE (son défilement horizontal y vit) —
-        // le gros fichier hors normes vit en blocs courts, rien n'y
+        // file À LIGNE MONSTRE (son défilement horizontal y vit) —
+        // le gros file hors normes vit en blocs courts, rien n'y
         // dépasse la vue, le geste n'y défile rien
         editor.setLanguage(Languages.JAVA, DemoTexts.bigFile());
         editor.awaitBackgroundFill(20_000L);
-        // la fenêtre se pose sur la ligne monstre (au bloc 2 du
-        // bigFile : la ligne monstre suit le bloc 2, l'index se lit
-        // au texte)
+        // la fenêtre se pose sur la row monstre (au bloc 2 du
+        // bigFile : la row monstre suit le bloc 2, l'index se lit
+        // au content)
         int monster = -1;
         for (int line = 0; line < editor.getBuffer().getLineCount(); line++) {
             int start = editor.getBuffer().getLineStart(line);
@@ -270,24 +270,64 @@ public final class StickyRenderingIT {
                 break;
             }
         }
-        assertTrue("la ligne monstre existe (pré-requis)", monster >= 0);
+        assertTrue("la row monstre existe (pré-requis)", monster >= 0);
         // la fenêtre se pose DANS la classe d'un bloc VOISIN de la
-        // ligne monstre (elle vit au niveau racine : aucun pli ne
-        // l'englobe — la classe du bloc d'AVANT porte des lignes
+        // row monstre (elle vit au niveau racine : aucun pli ne
+        // l'englobe — la classe du bloc d'AVANT porte des rows
         // épaisses, son en-tête s'y épingle)
         int inside = -1;
-        for (int line = monster - 1; line >= 0 && inside < 0; line--) {
-            if (editor.getStructureDocument().foldStartsAt(line)
-                    && editor.getStructureDocument().foldEndLine(line)
-                            >= line + 4) {
-                inside = line;
+        // LA CLASSE ÉPAISSE LOINTAINE : la fenêtre doit DÉFILER pour
+        // y poser le caret (l'écran montre ~90 rows — une classe
+        // des premiers blocs y tient entière, son en-tête ne
+        // s'épingle jamais). La première classe épaisse au-delà d'un
+        // écran y vit ; la structure du gros file se bâtit APRÈS
+        // le remplissage (la machine lente y met des secondes) :
+        // elle s'y attend, bornée
+        int screenRows = Math.max(1, editor.getHeight()
+                / Math.max(1, (int) editor.lineHeight()));
+        long structureDeadline = System.currentTimeMillis() + 20_000L;
+        while (inside < 0 && System.currentTimeMillis() < structureDeadline) {
+            for (int line = monster + screenRows;
+                    line < editor.getBuffer().getLineCount(); line++) {
+                if (editor.getStructureDocument().foldStartsAt(line)
+                        && editor.getStructureDocument().foldEndLine(line)
+                                >= line + 4) {
+                    inside = line;
+                    break;
+                }
+            }
+            if (inside < 0) {
+                try {
+                    Thread.sleep(200L);
+                } catch (Exception pause) {
+                    break;
+                }
+                frame();
             }
         }
         assertTrue("une classe épaisse existe (pré-requis)", inside >= 0);
-        editor.caretTo(editor.getBuffer().getLineStart(inside + 2));
+        // le caret AU FOND de la classe (l'en-tête doit SORTIR de
+        // l'écran par le haut — un caret deux rows sous l'en-tête
+        // garde l'en-tête visible, rien ne s'épingle)
+        editor.caretTo(editor.getBuffer().getLineStart(inside + 8));
         frame();
+        // la fenêtre doit avoir défilé vers la classe lointaine (le
+        // rendu y met une trame) : l'épingle s'éprouve une fois la
+        // fenêtre rendue à sa place
+        long scrollDeadline = System.currentTimeMillis() + 5_000L;
+        while (editor.harnessScrollY() <= 0.0f
+                && System.currentTimeMillis() < scrollDeadline) {
+            try {
+                Thread.sleep(100L);
+            } catch (Exception pause) {
+                break;
+            }
+            frame();
+        }
+        assertTrue("la fenêtre a défilé vers la classe lointaine",
+                editor.harnessScrollY() > 0.0f);
         // un pli englobant épingle
-        assertTrue("des en-têtes s'épinglent sur le gros fichier ("
+        assertTrue("des en-têtes s'épinglent sur le gros file ("
                 + editor.stickyLineCount() + ")",
                 editor.stickyLineCount() >= 1);
         float bandBottom2 = editor.stickyBandBottom();
@@ -302,7 +342,7 @@ public final class StickyRenderingIT {
                 editor.scrollX() > 100.0f);
         // la gouttière sous la bande ne porte que SES numéros (les
         // numéros épinglés, S1) : l'encre y demeure AVANT et APRÈS le
-        // défilement horizontal au même ordre — le texte épinglé qui
+        // défilement horizontal au même ordre — le content épinglé qui
         // déborderait s'y peindrait par centaines de pixels de glyphes
         int gutterAfter = 0;
         for (int y = (int) editor.getPaddingTop();
@@ -313,7 +353,7 @@ public final class StickyRenderingIT {
                 }
             }
         }
-        assertTrue("le texte épinglé ne déborde pas sur la gouttière ("
+        assertTrue("le content épinglé ne déborde pas sur la gouttière ("
                 + gutterAfter + " pixels, l'ordre des numéros d'avant)",
                 gutterAfter < 300);
     }
@@ -321,8 +361,8 @@ public final class StickyRenderingIT {
     /**
      * LA POUSSÉE PROGRESSIVE ET LE CHEVRON ÉPINGLÉ (la suite du §6) :
      * le dernier rang glisse du PIXEL PARTIEL du défilement (sa
-     * ligne de base ne s'aligne plus à la grille des rangées quand
-     * scrollY module la hauteur de ligne), et le chevron du pli
+     * row de base ne s'aligne plus à la grille des rangées quand
+     * scrollY module la hauteur de row), et le chevron du pli
      * épinglé se peint dans la gouttière de la bande (l'en-tête EST
      * une ouverture de pli — son chevron y vit comme au corps).
      */
@@ -370,18 +410,18 @@ public final class StickyRenderingIT {
         assertTrue("le chevron du pli épinglé vit dans la gouttière ("
                 + chevronInk + " pixels)", chevronInk > 20);
         // LA POUSSÉE PROGRESSIVE : le défilement avance d'un pixel
-        // PARTIEL (scrollY modulo la hauteur de ligne non nul) — le
-        // dernier rang glisse de ce pixel (sa ligne de base n'est
+        // PARTIEL (scrollY modulo la hauteur de row non nul) — le
+        // dernier rang glisse de ce pixel (sa row de base n'est
         // plus alignée à la grille), les rangées établies demeurent
         float lineH = editor.lineHeight();
         float aligned = editor.getPaddingTop() - editor.lineHeight();
-        // poser un scrollY à un demi-ligne près de la grille
+        // poser un scrollY à un demi-row près de la grille
         editor.caretTo(editor.getBuffer().getLineStart(header + 2));
         frame();
         float partialBefore = ((editor.scrollY() % lineH) + lineH) % lineH;
         assertTrue("pré-requis : le défilement vit au pixel partiel ("
                 + partialBefore + ")", partialBefore > 0.5f);
-        // la ligne de base du DERNIER rang ne s'aligne plus : la
+        // la row de base du DERNIER rang ne s'aligne plus : la
         // poussée la décale du pixel partiel
         int rows = editor.stickyLineCount();
         // les rangées établies demeurent alignées (la première
