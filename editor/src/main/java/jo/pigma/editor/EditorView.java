@@ -34,6 +34,7 @@ import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.edit.EditCommands;
+import jo.pigma.editor.internal.input.InputBridge;
 import jo.pigma.editor.internal.suggest.SuggestionController;
 import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
@@ -7316,160 +7317,12 @@ public final class EditorView extends View {
      */
 
     /**
-     * Le pont du clavier vers l'éditeur : le contrat interne du paquet
-     * input — la classe anonyme lit les membres privés de la vue, rien
-     * ne se publie (l'API publique reste petite).
+     * Le pont du clavier vers l'éditeur : le contrat du paquet input
+     * vit dans le pont (internal.input.InputBridge) — la vue y
+     * demeure la seule à parler à l'hôte des touches.
      */
     private EditorContract createInputContract() {
-        return new EditorContract() {
-            @Override
-            public int caret() {
-                return selection.caret();
-            }
-
-            @Override
-            public int composingStart() {
-                return composingStart;
-            }
-
-            @Override
-            public int composingEnd() {
-                return composingEnd;
-            }
-
-            @Override
-            public void setComposing(int start, int end) {
-                composingStart = start;
-                composingEnd = end;
-            }
-
-            @Override
-            public boolean acceptGhostText() {
-                return EditorView.this.acceptGhostText();
-            }
-
-            @Override
-            public boolean hasSelection() {
-                return EditorView.this.hasSelection();
-            }
-
-            @Override
-            public int selectionStart() {
-                return EditorView.this.selectionStart();
-            }
-
-            @Override
-            public int selectionEnd() {
-                return EditorView.this.selectionEnd();
-            }
-
-            @Override
-            public CharSequence selectedText() {
-                return EditorView.this.selectedText();
-            }
-
-            @Override
-            public int length() {
-                return buffer.length();
-            }
-
-            @Override
-            public CharSequence textBetween(int start, int end) {
-                return buffer.getText(start, end);
-            }
-
-            @Override
-            public void applyEdit(int start, int end, CharSequence text) {
-                // la règle des popups : la carte ouverte
-                // reçoit le clavier — l'éditeur garde la connexion et
-                // lui rend les verdicts des touches (la validation
-                // Entrée, le texte tapé, la composition du clavier
-                // logiciel qui remplace ce qu'elle avait posé). La
-                // carte décline : la touche retourne à la vie normale
-                // de l'éditeur.
-                KeyboardCard carte = openCard();
-                if (carte != null) {
-                    if (text != null && text.length() == 1
-                            && text.charAt(0) == '\n') {
-                        if (carte.onEnter()) {
-                            return;
-                        }
-                    } else if (composingStart >= 0
-                            && start == composingStart && end == composingEnd
-                            && carte.onComposition(text)) {
-                        return;
-                    } else if (carte.onText(text)) {
-                        return;
-                    }
-                }
-                // la carte de COMPLÉTION suit : elle ne prend jamais
-                // le texte tapé (il poursuit vers le tampon — la
-                // carte se re-filtre à la trame suivante), seule la
-                // validation lui revient
-                if (completionCard != null && text != null && text.length() == 1
-                        && text.charAt(0) == '\n'
-                        && completionCard.onEnter()) {
-                    return;
-                }
-                EditorView.this.applyEdit(start, end, text);
-            }
-
-            @Override
-            public void clearComposing() {
-                EditorView.this.clearComposing();
-            }
-
-            @Override
-            public void deleteAround(int left, int right) {
-                // le retour arrière de la carte ouverte efface dans la
-                // carte (le clavier lui est délégué)
-                KeyboardCard carte = openCard();
-                if (carte != null && left == 1 && right == 0
-                        && carte.onBackspace()) {
-                    return;
-                }
-                EditorView.this.deleteAround(left, right);
-            }
-
-            @Override
-            public void moveCaret(int delta) {
-                EditorView.this.moveCaret(delta);
-            }
-
-            @Override
-            public void moveCaretVertically(int delta) {
-                // la flèche verticale de la carte ouverte navigue la
-                // carte (les correspondances de la recherche) ; celle
-                // de la carte de complétion navigue ses candidats — le
-                // texte tapé, lui, poursuit vers le tampon
-                KeyboardCard carte = openCard();
-                if (carte != null && carte.onArrow(delta)) {
-                    return;
-                }
-                if (completionCard != null && completionCard.isShown()
-                        && completionCard.onArrow(delta)) {
-                    // le candidat choisi a bougé : sa documentation
-                    // se demande (le panneau adjacent s'y nourrit)
-                    askChosenDocumentation();
-                    return;
-                }
-                EditorView.this.moveCaretVertically(delta);
-            }
-
-            @Override
-            public void setSelection(int start, int end) {
-                EditorView.this.setSelection(start, end);
-            }
-
-            @Override
-            public void armTyping() {
-                // la FRAPPE reprend ses droits (§9) : l'origine
-                // redevient la frappe, la carte y vivra huit
-                // secondes d'inactivité
-                completionOrigin = COMPLETION_ORIGIN_TYPED;
-                suggestionsArmed = true;
-            }
-        };
+        return new InputBridge(new InputHost());
     }
 
     /** Le commentaire de ligne se pose ou se retire sur l'étendue. */
@@ -7681,6 +7534,120 @@ public final class EditorView extends View {
         @Override
         public void invalidate() {
             EditorView.this.invalidate();
+        }
+    }
+
+    /** L'hôte du pont du clavier (la vue y dit son état). */
+    private final class InputHost implements InputBridge.Host {
+
+        @Override
+        public int caret() {
+            return selection.caret();
+        }
+
+        @Override
+        public int composingStart() {
+            return composingStart;
+        }
+
+        @Override
+        public int composingEnd() {
+            return composingEnd;
+        }
+
+        @Override
+        public void setComposingStart(int start) {
+            composingStart = start;
+        }
+
+        @Override
+        public void setComposingEnd(int end) {
+            composingEnd = end;
+        }
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public KeyboardCard openCard() {
+            return EditorView.this.openCard();
+        }
+
+        @Override
+        public CompletionCard completionCard() {
+            return completionCard;
+        }
+
+        @Override
+        public void askChosenDocumentation() {
+            EditorView.this.askChosenDocumentation();
+        }
+
+        @Override
+        public boolean acceptGhostText() {
+            return EditorView.this.acceptGhostText();
+        }
+
+        @Override
+        public boolean hasSelection() {
+            return EditorView.this.hasSelection();
+        }
+
+        @Override
+        public int selectionStart() {
+            return EditorView.this.selectionStart();
+        }
+
+        @Override
+        public int selectionEnd() {
+            return EditorView.this.selectionEnd();
+        }
+
+        @Override
+        public CharSequence selectedText() {
+            return EditorView.this.selectedText();
+        }
+
+        @Override
+        public void applyEdit(int start, int end, CharSequence text) {
+            editCommands.applyEdit(start, end, text);
+        }
+
+        @Override
+        public void clearComposing() {
+            EditorView.this.clearComposing();
+        }
+
+        @Override
+        public void deleteAround(int left, int right) {
+            editCommands.deleteAround(left, right);
+        }
+
+        @Override
+        public void moveCaret(int delta) {
+            EditorView.this.moveCaret(delta);
+        }
+
+        @Override
+        public void moveCaretVertically(int delta) {
+            EditorView.this.moveCaretVertically(delta);
+        }
+
+        @Override
+        public void setSelection(int start, int end) {
+            EditorView.this.setSelection(start, end);
+        }
+
+        @Override
+        public void armTypingOrigin() {
+            completionOrigin = COMPLETION_ORIGIN_TYPED;
+        }
+
+        @Override
+        public void armSuggestions() {
+            suggestionsArmed = true;
         }
     }
 
