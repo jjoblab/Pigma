@@ -33,6 +33,7 @@ import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
+import jo.pigma.editor.internal.edit.EditCommands;
 import jo.pigma.editor.internal.suggest.SuggestionController;
 import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
@@ -719,10 +720,14 @@ public final class EditorView extends View {
      * qui commente, la casse une sélection vivante) ; les DEUX cartes
      * y mènent leurs rangées.
      */
+    /** Les commandes d'édition (le commentaire, l'entourage, les insertions). */
+    private final EditCommands editCommands =
+            new EditCommands(new EditHost());
+
     private final ActionRegistry editActions = new ActionRegistry()
             .add("Commenter / décommenter", QuickActionCard.Glyph.COMMENT,
                     this::toggleLineComment,
-                    () -> !lineCommentPrefix().isEmpty())
+                    () -> !editCommands.lineCommentPrefix().isEmpty())
             .add("En majuscules", QuickActionCard.Glyph.UPPERCASE,
                     this::uppercaseSelection, this::hasSelection)
             .add("En minuscules", QuickActionCard.Glyph.LOWERCASE,
@@ -1128,7 +1133,7 @@ public final class EditorView extends View {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
                                 int insertedLength, int revision) {
-            shiftSelection(start, removedLength, insertedLength);
+            editCommands.shiftSelection(start, removedLength, insertedLength);
             clampCaret();
             shiftFolds(start);
             ensureCaretVisible();
@@ -3373,18 +3378,18 @@ public final class EditorView extends View {
             // les lignes parties de la FIN : elles reviennent après elle
             String joined = oldLinesJoined(baseLines, change, true);
             pendingEditLabel = "retour";
-            applyEdit(buffer.length(), buffer.length(), joined);
+            editCommands.applyEdit(buffer.length(), buffer.length(), joined);
         } else if (change.newEnd() < count) {
             String joined = oldLinesJoined(baseLines, change, false);
             pendingEditLabel = "retour";
-            applyEdit(buffer.getLineStart(change.newStart()),
+            editCommands.applyEdit(buffer.getLineStart(change.newStart()),
                     buffer.getLineStart(change.newEnd()), joined);
         } else {
             // l'étirement court à la fin du document : la dernière
             // ligne n'a pas de saut après elle
             String joined = oldLinesJoined(baseLines, change, false);
             pendingEditLabel = "retour";
-            applyEdit(buffer.getLineStart(change.newStart()),
+            editCommands.applyEdit(buffer.getLineStart(change.newStart()),
                     buffer.length(), joined);
         }
         revertCard.close();
@@ -3641,7 +3646,7 @@ public final class EditorView extends View {
             return;
         }
         pendingEditLabel = "remplacement";
-        applyEdit(start, end, replacement);
+        editCommands.applyEdit(start, end, replacement);
         search(search.query());
     }
 
@@ -4681,162 +4686,6 @@ public final class EditorView extends View {
         return new EditorInputConnection(this, inputContract);
     }
 
-    /**
-     * Le pont du clavier vers l'éditeur : le contrat interne du paquet
-     * input — la classe anonyme lit les membres privés de la vue, rien
-     * ne se publie (l'API publique reste petite).
-     */
-    private EditorContract createInputContract() {
-        return new EditorContract() {
-            @Override
-            public int caret() {
-                return selection.caret();
-            }
-
-            @Override
-            public int composingStart() {
-                return composingStart;
-            }
-
-            @Override
-            public int composingEnd() {
-                return composingEnd;
-            }
-
-            @Override
-            public void setComposing(int start, int end) {
-                composingStart = start;
-                composingEnd = end;
-            }
-
-            @Override
-            public boolean acceptGhostText() {
-                return EditorView.this.acceptGhostText();
-            }
-
-            @Override
-            public boolean hasSelection() {
-                return EditorView.this.hasSelection();
-            }
-
-            @Override
-            public int selectionStart() {
-                return EditorView.this.selectionStart();
-            }
-
-            @Override
-            public int selectionEnd() {
-                return EditorView.this.selectionEnd();
-            }
-
-            @Override
-            public CharSequence selectedText() {
-                return EditorView.this.selectedText();
-            }
-
-            @Override
-            public int length() {
-                return buffer.length();
-            }
-
-            @Override
-            public CharSequence textBetween(int start, int end) {
-                return buffer.getText(start, end);
-            }
-
-            @Override
-            public void applyEdit(int start, int end, CharSequence text) {
-                // la règle des popups : la carte ouverte
-                // reçoit le clavier — l'éditeur garde la connexion et
-                // lui rend les verdicts des touches (la validation
-                // Entrée, le texte tapé, la composition du clavier
-                // logiciel qui remplace ce qu'elle avait posé). La
-                // carte décline : la touche retourne à la vie normale
-                // de l'éditeur.
-                KeyboardCard carte = openCard();
-                if (carte != null) {
-                    if (text != null && text.length() == 1
-                            && text.charAt(0) == '\n') {
-                        if (carte.onEnter()) {
-                            return;
-                        }
-                    } else if (composingStart >= 0
-                            && start == composingStart && end == composingEnd
-                            && carte.onComposition(text)) {
-                        return;
-                    } else if (carte.onText(text)) {
-                        return;
-                    }
-                }
-                // la carte de COMPLÉTION suit : elle ne prend jamais
-                // le texte tapé (il poursuit vers le tampon — la
-                // carte se re-filtre à la trame suivante), seule la
-                // validation lui revient
-                if (completionCard != null && text != null && text.length() == 1
-                        && text.charAt(0) == '\n'
-                        && completionCard.onEnter()) {
-                    return;
-                }
-                EditorView.this.applyEdit(start, end, text);
-            }
-
-            @Override
-            public void clearComposing() {
-                EditorView.this.clearComposing();
-            }
-
-            @Override
-            public void deleteAround(int left, int right) {
-                // le retour arrière de la carte ouverte efface dans la
-                // carte (le clavier lui est délégué)
-                KeyboardCard carte = openCard();
-                if (carte != null && left == 1 && right == 0
-                        && carte.onBackspace()) {
-                    return;
-                }
-                EditorView.this.deleteAround(left, right);
-            }
-
-            @Override
-            public void moveCaret(int delta) {
-                EditorView.this.moveCaret(delta);
-            }
-
-            @Override
-            public void moveCaretVertically(int delta) {
-                // la flèche verticale de la carte ouverte navigue la
-                // carte (les correspondances de la recherche) ; celle
-                // de la carte de complétion navigue ses candidats — le
-                // texte tapé, lui, poursuit vers le tampon
-                KeyboardCard carte = openCard();
-                if (carte != null && carte.onArrow(delta)) {
-                    return;
-                }
-                if (completionCard != null && completionCard.isShown()
-                        && completionCard.onArrow(delta)) {
-                    // le candidat choisi a bougé : sa documentation
-                    // se demande (le panneau adjacent s'y nourrit)
-                    askChosenDocumentation();
-                    return;
-                }
-                EditorView.this.moveCaretVertically(delta);
-            }
-
-            @Override
-            public void setSelection(int start, int end) {
-                EditorView.this.setSelection(start, end);
-            }
-
-            @Override
-            public void armTyping() {
-                // la FRAPPE reprend ses droits (§9) : l'origine
-                // redevient la frappe, la carte y vivra huit
-                // secondes d'inactivité
-                completionOrigin = COMPLETION_ORIGIN_TYPED;
-                suggestionsArmed = true;
-            }
-        };
-    }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -5102,7 +4951,7 @@ public final class EditorView extends View {
                         clipboardCard.takePendingPaste();
                         pendingEditLabel = "collage (historique)";
                         int caret = Math.min(selection.caret(), buffer.length());
-                        applyEdit(caret, caret, paste == null ? "" : paste);
+                        editCommands.applyEdit(caret, caret, paste == null ? "" : paste);
                     }
                 }
                 downOnCard = false;
@@ -7465,6 +7314,331 @@ public final class EditorView extends View {
      * pli local prime), la région du SERVEUR complète (le protocole
      * foldingRange par-dessus).
      */
+
+    /**
+     * Le pont du clavier vers l'éditeur : le contrat interne du paquet
+     * input — la classe anonyme lit les membres privés de la vue, rien
+     * ne se publie (l'API publique reste petite).
+     */
+    private EditorContract createInputContract() {
+        return new EditorContract() {
+            @Override
+            public int caret() {
+                return selection.caret();
+            }
+
+            @Override
+            public int composingStart() {
+                return composingStart;
+            }
+
+            @Override
+            public int composingEnd() {
+                return composingEnd;
+            }
+
+            @Override
+            public void setComposing(int start, int end) {
+                composingStart = start;
+                composingEnd = end;
+            }
+
+            @Override
+            public boolean acceptGhostText() {
+                return EditorView.this.acceptGhostText();
+            }
+
+            @Override
+            public boolean hasSelection() {
+                return EditorView.this.hasSelection();
+            }
+
+            @Override
+            public int selectionStart() {
+                return EditorView.this.selectionStart();
+            }
+
+            @Override
+            public int selectionEnd() {
+                return EditorView.this.selectionEnd();
+            }
+
+            @Override
+            public CharSequence selectedText() {
+                return EditorView.this.selectedText();
+            }
+
+            @Override
+            public int length() {
+                return buffer.length();
+            }
+
+            @Override
+            public CharSequence textBetween(int start, int end) {
+                return buffer.getText(start, end);
+            }
+
+            @Override
+            public void applyEdit(int start, int end, CharSequence text) {
+                // la règle des popups : la carte ouverte
+                // reçoit le clavier — l'éditeur garde la connexion et
+                // lui rend les verdicts des touches (la validation
+                // Entrée, le texte tapé, la composition du clavier
+                // logiciel qui remplace ce qu'elle avait posé). La
+                // carte décline : la touche retourne à la vie normale
+                // de l'éditeur.
+                KeyboardCard carte = openCard();
+                if (carte != null) {
+                    if (text != null && text.length() == 1
+                            && text.charAt(0) == '\n') {
+                        if (carte.onEnter()) {
+                            return;
+                        }
+                    } else if (composingStart >= 0
+                            && start == composingStart && end == composingEnd
+                            && carte.onComposition(text)) {
+                        return;
+                    } else if (carte.onText(text)) {
+                        return;
+                    }
+                }
+                // la carte de COMPLÉTION suit : elle ne prend jamais
+                // le texte tapé (il poursuit vers le tampon — la
+                // carte se re-filtre à la trame suivante), seule la
+                // validation lui revient
+                if (completionCard != null && text != null && text.length() == 1
+                        && text.charAt(0) == '\n'
+                        && completionCard.onEnter()) {
+                    return;
+                }
+                EditorView.this.applyEdit(start, end, text);
+            }
+
+            @Override
+            public void clearComposing() {
+                EditorView.this.clearComposing();
+            }
+
+            @Override
+            public void deleteAround(int left, int right) {
+                // le retour arrière de la carte ouverte efface dans la
+                // carte (le clavier lui est délégué)
+                KeyboardCard carte = openCard();
+                if (carte != null && left == 1 && right == 0
+                        && carte.onBackspace()) {
+                    return;
+                }
+                EditorView.this.deleteAround(left, right);
+            }
+
+            @Override
+            public void moveCaret(int delta) {
+                EditorView.this.moveCaret(delta);
+            }
+
+            @Override
+            public void moveCaretVertically(int delta) {
+                // la flèche verticale de la carte ouverte navigue la
+                // carte (les correspondances de la recherche) ; celle
+                // de la carte de complétion navigue ses candidats — le
+                // texte tapé, lui, poursuit vers le tampon
+                KeyboardCard carte = openCard();
+                if (carte != null && carte.onArrow(delta)) {
+                    return;
+                }
+                if (completionCard != null && completionCard.isShown()
+                        && completionCard.onArrow(delta)) {
+                    // le candidat choisi a bougé : sa documentation
+                    // se demande (le panneau adjacent s'y nourrit)
+                    askChosenDocumentation();
+                    return;
+                }
+                EditorView.this.moveCaretVertically(delta);
+            }
+
+            @Override
+            public void setSelection(int start, int end) {
+                EditorView.this.setSelection(start, end);
+            }
+
+            @Override
+            public void armTyping() {
+                // la FRAPPE reprend ses droits (§9) : l'origine
+                // redevient la frappe, la carte y vivra huit
+                // secondes d'inactivité
+                completionOrigin = COMPLETION_ORIGIN_TYPED;
+                suggestionsArmed = true;
+            }
+        };
+    }
+
+    /** Le commentaire de ligne se pose ou se retire sur l'étendue. */
+    public void toggleLineComment() {
+        editCommands.toggleLineComment();
+    }
+
+    /** Copie la sélection au presse-papiers du système. */
+    public void copySelection() {
+        editCommands.copySelection();
+    }
+
+    /** Colle le presse-papiers sur la sélection (au curseur sinon). */
+    public void pasteFromClipboard() {
+        editCommands.pasteFromClipboard();
+    }
+
+    /** Copie tout le document au presse-papiers du système. */
+    public void copyAllText() {
+        editCommands.copyAllText();
+    }
+
+    /** Insère le candidat de complétion (le préfixe tapé se remplace). */
+    public void insertCompletion(String candidate) {
+        editCommands.insertCompletion(candidate);
+    }
+
+    /** Insère le candidat sur sa plage (le remplacement du protocole prime). */
+    public void insertCompletion(String candidate, int start, int end) {
+        editCommands.insertCompletion(candidate, start, end);
+    }
+
+    /** Pose un texte au curseur (la sélection vivante se remplace). */
+    public void insertAtCaret(String text) {
+        editCommands.insertAtCaret(text);
+    }
+
+    /** Inscrit un extrait au caret (le champ s'y pose sélectionné). */
+    public void insertSnippet(String body, int fieldAt, int fieldEnd) {
+        editCommands.insertSnippet(body, fieldAt, fieldEnd);
+    }
+
+    /**
+     * Applique l'édition (une unité d'annulation, l'historique local,
+     * le curseur à la fin du texte posé).
+     */
+    public void applyEdit(int start, int end, CharSequence text) {
+        editCommands.applyEdit(start, end, text);
+    }
+
+    /** Supprime autour du curseur (la sélection d'abord). */
+    public void deleteAround(int leftLength, int rightLength) {
+        editCommands.deleteAround(leftLength, rightLength);
+    }
+
+    /** L'hôte des commandes d'édition (la vue y dit son état). */
+    private final class EditHost implements EditCommands.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public UndoStack undoStack() {
+            return undoStack;
+        }
+
+        @Override
+        public LocalHistory localHistory() {
+            return localHistory;
+        }
+
+        @Override
+        public int selectionStart() {
+            return EditorView.this.selectionStart();
+        }
+
+        @Override
+        public int selectionEnd() {
+            return EditorView.this.selectionEnd();
+        }
+
+        @Override
+        public CharSequence selectedText() {
+            return EditorView.this.selectedText();
+        }
+
+        @Override
+        public boolean hasSelection() {
+            return EditorView.this.hasSelection();
+        }
+
+        @Override
+        public int caret() {
+            return selection.caret();
+        }
+
+        @Override
+        public int suggestionWordStart() {
+            return suggestionWordStart;
+        }
+
+        @Override
+        public LanguageSyntax language() {
+            return language;
+        }
+
+        @Override
+        public String pendingEditLabel() {
+            return pendingEditLabel;
+        }
+
+        @Override
+        public void setPendingEditLabel(String label) {
+            pendingEditLabel = label;
+        }
+
+        @Override
+        public CharSequence clipboardText() {
+            return EditorView.this.clipboardText();
+        }
+
+        @Override
+        public void placeClipboard(String label, CharSequence text) {
+            EditorView.this.placeClipboard(label, text);
+        }
+
+        @Override
+        public void forgetClipboardProbeFrame() {
+            clipboardProbeFrame = -1;
+        }
+
+        @Override
+        public boolean applyTextEdits(List<jo.pigma.lsp.LspTextEdit> edits) {
+            return EditorView.this.applyTextEdits(edits);
+        }
+
+        @Override
+        public void setSelection(int start, int end) {
+            EditorView.this.setSelection(start, end);
+        }
+
+        @Override
+        public void setCaret(int offset) {
+            selection.setCaret(offset);
+        }
+
+        @Override
+        public void setAnchor(int offset) {
+            selection.setAnchor(offset);
+        }
+
+        @Override
+        public int anchor() {
+            return selection.anchor();
+        }
+
+        @Override
+        public void clearComposing() {
+            EditorView.this.clearComposing();
+        }
+
+        @Override
+        public void invalidate() {
+            EditorView.this.invalidate();
+        }
+    }
+
     /** L'hôte du contrôleur des suggestions (la vue y dit son état). */
     private final class SuggestionsHost
             implements SuggestionController.Host {
@@ -8348,46 +8522,8 @@ public final class EditorView extends View {
         return overflowCard;
     }
 
-    /**
-     * Copie la sélection au presse-papiers du système (tronquée au
-     * plafond de transaction — la copie monstre ne tue pas l'appel).
-     * La barre s'y rafraîchit : la pastille Coller en naît.
-     */
-    public void copySelection() {
-        if (!hasSelection()) {
-            return;
-        }
-        CharSequence selected = selectedText();
-        placeClipboard("sélection Pigma", selected);
-        clipboardProbeFrame = -1;
-        invalidate();
-    }
 
-    /**
-     * Colle le texte du presse-papiers sur la sélection (une unité
-     * d'annulation) ; sans sélection, le texte se pose au curseur.
-     */
-    public void pasteFromClipboard() {
-        CharSequence clip = clipboardText();
-        if (clip == null || clip.length() == 0) {
-            return;
-        }
-        int start = hasSelection() ? selectionStart() : Math.min(selection.caret(), buffer.length());
-        int end = hasSelection() ? selectionEnd() : start;
-        pendingEditLabel = "collage";
-        applyEdit(start, end, clip.toString());
-    }
 
-    /**
-     * Copie TOUT le document au presse-papiers du système — « tout
-     * copier », tronqué au plafond de transaction. La barre s'y
-     * rafraîchit : la pastille Coller en naît.
-     */
-    public void copyAllText() {
-        placeClipboard("document Pigma", buffer.toString());
-        clipboardProbeFrame = -1;
-        invalidate();
-    }
 
     /**
      * La documentation rapide du mot sélectionné : la popup d'info
@@ -8583,75 +8719,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Le préfixe de commentaire de fin de ligne du langage courant —
-     * vide quand le langage n'en porte pas (XML, JSON : l'action de
-     * commentaire s'y cache).
-     */
-    private String lineCommentPrefix() {
-        String name = language == null ? "" : language.name();
-        switch (name) {
-            case "Java":
-            case "Kotlin":
-                return "//";
-            case "Lua":
-            case "SQL":
-                return "--";
-            default:
-                return "";
-        }
-    }
 
-    /**
-     * Commente ou décommente les lignes de la sélection (la ligne du
-     * curseur sans sélection) : les lignes déjà commentées perdent
-     * leur préfixe, les autres le gagnent à leur indentation — une
-     * seule unité d'annulation, un seul geste pour l'historique.
-     */
-    public void toggleLineComment() {
-        String prefix = lineCommentPrefix();
-        if (prefix.isEmpty()) {
-            return;
-        }
-        int from = buffer.lineOfOffset(Math.min(selectionStart(), buffer.length()));
-        int to = buffer.lineOfOffset(Math.max(selectionEnd(), selection.caret()));
-        int lineCount = buffer.getLineCount();
-        if (lineCount == 0) {
-            return;
-        }
-        to = Math.min(to, lineCount - 1);
-        pendingEditLabel = "commentaire";
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            for (int line = from; line <= to; line++) {
-                int lineStart = buffer.getLineStart(line);
-                int lineEnd = buffer.getLineEnd(line);
-                String content = buffer.getText(lineStart, lineEnd).toString();
-                int first = 0;
-                while (first < content.length()
-                        && content.charAt(first) == ' ') {
-                    first++;
-                }
-                if (content.startsWith(prefix, first)) {
-                    int cutEnd = first + prefix.length();
-                    if (cutEnd < content.length() && content.charAt(cutEnd) == ' ') {
-                        cutEnd++;
-                    }
-                    if (cutEnd <= content.length()) {
-                        transaction.replace(lineStart + first,
-                                lineStart + cutEnd, "");
-                    }
-                } else {
-                    if (first < content.length()) {
-                        transaction.replace(lineStart + first, lineStart + first,
-                                prefix + " ");
-                    } else {
-                        transaction.replace(lineStart, lineStart, prefix);
-                    }
-                }
-            }
-        }
-        invalidate();
-    }
 
     /**
      * La sélection passe en MAJUSCULES — une unité d'annulation, un
@@ -8663,7 +8731,7 @@ public final class EditorView extends View {
             return;
         }
         pendingEditLabel = "casse";
-        applyEdit(selectionStart(), selectionEnd(),
+        editCommands.applyEdit(selectionStart(), selectionEnd(),
                 selectedText().toString().toUpperCase(java.util.Locale.ROOT));
     }
 
@@ -8676,7 +8744,7 @@ public final class EditorView extends View {
             return;
         }
         pendingEditLabel = "casse";
-        applyEdit(selectionStart(), selectionEnd(),
+        editCommands.applyEdit(selectionStart(), selectionEnd(),
                 selectedText().toString().toLowerCase(java.util.Locale.ROOT));
     }
 
@@ -9220,7 +9288,7 @@ public final class EditorView extends View {
                     surroundCard::close, surroundCard::isShown);
         }
         surroundCard.setStyle(popupStyle);
-        surroundCard.open(surroundChoices());
+        surroundCard.open(editCommands.surroundChoices());
         popups.shown(surroundCard);
         invalidate();
     }
@@ -9230,110 +9298,9 @@ public final class EditorView extends View {
         return surroundCard;
     }
 
-    /**
-     * LES PATRONS D'ENTOUREMENT courants : les PAIRES de signes
-     * toujours, les BLOCS du langage courant (les mots-clés
-     * d'encadrement du langage posé — la vue sait son langage).
-     */
-    private List<SurroundCard.Choice> surroundChoices() {
-        List<SurroundCard.Choice> found = new ArrayList<>();
-        found.add(new SurroundCard.Choice("( )", "(…)", () -> wrapSelection("(", ")")));
-        found.add(new SurroundCard.Choice("{ }", "{…}", () -> wrapSelection("{", "}")));
-        found.add(new SurroundCard.Choice("[ ]", "[…]", () -> wrapSelection("[", "]")));
-        found.add(new SurroundCard.Choice("\" \"", "\"…\"", () -> wrapSelection("\"", "\"")));
-        found.add(new SurroundCard.Choice("' '", "'…'", () -> wrapSelection("'", "'")));
-        String name = language == null || language.name() == null
-                ? "" : language.name();
-        if ("Lua".equals(name)) {
-            found.add(new SurroundCard.Choice("if", "if … then … end",
-                    () -> wrapLines("if ", " then", "end")));
-            found.add(new SurroundCard.Choice("for", "for … do … end",
-                    () -> wrapLines("for ", " do", "end")));
-            found.add(new SurroundCard.Choice("while", "while … do … end",
-                    () -> wrapLines("while ", " do", "end")));
-            found.add(new SurroundCard.Choice("function", "function … end",
-                    () -> wrapLines("function ", "", "end")));
-        } else {
-            // les blocs d'accolades (Java, Kotlin, C… — le défaut des
-            // langages d'accolades)
-            found.add(new SurroundCard.Choice("if", "if (…) { … }",
-                    () -> wrapLines("if (", ") {", "}")));
-            found.add(new SurroundCard.Choice("for", "for (…) { … }",
-                    () -> wrapLines("for (", ") {", "}")));
-            found.add(new SurroundCard.Choice("while", "while (…) { … }",
-                    () -> wrapLines("while (", ") {", "}")));
-            found.add(new SurroundCard.Choice("try", "try { … } catch { … }",
-                    () -> wrapLines("try {", "", "} catch (Exception e) {\n    \n}")));
-        }
-        return found;
-    }
 
-    /**
-     * ENTOURE LA SÉLECTION d'une paire de signes : l'ouvrant se pose
-     * au début, le fermant à la fin — UNE unité d'annulation (les
-     * deux insertions y passent ensemble), la sélection DEMEURE (le
-     * contenu se retravaille aussitôt).
-     *
-     * @param opening l'ouvrant qui coiffe
-     * @param closing le fermant qui clôt
-     */
-    private void wrapSelection(String opening, String closing) {
-        int start = selectionStart();
-        int end = selectionEnd();
-        List<jo.pigma.lsp.LspTextEdit> edits = new ArrayList<>();
-        edits.add(new jo.pigma.lsp.LspTextEdit(rangeAt(start, start), opening));
-        edits.add(new jo.pigma.lsp.LspTextEdit(rangeAt(end, end), closing));
-        applyTextEdits(edits);
-        // la sélection DEMEURE (le contenu entouré reste au doigt)
-        setSelection(start + opening.length(), end + opening.length());
-    }
 
-    /**
-     * ENTOURE LES LIGNES de la sélection d'un bloc : la tête coiffe
-     * la première ligne (au début de son texte), la queue clôt (au
-     * bout de la dernière), l'intervalle s'y insère à la fin de la
-     * première — UNE unité d'annulation, la sélection demeure.
-     *
-     * @param head      la tête du bloc (elle coiffe la première ligne)
-     * @param between   l'intervalle entre la tête et le corps
-     * @param tail      la queue du bloc (elle clôt la dernière)
-     */
-    private void wrapLines(String head, String between, String tail) {
-        int start = selectionStart();
-        int end = selectionEnd();
-        int firstLine = buffer.lineOfOffset(start);
-        int lastLine = buffer.lineOfOffset(Math.min(end, buffer.length() - 1));
-        int lineStart = buffer.getLineStart(firstLine);
-        int lineEnd = buffer.getLineEnd(Math.min(lastLine,
-                buffer.getLineCount() - 1));
-        List<jo.pigma.lsp.LspTextEdit> edits = new ArrayList<>();
-        edits.add(new jo.pigma.lsp.LspTextEdit(rangeAt(lineStart, lineStart),
-                head + "\n"));
-        if (!between.isEmpty()) {
-            edits.add(new jo.pigma.lsp.LspTextEdit(rangeAt(lineEnd, lineEnd),
-                    "\n" + between));
-        }
-        edits.add(new jo.pigma.lsp.LspTextEdit(rangeAt(lineEnd, lineEnd),
-                "\n" + tail));
-        applyTextEdits(edits);
-        // la sélection DEMEURE (le contenu entouré reste au doigt)
-        setSelection(lineStart + head.length() + 1,
-                Math.min(lineStart + head.length() + 1 + (end - start),
-                        buffer.length()));
-    }
 
-    /**
-     * La plage LSP d'un trou d'insertion (une ligne, deux colonnes) :
-     * les remplacements du protocole s'y posent, l'unité d'annulation
-     * en découle (les insertions d'un entourage y passent ensemble).
-     */
-    private jo.pigma.lsp.LspRange rangeAt(int start, int end) {
-        int line = buffer.lineOfOffset(Math.min(start, buffer.length()));
-        int lineStart = buffer.getLineStart(line);
-        return new jo.pigma.lsp.LspRange(
-                new jo.pigma.lsp.LspPosition(line, Math.max(0, start - lineStart)),
-                new jo.pigma.lsp.LspPosition(line, Math.max(0, end - lineStart)));
-    }
 
     /**
      * LES EXTRAITS (les extraits du rapport des popups — les « live
@@ -9368,27 +9335,6 @@ public final class EditorView extends View {
         return snippetRegistry;
     }
 
-    /**
-     * INSCRIT UN EXTRAIT au caret : le corps s'y pose (la sélection
-     * d'avant se remplace), le CHAMP se pose SÉLECTIONNÉ (la frappe
-     * le remplace — le trou se remplit d'un geste).
-     *
-     * @param body     le corps du squelette
-     * @param fieldAt  le début du champ dans le corps
-     * @param fieldEnd la fin du champ dans le corps
-     */
-    public void insertSnippet(String body, int fieldAt, int fieldEnd) {
-        if (body == null || body.isEmpty()) {
-            return;
-        }
-        int caret = Math.min(selection.caret(), buffer.length());
-        pendingEditLabel = "extrait";
-        applyEdit(caret, caret, body);
-        int fieldStart = caret + Math.min(fieldAt, body.length());
-        int fieldStop = caret + Math.min(Math.max(fieldEnd, fieldAt),
-                body.length());
-        setSelection(fieldStart, fieldStop);
-    }
 
     /**
      * Ouvre le SÉLECTEUR DE COULEUR au littéral du caret (la leçon
@@ -9458,7 +9404,7 @@ public final class EditorView extends View {
             }
             String fresh = ColorPickerCard.format(picked, literalDigits);
             pendingEditLabel = "couleur";
-            applyEdit(freshStart, freshEnd, fresh);
+            editCommands.applyEdit(freshStart, freshEnd, fresh);
         });
         // L'EXCLUSION MUTUELLE : le sélecteur devient LA carte
         // flottante active — toute autre carte flottante ou à champ
@@ -9536,7 +9482,7 @@ public final class EditorView extends View {
             end = start;
         }
         pendingEditLabel = "restauration";
-        applyEdit(start, end, version.before());
+        editCommands.applyEdit(start, end, version.before());
     }
 
     /** Coupe la sélection : copie puis remplace par le vide. */
@@ -9544,8 +9490,8 @@ public final class EditorView extends View {
         if (!hasSelection()) {
             return;
         }
-        copySelection();
-        applyEdit(selectionStart(), selectionEnd(), "");
+        editCommands.copySelection();
+        editCommands.applyEdit(selectionStart(), selectionEnd(), "");
     }
 
     /** Range la sélection (le curseur seul demeure). */
@@ -9960,7 +9906,7 @@ public final class EditorView extends View {
                 buffer.length());
         ghostApplying = true;
         try {
-            applyEdit(at, at, part);
+            editCommands.applyEdit(at, at, part);
         } finally {
             ghostApplying = false;
         }
@@ -10247,63 +10193,8 @@ public final class EditorView extends View {
         completionCard.draw(canvas, popupMetrics());
     }
 
-    /**
-     * Insère un candidat de complétion : le préfixe tapé se remplace
-     * par le candidat entier — une seule unité d'annulation (la carte
-     * et le clavier délégué y passent, l'hôte aussi).
-     *
-     * @param candidate le candidat à insérer, jamais vide
-     */
-    public void insertCompletion(String candidate) {
-        insertCompletion(candidate, -1, -1);
-    }
 
-    /**
-     * Insère un candidat de complétion sur SA PLAGE : le
-     * REMPLACEMENT du serveur PRIME (sa plage s'y pose — la plage du
-     * protocole dit ce que le candidat remplace, le préfixe tapé
-     * d'avant ne restait qu'une approximation) ; sans remplacement,
-     * le préfixe tapé se remplace comme toujours — une seule unité
-     * d'annulation.
-     *
-     * @param candidate le texte à insérer, jamais vide
-     * @param start     le début de la plage remplacée, négatif : le mot tapé
-     * @param end       la fin de la plage remplacée, négatif : le curseur
-     */
-    public void insertCompletion(String candidate, int start, int end) {
-        if (candidate == null || candidate.isEmpty()) {
-            return;
-        }
-        int from = start >= 0 && start <= buffer.length() ? start
-                : suggestionWordStart;
-        if (from < 0) {
-            return;
-        }
-        int to = end >= from && end <= buffer.length() ? end
-                : Math.min(selection.caret(), buffer.length());
-        if (to > from) {
-            pendingEditLabel = "complétion";
-            applyEdit(from, to, candidate);
-        }
-    }
 
-    /**
-     * Pose un texte au curseur (une unité d'annulation) : l'hôte y met
-     * ce qu'il veut — une intention de son ampoule, un gabarit… ; la
-     * sélection vivante se remplace.
-     *
-     * @param text le texte posé, null ou vide : rien
-     */
-    public void insertAtCaret(String text) {
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-        pendingEditLabel = "insertion";
-        int start = hasSelection() ? selectionStart()
-                : Math.min(selection.caret(), buffer.length());
-        int end = hasSelection() ? selectionEnd() : start;
-        applyEdit(start, end, text);
-    }
 
     /**
      * Les candidats courants de la carte (le harnais les vérifie, l'hôte
@@ -11113,83 +11004,8 @@ public final class EditorView extends View {
         return backgroundFill.awaitIdle(timeoutMillis);
     }
 
-    /**
-     * Pose UNE édition directe (B2 : le chemin de pose de
-     * l'assistant — une réponse qui se pose vaut UNE unité
-     * d'annulation) : la plage se remplace par le texte, la version
-     * d'historique s'y enregistre, le curseur se pose à la fin du
-     * texte posé, la sélection se réduit. L'hôte qui programme ses
-     * propres remplacements y passe aussi.
-     *
-     * @param start le début de la plage remplacée
-     * @param end   la fin de la plage remplacée
-     * @param text  le texte posé, jamais null
-     */
-    public void applyEdit(int start, int end, CharSequence text) {
-        // LA VERSION D'HISTORIQUE (B7) : le texte d'avant se garde,
-        // la plage porte la région OCCUPÉE APRÈS le geste (le texte
-        // posé y vit) — la restauration remettra la plage exacte à son
-        // état d'avant (une insertion s'y retire entière)
-        String before = buffer.getText(start, end).toString();
-        int line = buffer.lineOfOffset(Math.min(start, buffer.length()));
-        int occupiedStart = Math.min(start, buffer.length());
-        int occupiedEnd = Math.min(start + text.length(), buffer.length());
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            transaction.replace(start, end, text);
-        }
-        localHistory.record(System.currentTimeMillis(), pendingEditLabel,
-                line, occupiedStart, occupiedEnd, before);
-        selection.setCaret(Math.min(start + text.length(), buffer.length()));
-        // toute édition directe réduit la sélection (le curseur porte
-        // la fin, l'ancre ne survit pas à ce qu'elle désignait)
-        selection.setAnchor(-1);
-        invalidate();
-    }
 
-    /**
-     * L'ancre survit aux éditions qui ne viennent pas d'elle : décalée
-     * après la zone remplacée, tenue avant, ramenée au début de la
-     * zone si elle vivait dedans (une ancre intérieure ne désigne plus
-     * rien de stable).
-     *
-     * @param start          début de la zone remplacée
-     * @param removedLength  caractères retirés
-     * @param insertedLength caractères insérés
-     */
-    private void shiftSelection(int start, int removedLength, int insertedLength) {
-        if (selection.anchor() < 0) {
-            return;
-        }
-        if (selection.anchor() <= start) {
-            return;
-        }
-        if (selection.anchor() >= start + removedLength) {
-            selection.setAnchor(selection.anchor() + insertedLength - removedLength);
-        } else {
-            selection.setAnchor(start);
-        }
-    }
 
-    /**
-     * Supprime autour du curseur (le chemin Suppr : la demande IME et
-     * l'événement clavier y passent). Une sélection en cours passe
-     * avant : c'est ELLE que Suppr efface, pas le voisin du curseur.
-     *
-     * @param leftLength  caractères à gauche du curseur
-     * @param rightLength caractères à droite du curseur
-     */
-    void deleteAround(int leftLength, int rightLength) {
-        clearComposing();
-        if (hasSelection()) {
-            applyEdit(selectionStart(), selectionEnd(), "");
-            return;
-        }
-        int start = Math.max(0, selection.caret() - leftLength);
-        int end = Math.min(buffer.length(), selection.caret() + rightLength);
-        if (end > start) {
-            applyEdit(start, end, "");
-        }
-    }
 
     /** Déplace le curseur d'un caractère (les flèches du clavier). */
     void moveCaret(int delta) {
