@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
+import org.eclipse.lsp4j.DidSaveTextDocumentParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
@@ -113,6 +114,9 @@ public class LspSessionTest {
 
         /** La plage de la dernière notification (null : texte entier). */
         volatile Range lastChangeRange;
+
+        /** Le texte du dernier didSave reçu (null : aucun). */
+        volatile String lastSavedText;
 
         /** Vrai : l'aide aux paramètres se tait (le serveur ne sait pas). */
         volatile boolean signatureSilent;
@@ -307,6 +311,7 @@ public class LspSessionTest {
 
         @Override
         public void didSave(DidSaveTextDocumentParams params) {
+            lastSavedText = params.getText();
         }
 
         @Override
@@ -596,6 +601,66 @@ public class LspSessionTest {
 
         session.shutdown();
         assertTrue("la liaison s'arrête", !session.isRunning());
+    }
+
+    /**
+     * LA SAUVEGARDE SE DIT AU SERVEUR (didSave — le rapport §3.2) :
+     * la notification porte le TEXTE EXACT du document, le serveur
+     * qui rejoue l'analyse à la sauvegarde y tient son document.
+     */
+    @Test
+    public void saveCarriesTheExactText() throws Exception {
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        String document = "int f() {\n  return 1;\n}\n";
+        session.didOpen("file:///demo.java", document, "java");
+        session.didSave("file:///demo.java", document + "// sauvé\n");
+        long deadline = System.currentTimeMillis() + 5000L;
+        while (server.lastSavedText == null
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20L);
+        }
+        assertEquals("la sauvegarde porte le texte exact",
+                document + "// sauvé\n", server.lastSavedText);
+        session.shutdown();
+    }
+
+    /**
+     * LA FENÊTRE DU SERVEUR PARLE (le rapport la voulait muette) :
+     * un window/showMessage du serveur monte à l'écouteur — le
+     * texte et la sévérité y voyagent, l'hôte y pose son toast.
+     */
+    @Test
+    public void serverMessageReachesTheListener() throws Exception {
+        java.util.concurrent.BlockingQueue<String> shown =
+                new java.util.concurrent.ArrayBlockingQueue<>(2);
+        java.util.concurrent.atomic.AtomicInteger severitySeen =
+                new java.util.concurrent.atomic.AtomicInteger();
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server,
+                new LspSession.Listener() {
+                    @Override
+                    public void onShowMessage(String message, int severity) {
+                        shown.add(message);
+                        severitySeen.set(severity);
+                    }
+                });
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        session.didOpen("file:///demo.java", "int f() {\n  return 1;\n}\n)\n", "java");
+        // le serveur d'essai pousse sa fenêtre : l'écouteur la reçoit
+        org.eclipse.lsp4j.MessageParams message =
+                new org.eclipse.lsp4j.MessageParams();
+        message.setType(org.eclipse.lsp4j.MessageType.Info);
+        message.setMessage("la fenêtre du serveur parle");
+        server.client.showMessage(message);
+        String received = shown.poll(5, TimeUnit.SECONDS);
+        assertNotNull("le message du serveur monte à l'écouteur", received);
+        assertEquals("la fenêtre du serveur parle", received);
+        assertEquals("la sévérité voyage (l'information)",
+                org.eclipse.lsp4j.MessageType.Info.getValue(),
+                severitySeen.get());
+        session.shutdown();
     }
 
     /**

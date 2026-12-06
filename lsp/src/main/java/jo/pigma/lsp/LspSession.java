@@ -49,6 +49,7 @@ import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.MessageActionItem;
 import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
 import org.eclipse.lsp4j.PrepareRenameParams;
@@ -134,6 +135,19 @@ public final class LspSession {
          * @param message le texte
          */
         default void onLogMessage(String message) {
+        }
+
+        /**
+         * Le serveur MONTRE un message à l'utilisateur
+         * (window/showMessage — la fenêtre du protocole) : l'hôte y
+         * pose son toast ou sa bannière, la sévérité du protocole
+         * (1 erreur, 2 avertissement, 3 information, 4 indice)
+         * porte le ton.
+         *
+         * @param message  le texte à montrer, jamais null
+         * @param severity la sévérité du protocole (0 : absente)
+         */
+        default void onShowMessage(String message, int severity) {
         }
     }
 
@@ -389,8 +403,13 @@ public final class LspSession {
         java.util.List<String> markups = java.util.List.of("markdown", "plaintext");
         org.eclipse.lsp4j.TextDocumentClientCapabilities text =
                 new org.eclipse.lsp4j.TextDocumentClientCapabilities();
+        // didSave (le rapport §3.2) : la sauvegarde se déclare —
+        // les serveurs qui rejouent l'analyse à la sauvegarde (le
+        // formatage à l'écriture, les actions à la sauvegarde) y
+        // reçoivent le texte exact avec la notification
         text.setSynchronization(
-                new org.eclipse.lsp4j.SynchronizationCapabilities(true, true, true));
+                new org.eclipse.lsp4j.SynchronizationCapabilities(
+                        true, true, true, true));
         text.setHover(new org.eclipse.lsp4j.HoverCapabilities(markups, true));
         // L1 du rapport : le client ne PARSE pas les gabarits LSP
         // (les $1, ${1:nom}, $0 d'un insertTextFormat Snippet
@@ -514,6 +533,29 @@ public final class LspSession {
         launcher.getRemoteProxy().getTextDocumentService().didOpen(
                 new DidOpenTextDocumentParams(
                         new TextDocumentItem(uri, languageId, 1, text)));
+    }
+
+    /**
+     * Annonce la SAUVEGARDE d'un document (le protocole y reçoit le
+     * texte — les serveurs qui rejouent l'analyse à la sauvegarde
+     * y tiennent le document exact). L'ombre de synchronisation
+     * s'y rafraîchit.
+     *
+     * @param uri  l'identifiant du document sauvegardé
+     * @param text le texte complet sauvegardé
+     */
+    public void didSave(String uri, String text) {
+        documentShadows.put(uri, text);
+        org.eclipse.lsp4j.DidSaveTextDocumentParams params =
+                new org.eclipse.lsp4j.DidSaveTextDocumentParams(
+                        new TextDocumentIdentifier(uri));
+        params.setText(text);
+        try {
+            launcher.getRemoteProxy().getTextDocumentService().didSave(params);
+        } catch (Exception sendFailed) {
+            // le canal peut être mort : la sauvegarde locale n'en
+            // dépend pas
+        }
     }
 
     /**
@@ -1194,13 +1236,24 @@ public final class LspSession {
 
         @Override
         public void showMessage(MessageParams messageParams) {
-            // les fenêtres du serveur ne s'ouvrent pas ici
+            // la fenêtre du serveur PARLE désormais (le rapport la
+            // voulait muette : « les fenêtres du serveur ne
+            // s'ouvrent pas ici » — l'hôte décide, le canal y vit)
+            if (messageParams != null && messageParams.getMessage() != null) {
+                MessageType severity = messageParams.getType();
+                listener.onShowMessage(messageParams.getMessage(),
+                        severity == null ? 0 : severity.getValue());
+            }
         }
 
         @Override
         public CompletableFuture<MessageActionItem> showMessageRequest(
                 ShowMessageRequestParams requestParams) {
-            return CompletableFuture.completedFuture(new MessageActionItem());
+            // la demande À CHOIX du serveur : aucun canal de choix
+            // ne vit côté hôte — la réponse nulle dit « annulé » au
+            // protocole (le message simple, lui, voyage par
+            // onShowMessage)
+            return CompletableFuture.completedFuture(null);
         }
 
         @Override

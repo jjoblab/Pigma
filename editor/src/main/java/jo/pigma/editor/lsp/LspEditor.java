@@ -142,6 +142,17 @@ public final class LspEditor {
          * @param diagnostics la liste complète, jamais {@code null}
          */
         void onDiagnostics(List<LspDiagnostic> diagnostics);
+
+        /**
+         * Le serveur MONTRE un message à l'utilisateur (la fenêtre
+         * du protocole) : l'hôte y pose son toast ou sa bannière.
+         *
+         * @param message  le texte, jamais null
+         * @param severity la sévérité du protocole (1 erreur,
+         *                 2 avertissement, 3 information, 4 indice)
+         */
+        default void onShowMessage(String message, int severity) {
+        }
     }
 
     /**
@@ -1952,6 +1963,18 @@ public final class LspEditor {
                     view.invalidate();
                 });
             }
+
+            @Override
+            public void onShowMessage(String message, int severity) {
+                // LA FENÊTRE DU SERVEUR PARLE À L'HÔTE (le rapport
+                // la voulait muette) : le toast ou la bannière se
+                // posent chez l'hôte, la sévérité porte le ton
+                view.post(() -> {
+                    if (diagnosticsListener != null) {
+                        diagnosticsListener.onShowMessage(message, severity);
+                    }
+                });
+            }
         };
     }
 
@@ -2319,6 +2342,26 @@ public final class LspEditor {
         connectionStatus = fresh;
         if (former != fresh && connectionListener != null) {
             connectionListener.onStatusChanged(fresh, reason);
+        }
+    }
+
+    /**
+     * LA SAUVEGARDE SE DIT AU SERVEUR (didSave du protocole — le
+     * rapport §3.2) : l'hôte appelle quand son document se sauvegarde
+     * (le geste d'enregistrement de l'app) ; la notification porte
+     * le texte exact, les serveurs qui rejouent l'analyse à la
+     * sauvegarde y tiennent le document. Hors connexion, l'appel ne
+     * fait rien (la sauvegarde locale n'en dépend pas).
+     */
+    public void saveDocument() {
+        if (session != null && uri != null && documentOpened
+                && connectionStatus == ConnectionStatus.CONNECTED) {
+            if (workspace != null && languageId != null) {
+                workspace.didSave(languageId, uri,
+                        view.getBuffer().toString());
+            } else {
+                session.didSave(uri, view.getBuffer().toString());
+            }
         }
     }
 

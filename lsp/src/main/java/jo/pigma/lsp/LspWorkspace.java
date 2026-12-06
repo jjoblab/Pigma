@@ -271,6 +271,25 @@ public final class LspWorkspace {
     }
 
     /**
+     * La SAUVEGARDE d'un document se dit au serveur de son langage
+     * (didSave du protocole, le texte porté — les serveurs qui
+     * rejouent l'analyse à la sauvegarde y tiennent le document
+     * exact).
+     *
+     * @param languageId le langage du document
+     * @param uri        l'URI du document sauvegardé
+     * @param text       le texte complet sauvegardé
+     */
+    public synchronized void didSave(String languageId, String uri,
+            String text) {
+        Connection connection = servers.get(languageId);
+        if (connection == null || !connection.handshaken) {
+            return;
+        }
+        connection.session.didSave(uri, text);
+    }
+
+    /**
      * Un éditeur se détache du serveur de son document : le dernier
      * parti ferme le serveur (la durée de vie du processus y suit
      * les documents, pas les écrans), les autres vivent.
