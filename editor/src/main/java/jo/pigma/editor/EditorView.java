@@ -33,6 +33,7 @@ import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
+import jo.pigma.editor.internal.suggest.SuggestionController;
 import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
 import jo.pigma.editor.popups.QuickActionCard;
@@ -815,6 +816,10 @@ public final class EditorView extends View {
     /** Le contrôleur des diagnostics (la fusion des avis et des actions). */
     private final DiagnosticController diagnosticController =
             new DiagnosticController(new DiagnosticsHost());
+
+    /** Le contrôleur des suggestions (la fusion des candidats). */
+    private final SuggestionController suggestionController =
+            new SuggestionController(new SuggestionsHost());
 
     /** Le texte de RÉFÉRENCE des barres de changement (null : aucune barre). */
     private String changeBase;
@@ -2785,7 +2790,7 @@ public final class EditorView extends View {
         diagnosticBadgeLine = -1;
         suggestionsArmed = false;
         suggestionWordStart = -1;
-        pendingDocName = null;
+        suggestionController.forgetPendingDocumentation();
     }
 
     /**
@@ -7460,6 +7465,51 @@ public final class EditorView extends View {
      * pli local prime), la région du SERVEUR complète (le protocole
      * foldingRange par-dessus).
      */
+    /** L'hôte du contrôleur des suggestions (la vue y dit son état). */
+    private final class SuggestionsHost
+            implements SuggestionController.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public CompletionCard completionCard() {
+            return completionCard;
+        }
+
+        @Override
+        public LanguageSyntax language() {
+            return language;
+        }
+
+        @Override
+        public SymbolIndex symbolIndex() {
+            return symbolIndex;
+        }
+
+        @Override
+        public SuggestionProvider suggestionProvider() {
+            return suggestionProvider;
+        }
+
+        @Override
+        public CompletionDocResolver completionDocResolver() {
+            return completionDocResolver;
+        }
+
+        @Override
+        public void post(Runnable action) {
+            EditorView.this.post(action);
+        }
+
+        @Override
+        public void invalidate() {
+            EditorView.this.invalidate();
+        }
+    }
+
     /** L'hôte du contrôleur des diagnostics (la vue y dit son état). */
     private final class DiagnosticsHost
             implements DiagnosticController.Host {
@@ -8171,76 +8221,14 @@ public final class EditorView extends View {
             suggestionWordStart = -1;
             return;
         }
-        String prefix = buffer.getText(wordStart, caret).toString();
         suggestionWordStart = wordStart;
         // LA CARTE NE MEURT JAMAIS À LA FRAPPE (la leçon de l'éditeur de référence :
         // onContentChange INSERT y demande la complétion TANT QUE la
         // frappe reste sur SA LIGNE — la carte ouverte reste ouverte,
-        // le préfixe croît, elle se re-filtre) : un préfixe qui ne
-        // dit plus rien (aucun mot-clé, aucun symbole, aucun mot)
-        // ne range PAS la carte vivante — la carte retient sa
-        // dernière liste filtrée (les noms qui poursuivent le
-        // préfixe vivent seuls), elle ne se range qu'au mot mort
-        // (préfixe vide, caret parti ailleurs).
-        List<CompletionCard.Entry> merged = new ArrayList<>(
-                localCompletionEntries(prefix));
-        if (suggestionProvider != null) {
-            int line = buffer.lineOfOffset(caret);
-            List<CompletionCard.Entry> served = suggestionProvider.completionsFor(
-                    prefix, line, caret - buffer.getLineStart(line));
-            for (CompletionCard.Entry servedEntry : served) {
-                if (servedEntry == null || servedEntry.name().isEmpty()) {
-                    continue;
-                }
-                boolean duplicate = false;
-                for (CompletionCard.Entry entry : merged) {
-                    if (entry.name().equals(servedEntry.name())) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (!duplicate) {
-                    merged.add(servedEntry);
-                }
-            }
-        }
-        // la carte VIVANTE dont la fraîche liste se vide garde sa
-        // liste d'avant FILTRÉE au préfixe neuf (la référence : la carte ne
-        // se referme pas à la frappe — l'index court, ses candidats
-        // d'avant restent une indication)
-        if (merged.isEmpty() && completionCard.isShown()) {
-            List<CompletionCard.Entry> kept = new ArrayList<>();
-            for (CompletionCard.Entry entry : completionCard.entries()) {
-                if (entry.name().regionMatches(true, 0, prefix, 0,
-                        prefix.length())) {
-                    kept.add(entry);
-                }
-            }
-            merged = kept;
-        }
-        // LA DOCUMENTATION VIT DANS LA CARTE : la documentation du
-        // candidat résolue (l'asynchrone du serveur) survit à la
-        // re-fusion de la trame — l'entrée neuve du fournisseur peut
-        // porter son documentation vide (le cache d'en-dessous peut
-        // n'avoir pas encore la réponse) : l'entrée D'AVANT la lui
-        // rend (le nom dit l'identité, le contenu demeure)
-        if (completionCard.isShown()) {
-            for (int at = 0; at < merged.size(); at++) {
-                CompletionCard.Entry fresh = merged.get(at);
-                if (fresh.documentation().isEmpty()) {
-                    CompletionCard.Entry old = completionCard
-                            .documentationOf(fresh.name());
-                    if (old != null) {
-                        merged.set(at, new CompletionCard.Entry(fresh.name(),
-                                fresh.detail(), fresh.kind(), fresh.deprecated(),
-                                old.documentation(), old.markdownDoc(),
-                                fresh.insertText(), fresh.insertStart(),
-                                fresh.insertEnd()));
-                    }
-                }
-            }
-        }
-        completionCard.set(merged, prefix);
+        // le préfixe croît, elle se re-filtre) : la fusion des
+        // candidats (les locaux, ceux du serveur, la documentation)
+        // vit dans le contrôleur des suggestions
+        suggestionController.mergeSuggestions(caret, wordStart);
         // LA NAISSANCE RÉVEILLE LA MINUTERIE (§9) : le tap arme,
         // la carte naît à la trame — la minuterie ne pouvait pas se
         // poser avant (la carte n'existait pas encore) ; elle se
@@ -8248,7 +8236,6 @@ public final class EditorView extends View {
         if (completionCard.isShown()) {
             wakeCompletionIdle();
         }
-        askChosenDocumentation();
     }
 
     /**
@@ -8263,136 +8250,10 @@ public final class EditorView extends View {
      * absent).
      */
     private void askChosenDocumentation() {
-        if (completionDocResolver == null) {
-            return;
-        }
-        int at = completionCard.highlighted();
-        if (at < 0 || at >= completionCard.entries().size()) {
-            return;
-        }
-        CompletionCard.Entry chosen = completionCard.entries().get(at);
-        if (!chosen.documentation().isEmpty()) {
-            return;
-        }
-        // LA RÉSOLUTION EN VOL ne se RE-PART PAS (le défaut du rapport
-        // des popups — la documentation arrive tard : sans garde, la
-        // trame suivante redemandait CE qu'un serveur lent n'avait pas
-        // encore rendu — la tempête de questions)
-        if (chosen.name().equals(pendingDocName)) {
-            return;
-        }
-        pendingDocName = chosen.name();
-        final String name = chosen.name();
-        completionDocResolver.documentationFor(chosen, (documentation, markdown) ->
-                post(() -> {
-                    if (name.equals(pendingDocName)) {
-                        pendingDocName = null;
-                    }
-                    if (documentation != null && !documentation.isEmpty()
-                            && completionCard.setDocumentation(name, documentation,
-                                    markdown)) {
-                        invalidate();
-                    }
-                }));
+        suggestionController.askChosenDocumentation();
     }
 
-    /**
-     * Les candidats détails de la complétion locale : les mots-clés du
-     * langage d'abord (la complétion de base SANS serveur — la leçon
-     * de la référence), puis l'index local des symboles (la nature y
-     * porte l'icône, la nature et la ligne de déclaration portent la
-     * colonne de droite — la facture de l'atelier). Le serveur
-     * branché évince le tout (son fournisseur y prime).
-     *
-     * @param prefix le préfixe tapé
-     * @return les candidats détaillés, jamais null
-     */
-    private List<CompletionCard.Entry> localCompletionEntries(String prefix) {
-        // les mots-clés du langage d'abord (la leçon de la référence :
-        // sa liste statique y porte le bandeau SANS serveur — la
-        // complétion de base naît du langage lui-même), puis les
-        // symboles et les mots de l'index local (le serveur branché
-        // y évince tout : son SuggestionProvider prime sur le local)
-        List<CompletionCard.Entry> entries = new ArrayList<>();
-        if (language != null) {
-            for (String keyword : LanguageKeywords.of(language)) {
-                if (prefix.isEmpty() || keyword.regionMatches(true, 0,
-                        prefix, 0, prefix.length())) {
-                    entries.add(new CompletionCard.Entry(keyword,
-                            "mot-clé", CompletionCard.KIND_KEYWORD));
-                }
-                if (entries.size() >= 12) {
-                    break;
-                }
-            }
-        }
-        if (symbolIndex == null) {
-            // L'INDEX EN COURS DE CONSTRUCTION NE VIDE PAS LA CARTE
-            // (la leçon de l'éditeur de référence : sa complétion de base naît du TEXTE
-            // lui-même — les identifiants déjà tapés s'y proposent
-            // sans serveur ni index) : les mots du document autour du
-            // caret répondent à leur place (une fenêtre bornée, jamais
-            // le document pour une complétion)
-            return wordsOfWindow(prefix, entries, 4096);
-        }
-        for (SymbolIndex.Candidate candidate : symbolIndex.queryDetailed(prefix, 8)) {
-            String nature = candidate.nature();
-            int kind = CompletionCard.KIND_WORD;
-            if ("type".equals(nature)) {
-                kind = CompletionCard.KIND_CLASS;
-            } else if ("méthode".equals(nature)) {
-                kind = CompletionCard.KIND_FUNCTION;
-            } else if ("champ".equals(nature)) {
-                kind = CompletionCard.KIND_FIELD;
-            }
-            String detail = "mot".equals(nature) ? ""
-                    : nature + (candidate.line() >= 0 ? " · ligne " + (candidate.line() + 1)
-                            : "");
-            entries.add(new CompletionCard.Entry(candidate.name(), detail, kind));
-            if (entries.size() >= 20) {
-                break;
-            }
-        }
-        return entries;
-    }
 
-    /**
-     * Les mots d'une fenêtre du tampon autour du caret (le socle de
-     * la complétion SANS index — l'index se bâtit, la carte vit
-     * quand même à la leçon de l'éditeur de référence) : les identifiants de la
-     * fenêtre qui poursuivent le préfixe s'y proposent, sans
-     * doublon, au plafond posé.
-     */
-    private List<CompletionCard.Entry> wordsOfWindow(String prefix,
-            List<CompletionCard.Entry> entries, int window) {
-        int caret = Math.min(selection.caret(), buffer.length());
-        int from = Math.max(0, caret - window);
-        int to = Math.min(buffer.length(), caret + window / 2);
-        List<String> seen = new ArrayList<>();
-        for (CompletionCard.Entry entry : entries) {
-            seen.add(entry.name());
-        }
-        for (int at = from; at < to && entries.size() < 20; ) {
-            char c = buffer.charAt(at);
-            if (Character.isJavaIdentifierStart(c)) {
-                int start = at;
-                while (at < to && Character.isJavaIdentifierPart(buffer.charAt(at))) {
-                    at++;
-                }
-                String word = buffer.getText(start, at).toString();
-                if (word.length() >= 2
-                        && word.regionMatches(true, 0, prefix, 0, prefix.length())
-                        && !seen.contains(word)) {
-                    seen.add(word);
-                    entries.add(new CompletionCard.Entry(word, "mot",
-                            CompletionCard.KIND_WORD));
-                }
-            } else {
-                at++;
-            }
-        }
-        return entries;
-    }
 
     /**
      * L'aide aux paramètres du curseur : le fournisseur de l'hôte
@@ -8425,7 +8286,8 @@ public final class EditorView extends View {
         }
         int caret = Math.min(selection.caret(), buffer.length());
         SignatureHelp help = signatureProvider != null
-                ? signatureProvider.signatureAt(caret) : localSignatureAt(caret);
+                ? signatureProvider.signatureAt(caret)
+                : suggestionController.localSignatureAt(caret);
         signatureCard.set(help == null ? List.of() : overloadsOf(help),
                 help == null ? 0 : help.activeSignature(),
                 help == null ? 0 : help.activeParameter());
@@ -8441,92 +8303,6 @@ public final class EditorView extends View {
         return overloads;
     }
 
-    /**
-     * L'aide aux paramètres par l'index local : l'appel se lit en
-     * remontant du curseur vers sa parenthèse ouvrante non fermée (la
-     * fenêtre se borne à 256 caractères — jamais le document pour un
-     * appel) ; le nom de l'appel se cherche dans les déclarations, la
-     * ligne de la déclaration devient la signature (coupée de son
-     * bloc ouvrant) ; les virgules de profondeur nulle entre
-     * l'ouvrante et le curseur disent le paramètre actif.
-     *
-     * @param caret le décalage du curseur dans le tampon
-     * @return la signature et son paramètre actif, null hors appel
-     */
-    private SignatureHelp localSignatureAt(int caret) {
-        if (caret <= 0 || caret > buffer.length() || symbolIndex == null) {
-            return null;
-        }
-        int windowStart = Math.max(0, caret - 256);
-        // l'ouvrante non fermée : en remontant du curseur, les
-        // fermantes se consomment, l'ouvrante à profondeur nulle est
-        // celle de l'appel ; un finisseur d'instruction avant elle
-        // coupe la recherche
-        int depth = 0;
-        int openParen = -1;
-        for (int at = caret - 1; at >= windowStart; at--) {
-            char c = buffer.charAt(at);
-            if (c == ')') {
-                depth++;
-            } else if (c == '(') {
-                if (depth == 0) {
-                    openParen = at;
-                    break;
-                }
-                depth--;
-            } else if (c == ';' || c == '{' || c == '}') {
-                return null;
-            }
-        }
-        if (openParen < 0) {
-            return null;
-        }
-        // le nom de l'appel : le mot avant l'ouvrante
-        int nameEnd = openParen;
-        while (nameEnd > windowStart
-                && Character.isWhitespace(buffer.charAt(nameEnd - 1))) {
-            nameEnd--;
-        }
-        int nameStart = nameEnd;
-        while (nameStart > windowStart && isWordChar(buffer.charAt(nameStart - 1))) {
-            nameStart--;
-        }
-        if (nameStart == nameEnd) {
-            return null;
-        }
-        String callName = buffer.getText(nameStart, nameEnd).toString();
-        // le paramètre actif : les virgules de profondeur nulle
-        int active = 0;
-        int nested = 0;
-        for (int at = openParen + 1; at < caret; at++) {
-            char c = buffer.charAt(at);
-            if (c == '(' || c == '[' || c == '{') {
-                nested++;
-            } else if (c == ')' || c == ']' || c == '}') {
-                nested--;
-            } else if (c == ',' && nested == 0) {
-                active++;
-            }
-        }
-        // la déclaration du nom : sa ligne devient la signature
-        for (SymbolIndex.Symbol symbol : symbolIndex.symbols()) {
-            if (symbol.name().equals(callName)) {
-                int lineStart = buffer.getLineStart(symbol.line());
-                int lineEnd = buffer.getLineEnd(symbol.line());
-                String text = buffer.getText(lineStart, lineEnd).toString().trim();
-                if (text.endsWith("{")) {
-                    text = text.substring(0, text.length() - 1).trim();
-                }
-                if (text.isEmpty() || text.indexOf('(') < 0) {
-                    return null;
-                }
-                return new SignatureHelp(
-                        List.of(new SignatureHelp.Overload(text, List.of())),
-                        0, active);
-            }
-        }
-        return null;
-    }
 
     /**
      * La barre de sélection (le harnais la lit) : les actions de la
