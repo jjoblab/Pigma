@@ -68,7 +68,7 @@ final class MarkdownPane {
     /** Reconfigure les pinceaux au style courant. */
     private void applyStyle() {
         codePaint.setColor(style.textArgb());
-        codePaint.setTextSize(style.textSizeSp() * density);
+        codePaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         codeBackground.setColor((style.borderArgb() & 0x00FFFFFF) | 0x2A000000);
         codeBackground.setStyle(Paint.Style.FILL);
         rulePaint.setColor(style.borderArgb());
@@ -103,7 +103,7 @@ final class MarkdownPane {
                         width, dp(12), block.marker());
                 case MarkdownDoc.CODE -> layoutCode(rows, block);
                 case MarkdownDoc.RULE -> rows.add(new Row(List.of(), dp(12),
-                        style.textSizeSp() * density, false, true, 0.0f));
+                        style.textSizeSp() * density * style.fontScale(), false, true, 0.0f));
                 default -> {
                     // le genre inconnu se tait
                 }
@@ -191,7 +191,7 @@ final class MarkdownPane {
             float width) {
         int level = Math.max(1, Math.min(3, block.level()));
         float scale = HEADING_SCALE[level - 1];
-        float sizeSp = style.textSizeSp() * density * scale;
+        float sizeSp = style.textSizeSp() * density * style.fontScale() * scale;
         List<Run> runs = new ArrayList<>();
         for (MarkdownDoc.Span span : block.spans()) {
             runs.add(new Run(span.text(), spanStyle(span) | BOLD));
@@ -210,7 +210,7 @@ final class MarkdownPane {
             runs.add(new Run(span.text(), spanStyle(span)));
         }
         wrapRuns(rows, runs, width, indent, dp(3),
-                style.textSizeSp() * density);
+                style.textSizeSp() * density * style.fontScale());
     }
 
     /** Le code : ligne à ligne, au fond plein de sa rangée. */
@@ -225,7 +225,7 @@ final class MarkdownPane {
             String line = text.substring(at, end);
             List<Run> runs = List.of(new Run(line.isEmpty() ? " " : line, 0));
             rows.add(new Row(runs, codeRowHeight(),
-                    style.textSizeSp() * density, true, false, dp(4)));
+                    style.textSizeSp() * density * style.fontScale(), true, false, dp(4)));
             at = end + 1;
         }
     }

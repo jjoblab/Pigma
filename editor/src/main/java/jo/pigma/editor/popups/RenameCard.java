@@ -124,11 +124,11 @@ public final class RenameCard implements KeyboardCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize(style.textSizeSp() * density);
+        textPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         hintPaint.setColor(style.hintArgb());
-        hintPaint.setTextSize(style.textSizeSp() * density);
+        hintPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         smallPaint.setColor(style.secondaryArgb());
-        smallPaint.setTextSize(style.secondarySizeSp() * density);
+        smallPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         glyphPaint.setColor(style.secondaryArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.6f * density);

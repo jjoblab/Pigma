@@ -136,10 +136,10 @@ public final class InfoPopup {
     /** Reconfigure les pinceaux au style courant. */
     private void applyStyle() {
         titlePaint.setColor(style.textArgb());
-        titlePaint.setTextSize(style.textSizeSp() * density);
+        titlePaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         titlePaint.setFakeBoldText(true);
         bodyPaint.setColor(style.hintArgb());
-        bodyPaint.setTextSize(style.textSizeSp() * density);
+        bodyPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         background.setStyle(Paint.Style.FILL);
         background.setColor(style.backgroundArgb());
         border.setStyle(Paint.Style.STROKE);
@@ -437,7 +437,7 @@ public final class InfoPopup {
         List<MarkdownDoc.Block> blocks = blocksOf(body, markdown);
         rows = pane.layout(blocks, available, 0);
         float contentHeight = pane.height(rows);
-        float rowHeight = style.textSizeSp() * density * 1.3f + 4.0f * density;
+        float rowHeight = style.textSizeSp() * density * style.fontScale() * 1.3f + 4.0f * density;
         float maxHeight = Math.min(
                 metrics.viewHeight() * MAX_VIEW_PART,
                 Math.max(rowHeight, metrics.viewHeight() - 2 * metrics.paddingTop()));

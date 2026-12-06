@@ -118,13 +118,13 @@ public final class SearchBar implements KeyboardCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize(style.textSizeSp() * density);
+        textPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         hintPaint.setColor(style.hintArgb());
-        hintPaint.setTextSize(style.textSizeSp() * density);
+        hintPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         counterPaint.setColor(style.secondaryArgb());
-        counterPaint.setTextSize(style.secondarySizeSp() * density);
+        counterPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         zeroCounterPaint.setColor(style.errorArgb());
-        zeroCounterPaint.setTextSize(style.secondarySizeSp() * density);
+        zeroCounterPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         glyphPaint.setColor(style.secondaryArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.6f * density);

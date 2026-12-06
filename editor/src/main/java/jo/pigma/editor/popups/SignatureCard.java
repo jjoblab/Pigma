@@ -116,13 +116,13 @@ public final class SignatureCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize(style.textSizeSp() * density);
+        textPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         accentPaint.setColor(style.accentArgb());
-        accentPaint.setTextSize(style.textSizeSp() * density);
+        accentPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
         mutedPaint.setColor(style.hintArgb());
-        mutedPaint.setTextSize(style.secondarySizeSp() * density);
+        mutedPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         selectorPaint.setColor(style.accentArgb());
-        selectorPaint.setTextSize(style.secondarySizeSp() * density);
+        selectorPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
     }
 
     /**
@@ -336,7 +336,7 @@ public final class SignatureCard {
             return 0.0f;
         }
         return wrap(documentation, mutedPaint, width).size()
-                * (style.textSizeSp() * density) + dp(4);
+                * (style.textSizeSp() * density * style.fontScale()) + dp(4);
     }
 
     /**
@@ -349,7 +349,7 @@ public final class SignatureCard {
         if (documentation.isEmpty()) {
             return;
         }
-        float rowH = style.textSizeSp() * density;
+        float rowH = style.textSizeSp() * density * style.fontScale();
         List<String> rows = wrap(documentation, mutedPaint, width);
         if (rows.size() > DOC_MAX_ROWS) {
             rows = new ArrayList<>(rows.subList(0, DOC_MAX_ROWS));

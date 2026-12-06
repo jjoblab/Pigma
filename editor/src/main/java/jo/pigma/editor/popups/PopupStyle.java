@@ -46,6 +46,9 @@ public final class PopupStyle {
     /** Le rayon des coins d'une carte par défaut (dp). */
     private static final int DEFAULT_CORNER_RADIUS = 16;
 
+    /** Le facteur de police par défaut (aucune mise à l'échelle). */
+    private static final float DEFAULT_FONT_SCALE = 1.0f;
+
     private final int backgroundArgb;
     private final int borderArgb;
     private final int accentArgb;
@@ -62,6 +65,16 @@ public final class PopupStyle {
     private final int minCardWidthDp;
     private final int maxCardWidthDp;
     private final int cornerRadiusDp;
+
+    /**
+     * Le facteur de police des popups (§4 du rapport) :
+     * {@code scaledDensity / density} du système — les tailles en sp
+     * y suivent l'échelle de police de l'utilisateur (le défaut :
+     * les popups la ignoraient, leurs textes paraissaient petits
+     * dès que l'échelle croissait). La vue le pose à son style ;
+     * l'hôte peut le régler.
+     */
+    private final float fontScale;
 
     private PopupStyle(Builder builder) {
         backgroundArgb = builder.backgroundArgb;
@@ -80,6 +93,7 @@ public final class PopupStyle {
         minCardWidthDp = builder.minCardWidthDp;
         maxCardWidthDp = builder.maxCardWidthDp;
         cornerRadiusDp = builder.cornerRadiusDp;
+        fontScale = builder.fontScale;
     }
 
     /**
@@ -182,6 +196,11 @@ public final class PopupStyle {
         return cornerRadiusDp;
     }
 
+    /** Le facteur de police des popups (1 : aucune mise à l'échelle). */
+    public float fontScale() {
+        return fontScale;
+    }
+
     /**
      * Le bâtisseur du style : chaque poseur y remplace UNE valeur,
      * {@link #build()} fige le tout.
@@ -204,6 +223,7 @@ public final class PopupStyle {
         private int minCardWidthDp = DEFAULT_MIN_CARD_WIDTH;
         private int maxCardWidthDp = DEFAULT_MAX_CARD_WIDTH;
         private int cornerRadiusDp = DEFAULT_CORNER_RADIUS;
+        private float fontScale = DEFAULT_FONT_SCALE;
 
         /** Un bâtisseur aux valeurs par défaut. */
         public Builder() {
@@ -382,6 +402,18 @@ public final class PopupStyle {
          */
         public Builder cornerRadiusDp(int radius) {
             cornerRadiusDp = radius;
+            return this;
+        }
+
+        /**
+         * Pose le facteur de police des popups (l'échelle de police
+         * du système — la vue y pose {@code scaledDensity/density}).
+         *
+         * @param scale le facteur, positif
+         * @return ce bâtisseur
+         */
+        public Builder fontScale(float scale) {
+            fontScale = Math.max(0.5f, Math.min(3.0f, scale));
             return this;
         }
 
