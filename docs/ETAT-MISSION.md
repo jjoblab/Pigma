@@ -18,8 +18,9 @@ download/.**
 
 ## Session 42 — le registre partagé, le multi-éditeur (2026-11-25)
 
-0. **Le multi-éditeur vit** (la demande du propriétaire : « je ne
-   veux plus être mono-éditeur, comme Sora et même mieux ») :
+0. **Le multi-éditeur vit** (la demande du propriétaire : ne plus
+   être mono-éditeur, « comme l'éditeur de référence et même
+   mieux ») :
    `LspWorkspace` (module :lsp) porte le REGISTRE des serveurs d'un
    espace de travail — un serveur PAR LANGAGE, monté par le PREMIER
    éditeur attaché (la poignée de main n'y court qu'une fois), les
@@ -86,8 +87,9 @@ download/.**
 ## Session 41 — les thèmes de plus, la complétion de base sans serveur (2026-11-25)
 
 0. **La réponse à la question d'architecture** (le propriétaire a
-   demandé si notre approche peut faire « comme Sora Editor, avec
-   le registre d'espace partagé ») : OUI ELLE POURRAIT — mais ce
+   demandé si notre approche peut faire « comme l'éditeur de
+   référence, avec le registre d'espace partagé ») : OUI ELLE
+   POURRAIT — mais ce
    n'est pas ce qui manque. Le LspProject de la référence est un
    REGISTRE : définitions de serveurs par extension, processus
    PARTAGÉS entre N éditeurs, diagnostics communs. Notre
@@ -244,7 +246,7 @@ l'accès en écriture.
 
 0. **Le branchement Lua corrigé** (le serveur EmmyLua « non
    connecté ») : trois défauts au câblage, corrigés à la lecture
-   du module app de Sora Editor (LGPL — les idées y viennent,
+   du module app de l'éditeur de référence (LGPL — les idées y viennent,
    pas le code) :
 
    - l'initialize ne portait NI rootUri NI workspaceFolders :

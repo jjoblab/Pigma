@@ -230,6 +230,24 @@ public class View {
     }
 
     /**
+     * La vue tient-elle à une fenêtre ? Le stub dit oui (la vue du
+     * harnais vit à l'écran de son essai).
+     */
+    public boolean isAttachedToWindow() {
+        return true;
+    }
+
+    /**
+     * Le focus de la FENÊTRE change (le harnais n'en fait rien — le
+     * vrai cycle s'y vit à l'écran ; l'éditeur y range sa carte de
+     * complétion à la perte, le harnais n'observe pas la perte).
+     *
+     * @param hasWindowFocus le focus neuf
+     */
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+    }
+
+    /**
      * Annonce un changement à l'accessibilité (la source unique des
      * ouvertures de popups s'y branche — le vrai service s'en charge
      * à l'écran, le harnais n'en fait rien).

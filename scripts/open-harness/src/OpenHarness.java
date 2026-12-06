@@ -1225,7 +1225,7 @@ public final class OpenHarness {
 
     /**
      * Les popups de la vague 47 : la complétion SURVIT à la frappe
-     * sans serveur (la leçon de Sora — le socle de mots du tampon),
+     * sans serveur (la leçon de l'éditeur de référence — le socle de mots du tampon),
      * la minimap navigue et porte ses pastilles d'annulation, le
      * sélecteur de couleur s'ouvre au littéral (la leçon de la référence)
      * et remplace EN PLACE, les usages se listent depuis le
@@ -3466,7 +3466,7 @@ public final class OpenHarness {
     }
 
     /**
-     * Le registre partagé (la leçon de Sora Editor) : DEUX éditeurs
+     * Le registre partagé (la leçon de l'éditeur de référence) : DEUX éditeurs
      * branchés au MÊME espace de travail — un seul serveur vit
      * (la poignée de main n'a couru qu'une fois), les documents y
      * partagent la liaison, les avis reviennent DISPATCHÉS par URI

@@ -17,6 +17,25 @@ public class InputMethodManager {
      * @param flags drapeaux (sans effet ici)
      * @return vrai si accepté
      */
+    /**
+     * Redemande une connexion NEUVE à l'éditeur (le changement de
+     * document l'appelle : la composition de l'ancien texte ne
+     * poursuivra pas le neuf — le harnais compte les appels).
+     *
+     * @param view l'éditeur
+     */
+    public void restartInput(View view) {
+        restartCount++;
+    }
+
+    /** Le nombre de restartInput reçus (le harnais l'asserte). */
+    private int restartCount;
+
+    /** Le nombre de restartInput reçus. */
+    public int harnessRestartCount() {
+        return restartCount;
+    }
+
     public boolean showSoftInput(View view, int flags) {
         showCount++;
         return true;

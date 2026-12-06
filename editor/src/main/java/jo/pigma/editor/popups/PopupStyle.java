@@ -76,6 +76,21 @@ public final class PopupStyle {
      */
     private final float fontScale;
 
+    /**
+     * Les durées d'inactivité de la carte de complétion (C3 du
+     * prompt complétion) : l'origine de la carte porte sa durée —
+     * la FRAPPE vit huit secondes, le TOUCHER trois et demie (le
+     * temps de lire), la DEMANDE quinze. L'hôte qui veut d'autres
+     * échéances les pose au bâtisseur.
+     */
+    private final long completionIdleMs;
+
+    /** La durée d'inactivité de la carte née du TOUCHER (ms). */
+    private final long completionTapIdleMs;
+
+    /** La durée d'inactivité de la carte née de la DEMANDE (ms). */
+    private final long completionManualIdleMs;
+
     private PopupStyle(Builder builder) {
         backgroundArgb = builder.backgroundArgb;
         borderArgb = builder.borderArgb;
@@ -94,6 +109,9 @@ public final class PopupStyle {
         maxCardWidthDp = builder.maxCardWidthDp;
         cornerRadiusDp = builder.cornerRadiusDp;
         fontScale = builder.fontScale;
+        completionIdleMs = builder.completionIdleMs;
+        completionTapIdleMs = builder.completionTapIdleMs;
+        completionManualIdleMs = builder.completionManualIdleMs;
     }
 
     /**
@@ -176,6 +194,36 @@ public final class PopupStyle {
         return rowHeightDp;
     }
 
+    /**
+     * La durée d'inactivité de la carte de complétion née de la
+     * FRAPPE (ms) — huit secondes au défaut.
+     *
+     * @return la durée en millisecondes
+     */
+    public long completionIdleMs() {
+        return completionIdleMs;
+    }
+
+    /**
+     * La durée d'inactivité de la carte de complétion née du
+     * TOUCHER (ms) — trois et demie secondes au défaut.
+     *
+     * @return la durée en millisecondes
+     */
+    public long completionTapIdleMs() {
+        return completionTapIdleMs;
+    }
+
+    /**
+     * La durée d'inactivité de la carte de complétion née de la
+     * DEMANDE explicite (ms) — quinze secondes au défaut.
+     *
+     * @return la durée en millisecondes
+     */
+    public long completionManualIdleMs() {
+        return completionManualIdleMs;
+    }
+
     /** La hauteur d'un titre d'étage (dp). */
     public int headerHeightDp() {
         return headerHeightDp;
@@ -224,6 +272,15 @@ public final class PopupStyle {
         private int maxCardWidthDp = DEFAULT_MAX_CARD_WIDTH;
         private int cornerRadiusDp = DEFAULT_CORNER_RADIUS;
         private float fontScale = DEFAULT_FONT_SCALE;
+
+        /** La durée d'inactivité de la carte de FRAPPE (ms). */
+        private long completionIdleMs = 8000L;
+
+        /** La durée d'inactivité de la carte de TOUCHER (ms). */
+        private long completionTapIdleMs = 3500L;
+
+        /** La durée d'inactivité de la carte de DEMANDE (ms). */
+        private long completionManualIdleMs = 15000L;
 
         /** Un bâtisseur aux valeurs par défaut. */
         public Builder() {
@@ -414,6 +471,42 @@ public final class PopupStyle {
          */
         public Builder fontScale(float scale) {
             fontScale = Math.max(0.5f, Math.min(3.0f, scale));
+            return this;
+        }
+
+        /**
+         * Pose la durée d'inactivité de la carte née de la FRAPPE
+         * (ms) — huit secondes au défaut.
+         *
+         * @param millis la durée, au moins 500 ms
+         * @return ce bâtisseur
+         */
+        public Builder completionIdleMs(long millis) {
+            completionIdleMs = Math.max(500L, millis);
+            return this;
+        }
+
+        /**
+         * Pose la durée d'inactivité de la carte née du TOUCHER
+         * (ms) — trois et demie secondes au défaut.
+         *
+         * @param millis la durée, au moins 500 ms
+         * @return ce bâtisseur
+         */
+        public Builder completionTapIdleMs(long millis) {
+            completionTapIdleMs = Math.max(500L, millis);
+            return this;
+        }
+
+        /**
+         * Pose la durée d'inactivité de la carte née de la DEMANDE
+         * (ms) — quinze secondes au défaut.
+         *
+         * @param millis la durée, au moins 500 ms
+         * @return ce bâtisseur
+         */
+        public Builder completionManualIdleMs(long millis) {
+            completionManualIdleMs = Math.max(500L, millis);
             return this;
         }
 

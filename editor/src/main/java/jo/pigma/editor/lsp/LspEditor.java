@@ -360,6 +360,16 @@ public final class LspEditor {
     /** Les diagnostics du dernier avis du serveur. */
     private volatile List<LspDiagnostic> diagnostics = List.of();
 
+    /**
+     * La MÉMOIRE des diagnostics par document (T2, la part
+     * recommandée du prompt onglets) : la dernière publication de
+     * chaque URI y vit — le retour sur un onglet réaffiche SES
+     * diagnostics d'avant la bascule, le serveur republiera les
+     * fraîches par-dessus.
+     */
+    private final java.util.Map<String, List<LspDiagnostic>>
+            diagnosticsByUri = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** L'écouteur de l'hôte (null : personne n'écoute). */
     private volatile DiagnosticsListener diagnosticsListener;
 
@@ -530,6 +540,7 @@ public final class LspEditor {
         workspaceListener = (published, fresh) -> {
             if (uri.equals(published)) {
                 diagnostics = List.copyOf(fresh);
+                diagnosticsByUri.put(published, diagnostics);
                 // §3.3 : les plages du serveur se peignent en âmes
                 // ondulées sous leurs lignes (la sévérité y choisit
                 // sa couleur)
@@ -916,11 +927,14 @@ public final class LspEditor {
         view.setServerSemantics(List.of());
         // T2 du rapport : les diagnostics de l'ancien fichier ne
         // valent plus pour le nouveau — la gouttière, la carte au
-        // toucher et le tap ne liront plus ses plages (le serveur
-        // republiera celles du document neuf) ; les âmes ondulées
-        // se rangent pareil
-        diagnostics = List.of();
-        view.setServerDiagnostics(List.of());
+        // toucher et le tap ne liront plus ses plages ; les âmes
+        // ondulées se rangent pareil. LA MÉMOIRE par URI rend les
+        // siennes au document qui ARRIVE (un onglet déjà vu y
+        // retrouve SES squiggles d'avant, le serveur republiera
+        // les fraîches par-dessus)
+        List<LspDiagnostic> known = diagnosticsByUri.get(newUri);
+        diagnostics = known == null ? List.of() : known;
+        view.setServerDiagnostics(diagnostics);
         resetProviders();
         String leavingUri = uri;
         String leavingLanguage = languageId;
@@ -1953,6 +1967,7 @@ public final class LspEditor {
             @Override
             public void onDiagnostics(String published, List<LspDiagnostic> fresh) {
                 diagnostics = List.copyOf(fresh);
+                diagnosticsByUri.put(published, diagnostics);
                 // §3.3 : les plages du serveur se peignent en âmes
                 // ondulées sous leurs lignes
                 view.setServerDiagnostics(diagnostics);

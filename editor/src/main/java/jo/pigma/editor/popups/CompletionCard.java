@@ -586,7 +586,7 @@ public final class CompletionCard {
             // naît au-caret, la carte qui se range s'efface — la
             // RE-FILTRATION de la liste n'y passe pas (elle reste
             // stable, la carte ne clignote pas à la frappe). LA
-            // RE-NAISSANCE EN RAFALE NON PLUS (la leçon de Sora : sa
+            // RE-NAISSANCE EN RAFALE NON PLUS (la leçon de l'éditeur de référence : sa
             // carte ouverte reste ouverte pendant toute la frappe du
             // mot — jamais de re-fondu par cran) : une carte qui
             // s'efface (sa liste a transité par vide) et re-vit à la

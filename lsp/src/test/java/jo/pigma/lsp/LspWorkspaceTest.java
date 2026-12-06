@@ -28,7 +28,7 @@ import org.eclipse.lsp4j.services.TextDocumentService;
 import org.junit.Test;
 
 /**
- * Le registre partagé de l'espace de travail (la leçon de Sora
+ * Le registre partagé de l'espace de travail (la leçon de l'éditeur de référence
  * Editor : son projet LSP y partage les serveurs entre les
  * éditeurs). Un serveur d'essai multi-documents y éprouve : DEUX
  * éditeurs attachés au MÊME langage ne montent QU'UN serveur (la
@@ -229,7 +229,7 @@ public class LspWorkspaceTest {
         assertEquals(1, MultiDocServer.handshakes.get());
 
         // la façade B se RACCROCHE : le même serveur, aucune
-        // poignée de main de plus (le partage — la leçon de Sora)
+        // poignée de main de plus (le partage — la leçon de l'éditeur de référence)
         LspSession sessionB = workspace.attach("java",
                 LspWorkspace.inProcess("essai", MultiDocServer::new),
                 "file:///b.java", "int b() { return 2; }\n", editorB);

@@ -494,9 +494,21 @@ public final class MainActivity extends Activity {
         openDocument(TAB_LABELS[index]);
     }
 
-    /** Ouvre le document de l'onglet courant (le harnais y repasse). */
+    /**
+     * Ouvre le document de l'onglet courant À NEUF (le harnais y
+     * repasse entre ses scénarios : il remet le document de démo,
+     * l'état de l'écran d'avant ne doit pas survivre). T6 du prompt
+     * onglets a changé openDocument — le tap sur l'onglet COURANT y
+     * réactive sans réinitialiser — le harnais qui veut VRAIMENT
+     * recharger passe par ici.
+     */
     void harnessReopenCurrent() {
-        openDocument(TAB_LABELS[java.lang.Math.max(0, selectedTabIndex())]);
+        String name = TAB_LABELS[java.lang.Math.max(0, selectedTabIndex())];
+        // la réouverture à neuf force le passage : l'état de l'onglet
+        // courant se jette, le document repart du texte de la démo
+        tabStates.remove(name);
+        currentTab = null;
+        openDocument(name);
     }
 
     /** L'indice de l'onglet choisi (0 à la première ouverture). */
@@ -553,6 +565,15 @@ public final class MainActivity extends Activity {
         boolean passing = currentTab != null && !currentTab.equals(name);
         if (passing) {
             tabStates.put(currentTab, editorView.saveState());
+        }
+        // T6 DU PROMPT ONGLETS : RÉACTIVER L'ONGLET COURANT ne
+        // réinitialise RIEN — l'annulation, le défilement, les plis
+        // et le caret demeurent (ouvrir LE même texte par
+        // openDocument repartirait de zéro ; le tap sur l'onglet
+        // déjà affiché ne doit rien casser)
+        if (!passing && currentTab != null && currentTab.equals(name)) {
+            editorView.activateDocument();
+            return;
         }
         EditorView.DocumentState state = passing ? tabStates.get(name) : null;
         if (state != null) {
@@ -1058,7 +1079,7 @@ public final class MainActivity extends Activity {
 
     /**
      * Le bouton Duo : deux éditeurs, UN serveur (le registre partagé
-     * de l'espace de travail — la leçon de Sora). Le premier éditeur
+     * de l'espace de travail — la leçon de l'éditeur de référence). Le premier éditeur
      * monte le serveur, le second s'y RACCROCHE : la poignée de main
      * ne court qu'une fois, l'avis du document A n'atteint que
      * l'éditeur A (le dispatch par URI). Le re-tap détache tout.

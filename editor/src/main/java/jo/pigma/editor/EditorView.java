@@ -937,10 +937,20 @@ public final class EditorView extends View {
     private static final int COMPLETION_ORIGIN_MANUAL = 2;
 
     /**
-     * La durée d'inactivité par origine (ms) : le toucher vit court
-     * (le temps de lire), la frappe vit moyen, la demande vit long.
+     * La durée d'inactivité de l'origine courante (ms) : le STYLE
+     * la porte (C3 du prompt — l'hôte peut la régler au bâtisseur),
+     * le toucher vit court (le temps de lire), la frappe vit moyen,
+     * la demande vit long.
      */
-    private static final long[] COMPLETION_IDLE_MILLIS = {8000L, 3500L, 15000L};
+    private long completionIdleMs() {
+        if (completionOrigin == COMPLETION_ORIGIN_TAP) {
+            return popupStyle.completionTapIdleMs();
+        }
+        if (completionOrigin == COMPLETION_ORIGIN_MANUAL) {
+            return popupStyle.completionManualIdleMs();
+        }
+        return popupStyle.completionIdleMs();
+    }
 
     /** La dernière activité de la carte (ms, horloge de disponibilité). */
     private long completionLastActivity;
@@ -2852,10 +2862,9 @@ public final class EditorView extends View {
         analysisRevision = -1;
         lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
         suggestionWordStart = -1;
-        // T1 : le document change — la saisie d'avant n'y arme plus
-        // la complétion (le curseur restauré au bout d'un mot ne
-        // rouvrira pas la carte)
-        suggestionsArmed = false;
+        // T4 : la remise à zéro transitoire (composition, poignée,
+        // fantôme, minuteries, drapeau, mot) — le document change
+        resetTransientUi();
         // LE CHANGEMENT DE CONTEXTE (D-P4) : le document change — le
         // gestionnaire range TOUT, la liste inscrite y vit ENTIÈRE
         // (aucune carte ne reste sur le carreau — le popup fantôme
@@ -2906,12 +2915,65 @@ public final class EditorView extends View {
         renderCache.invalidate();
         scrollY = 0.0f;
         scrollX = 0.0f;
+        // T5 : UN FICHIER NEUF PART DU DÉBUT — le caret posé à 0
+        // explicitement (le clamp seul laissait le caret de l'ancien
+        // document là où il était : l'ouverture de B gardait le
+        // milieu de A)
+        selection.setAnchor(-1);
+        selection.setCaret(0);
         clampCaret();
         ensureCaretVisible();
+        // T3 : le clavier repart neuf (la composition de l'ancien
+        // texte n'y poursuivra pas le document neuf)
+        restartInputForNewDocument();
         // la salve du fond attend la fin de la trame d'ouverture (le
         // ensureFill de onDraw la relance) : le premier dessin du gros
         // fichier ne la paie plus
         invalidate();
+    }
+
+    /**
+     * LA REMISE À ZÉRO TRANSITOIRE (T4 du prompt onglets) : ce qui
+     * ne survit PAS au changement de document — la composition du
+     * clavier (ses offsets parlaient de l'ancien texte), la poignée
+     * de sélection traînée, le texte fantôme, les minuteries de la
+     * pastille de diagnostic et de la complétion (le prompt problème
+     * 2 : aucune minuterie ne survit au changement), le drapeau de
+     * frappe et son mot, le nom de document en attente. Ce que
+     * {@code popups.contextLost()} range déjà (les cartes et la
+     * popup d'info) n'y figure pas.
+     */
+    private void resetTransientUi() {
+        clearComposing();
+        touch.releaseHandle();
+        dismissGhost();
+        removeCallbacks(completionIdleClose);
+        // la pastille de diagnostic vit sa durée : le changement de
+        // document la range d'office (sa ligne parlait de l'ancien
+        // texte)
+        diagnosticBadgeLine = -1;
+        suggestionsArmed = false;
+        suggestionWordStart = -1;
+        pendingDocName = null;
+    }
+
+    /**
+     * Le clavier repart NEUF au changement de document (T3 du prompt
+     * onglets) : la composition et les suggestions du clavier
+     * poursuivaient le nouveau document avec des offsets qui ne lui
+     * correspondaient pas — {@code restartInput} lui redemande une
+     * connexion fraîche (si la vue est attachée et porte le focus).
+     */
+    private void restartInputForNewDocument() {
+        if (isAttachedToWindow() && hasFocus()) {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                            getContext().getSystemService(
+                                    android.content.Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.restartInput(this);
+            }
+        }
     }
 
     /**
@@ -2925,9 +2987,11 @@ public final class EditorView extends View {
         selection.setAnchor(-1);
         touch.releaseHandle();
         search.forget();
-        // T1 : le document se rouvre — la saisie d'avant n'y arme
-        // plus la complétion
-        suggestionsArmed = false;
+        // T4 : la remise à zéro transitoire (composition, fantôme,
+        // minuteries, drapeau, mot) — le document se ROUVRE
+        resetTransientUi();
+        // T3 : le clavier repart neuf
+        restartInputForNewDocument();
         // le document se ROUVRE : le contexte se perd — le
         // gestionnaire range TOUT (la popup d'info d'avant, la carte
         // d'usages ancrée au caret d'avant — le fantôme y mourait)
@@ -3020,6 +3084,36 @@ public final class EditorView extends View {
         scrollX = Math.max(0.0f, state.scrollX());
         scrollY = Math.max(0.0f, state.scrollY());
         clampCaret();
+        // T1 DU PROMPT : la carte se range APRÈS la pose du caret —
+        // la réponse en vol de la frappe d'avant (un postDifféré
+        // d'updateSuggestions) peut arriver après le désarmement du
+        // changement : la carte y naîtrait au caret restauré sans
+        // qu'on ait rien sollicité (le critère 3 du prompt)
+        completionCard.set(List.of(), "");
+        suggestionWordStart = -1;
+        // T3 : le clavier repart neuf au document rendu (setLanguage
+        // l'a fait pour le texte, la pose du caret par-dessus ne le
+        // défait pas — un seul redémarrage suffit, au bout)
+        invalidate();
+    }
+
+    /**
+     * T6 DU PROMPT ONGLETS — RÉACTIVER L'ONGLET COURANT SANS LE
+     * RÉINITIALISER. L'hôte à onglets rappelle l'onglet VIVANT (le
+     * tap sur l'onglet déjà affiché, le retour de l'hôte) : rien ne
+     * doit repartir — ni l'annulation, ni le défilement, ni les
+     * plis, ni le caret, ni la sélection. Seul l'état TRANSITOIRE se
+     * range (resetTransientUi : la composition du clavier, les
+     * minuteries, le fantôme, le drapeau de complétion) et le
+     * contexte des popups (les cartes d'avant ne parlent plus du
+     * texte d'à présent). La différence avec openDocument : ouvrir
+     * LE MÊME texte par openDocument repart de zéro (annulation,
+     * plis, défilement — « ouvrir à neuf le même texte ») ;
+     * activateDocument garde TOUT (« revenir à l'onglet vivant »).
+     */
+    public void activateDocument() {
+        resetTransientUi();
+        popups.contextLost();
         invalidate();
     }
 
@@ -8053,8 +8147,7 @@ public final class EditorView extends View {
         if (!completionCard.isShown()) {
             return;
         }
-        long idle = COMPLETION_IDLE_MILLIS[
-                Math.min(completionOrigin, COMPLETION_IDLE_MILLIS.length - 1)];
+        long idle = completionIdleMs();
         if (android.os.SystemClock.uptimeMillis() - completionLastActivity >= idle) {
             completionCard.set(List.of(), "");
             suggestionWordStart = -1;
@@ -8075,9 +8168,7 @@ public final class EditorView extends View {
         completionLastActivity = android.os.SystemClock.uptimeMillis();
         removeCallbacks(completionIdleClose);
         if (completionCard.isShown()) {
-            postDelayed(completionIdleClose,
-                    COMPLETION_IDLE_MILLIS[Math.min(completionOrigin,
-                            COMPLETION_IDLE_MILLIS.length - 1)]);
+            postDelayed(completionIdleClose, completionIdleMs());
         }
     }
 
@@ -8174,7 +8265,7 @@ public final class EditorView extends View {
         }
         String prefix = buffer.getText(wordStart, caret).toString();
         suggestionWordStart = wordStart;
-        // LA CARTE NE MEURT JAMAIS À LA FRAPPE (la leçon de Sora :
+        // LA CARTE NE MEURT JAMAIS À LA FRAPPE (la leçon de l'éditeur de référence :
         // onContentChange INSERT y demande la complétion TANT QUE la
         // frappe reste sur SA LIGNE — la carte ouverte reste ouverte,
         // le préfixe croît, elle se re-filtre) : un préfixe qui ne
@@ -8206,7 +8297,7 @@ public final class EditorView extends View {
             }
         }
         // la carte VIVANTE dont la fraîche liste se vide garde sa
-        // liste d'avant FILTRÉE au préfixe neuf (Sora : la carte ne
+        // liste d'avant FILTRÉE au préfixe neuf (la référence : la carte ne
         // se referme pas à la frappe — l'index court, ses candidats
         // d'avant restent une indication)
         if (merged.isEmpty() && completionCard.isShown()) {
@@ -8329,7 +8420,7 @@ public final class EditorView extends View {
         }
         if (symbolIndex == null) {
             // L'INDEX EN COURS DE CONSTRUCTION NE VIDE PAS LA CARTE
-            // (la leçon de Sora : sa complétion de base naît du TEXTE
+            // (la leçon de l'éditeur de référence : sa complétion de base naît du TEXTE
             // lui-même — les identifiants déjà tapés s'y proposent
             // sans serveur ni index) : les mots du document autour du
             // caret répondent à leur place (une fenêtre bornée, jamais
@@ -8360,7 +8451,7 @@ public final class EditorView extends View {
     /**
      * Les mots d'une fenêtre du tampon autour du caret (le socle de
      * la complétion SANS index — l'index se bâtit, la carte vit
-     * quand même à la leçon de Sora) : les identifiants de la
+     * quand même à la leçon de l'éditeur de référence) : les identifiants de la
      * fenêtre qui poursuivent le préfixe s'y proposent, sans
      * doublon, au plafond posé.
      */
@@ -11280,6 +11371,24 @@ public final class EditorView extends View {
         // rappel ne tirera pas hors fenêtre
         removeCallbacks(completionIdleClose);
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        // C2 DU PROMPT : la perte de focus de la fenêtre (une autre
+        // application passe devant, le dialogue de l'hôte s'ouvre)
+        // range la carte de complétion et retire sa minuterie — la
+        // carte ne survit pas à l'écran quitté
+        if (!hasWindowFocus) {
+            removeCallbacks(completionIdleClose);
+            if (completionCard.isShown()) {
+                completionCard.set(List.of(), "");
+                suggestionWordStart = -1;
+                suggestionsArmed = false;
+                invalidate();
+            }
+        }
     }
 
     /**
