@@ -1015,6 +1015,7 @@ public final class LspEditor {
             view.setInfoProvider(null);
             view.setSuggestionProvider(null);
             view.setCompletionAcceptHandler(null);
+            view.setCodeNavigator(null);
             view.setSignatureProvider(null);
             view.setDiagnosticProvider(null);
             view.setServerQuickActionProvider(null);
@@ -1044,6 +1045,7 @@ public final class LspEditor {
         view.setInfoProvider(null);
         view.setSuggestionProvider(null);
         view.setCompletionAcceptHandler(null);
+            view.setCodeNavigator(null);
         view.setSignatureProvider(null);
         view.setDiagnosticProvider(null);
         view.setServerQuickActionProvider(null);
@@ -1345,6 +1347,7 @@ public final class LspEditor {
         }
         LspPosition position = caretPosition();
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         session.definition(uri, position).whenComplete((places, failure) ->
                 view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -1410,6 +1413,7 @@ public final class LspEditor {
         LspPosition position = caretPosition();
         final String symbol = view.wordAtCaret();
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         ask.apply(uri, position).whenComplete((places, failure) ->
                 view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -1437,6 +1441,7 @@ public final class LspEditor {
         String symbol = view.wordAtCaret();
         LspPosition position = caretPosition();
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         session.definition(uri, position).whenComplete((places, failure) ->
                 view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -1577,6 +1582,7 @@ public final class LspEditor {
         }
         LspPosition position = new LspPosition(line, column);
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         session.references(uri, position, true).whenComplete((places, failure) ->
                 view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -1678,6 +1684,7 @@ public final class LspEditor {
         LspPosition position = caretPosition();
         if (capabilities.prepareRename()) {
             final long change = documentChangeGeneration.get();
+            flushPendingDocument();
             session.prepareRename(uri, position).whenComplete((range, failure) ->
                     view.post(() -> {
                         if (change != documentChangeGeneration.get()) {
@@ -1706,6 +1713,7 @@ public final class LspEditor {
             return;
         }
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         session.formatting(uri, view.tabSize(), true).whenComplete((edits, failure) ->
                 view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -1864,7 +1872,8 @@ public final class LspEditor {
         }
         LspPosition position = caretPosition();
         final long change = documentChangeGeneration.get();
-        session.rename(uri, position, newName).whenComplete((edits, failure) ->
+        flushPendingDocument();
+        session.renameAll(uri, position, newName).whenComplete((all, failure) ->
                 view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
                         // le document a changé pendant le vol : les
@@ -1872,16 +1881,32 @@ public final class LspEditor {
                         // l'aperçu mentirait, les POSER corromprait
                         return;
                     }
+                    List<jo.pigma.lsp.LspTextEdit> edits =
+                            all == null ? null : all.get(uri);
+                    // LES AUTRES FICHIERS (le défaut du terrain : le
+                    // renommage ne posait que le document courant, sans
+                    // le dire — le projet restait à moitié renommé) : le
+                    // titre de l'aperçu l'annonce
+                    int others = 0;
+                    if (all != null) {
+                        for (java.util.Map.Entry<String,
+                                List<jo.pigma.lsp.LspTextEdit>> entry : all.entrySet()) {
+                            if (!entry.getKey().equals(uri)
+                                    && !entry.getValue().isEmpty()) {
+                                others++;
+                            }
+                        }
+                    }
                     if (edits == null || edits.isEmpty()) {
-                        sayAtCaret("le renommage ne pose rien (dit le serveur)");
+                        sayAtCaret(others > 0
+                                ? "le renommage ne touche que d'autres fichiers (" + others + ") — non appliqué"
+                                : "le renommage ne pose rien (dit le serveur)");
                         return;
                     }
-                    // L'APERÇU DU RENOMMAGE (l'aperçu du renommage du rapport) : les
-                    // occurrences se VOIENT avant de se poser — les
-                    // cases les retiennent, le bouton « Appliquer » pose
-                    // les retenues (UNE unité d'annulation)
+                    final String warning = others == 0 ? ""
+                            : " — " + others + " autre(s) fichier(s) NON modifié(s)";
                     view.showRenamePreview("Renommer « " + symbol
-                            + " » en « " + newName + " »",
+                            + " » en « " + newName + " »" + warning,
                             renameOccurrencesOf(edits));
                 }));
         return true;
@@ -2005,6 +2030,7 @@ public final class LspEditor {
         final int asked = line;
         LspRange range = lineRange(asked);
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         session.codeActions(uri, range, diagnosticsOf(asked))
                 .whenComplete((answer, failure) -> view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -2159,10 +2185,7 @@ public final class LspEditor {
         // LE TEXTE D'ABORD : le didChange en attente part AVANT la
         // question (le serveur répond sur le texte que l'œil voit — la
         // réponse d'avant l'envoi portait des plages d'un texte périmé)
-        if (documentDirty) {
-            view.removeCallbacks(documentSync);
-            pushDocumentToServer();
-        }
+        flushPendingDocument();
         final long generation = highlightGeneration.incrementAndGet();
         LspPosition position = caretPosition();
         session.documentHighlight(uri, position).whenComplete((ranges, failure) ->
@@ -2320,6 +2343,7 @@ public final class LspEditor {
                 answer.answer(null, false);
                 return;
             }
+            flushPendingDocument();
             session.hover(uri, new LspPosition(line, column))
                     .whenComplete((hover, failure) -> {
                         if (failure != null || hover == null || !hover.hasValue()) {
@@ -2375,6 +2399,7 @@ public final class LspEditor {
                         && prefix.startsWith(completionPrefix);
                 completionPrefix = prefix;
                 completionAnchor = anchor;
+                flushPendingDocument();
                 session.completion(uri, new LspPosition(line, column))
                         .whenComplete((candidates, failure) -> {
                             if (asked.equals(completionPrefix)
@@ -2411,6 +2436,46 @@ public final class LspEditor {
             return filtered;
         });
         view.setCompletionAcceptHandler(this::acceptCompletion);
+        view.setCodeNavigator(new EditorView.CodeNavigator() {
+            @Override
+            public boolean available(EditorView.CodeTarget target) {
+                if (session == null) {
+                    return false;
+                }
+                switch (target) {
+                    case DECLARATION:
+                        return capabilities.declaration()
+                                || capabilities.definition();
+                    case IMPLEMENTATION:
+                        return capabilities.implementation();
+                    case TYPE_DEFINITION:
+                        return capabilities.typeDefinition();
+                    default:
+                        return capabilities.definition();
+                }
+            }
+
+            @Override
+            public void navigate(EditorView.CodeTarget target) {
+                switch (target) {
+                    case DEFINITION_PREVIEW:
+                        requestDefinitionPreview();
+                        break;
+                    case DECLARATION:
+                        requestDeclaration();
+                        break;
+                    case IMPLEMENTATION:
+                        requestImplementation();
+                        break;
+                    case TYPE_DEFINITION:
+                        requestTypeDefinition();
+                        break;
+                    default:
+                        requestDefinition();
+                        break;
+                }
+            }
+        });
         // LE RÉSOLVEUR DE DOCUMENTATION (la suite de D-P2) : le
         // candidat CHOISI se documente à la demande — le
         // completionItem/resolve du protocole y répond (la capacité se
@@ -2464,6 +2529,7 @@ public final class LspEditor {
                 final long generation = signatureGeneration.incrementAndGet();
                 TextBuffer buffer = view.getBuffer();
                 int line = buffer.lineOfOffset(caret);
+                flushPendingDocument();
                 session.signatureHelp(uri,
                                 new LspPosition(line, caret - buffer.getLineStart(line)))
                         .whenComplete((help, failure) -> {
@@ -2568,6 +2634,7 @@ public final class LspEditor {
         diagnosticFixCache.put(cacheKey, List.of());
         LspRange range = lineRange(line);
         final long change = documentChangeGeneration.get();
+        flushPendingDocument();
         session.codeActions(uri, range, diagnosticsOf(line))
                 .whenComplete((answer, failure) -> view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
@@ -2674,17 +2741,7 @@ public final class LspEditor {
 
     private void pushDocumentToServer() {
         documentDirty = false;
-        if (session != null && uri != null && documentOpened
-                && connectionStatus == ConnectionStatus.CONNECTED) {
-            // la voie du registre : le document synchronisé au SHARED
-            // (le didChange du registre — le langage y route), la
-            // voie directe garde la sienne
-            if (workspace != null && languageId != null) {
-                workspace.didChange(languageId, uri,
-                        view.getBuffer().toString());
-            } else {
-                session.didChange(uri, view.getBuffer().toString());
-            }
+        if (sendDocument()) {
             resetProviders();
             // le surlignage se range à la frappe (le tampon), la demande
             // amortie en repose des fraîches : le didChange part avant
@@ -2694,6 +2751,53 @@ public final class LspEditor {
             // décrivent le document d'APRÈS
             refreshDocumentViews();
             view.post(view::invalidate);
+        }
+    }
+
+    /**
+     * Le texte vivant part au serveur (la voie du registre : le
+     * document synchronisé au SHARED, le langage y route ; la voie
+     * directe garde la sienne).
+     *
+     * @return vrai quand le texte est parti
+     */
+    private boolean sendDocument() {
+        if (session != null && uri != null && documentOpened
+                && connectionStatus == ConnectionStatus.CONNECTED) {
+            if (workspace != null && languageId != null) {
+                workspace.didChange(languageId, uri,
+                        view.getBuffer().toString());
+            } else {
+                session.didChange(uri, view.getBuffer().toString());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * LE TEXTE D'ABORD (le défaut du terrain : la complétion, le
+     * survol, la définition… partaient AVANT le didChange amorti de
+     * 300 ms — le serveur répondait sur le texte d'avant la dernière
+     * frappe, ses positions hors de la ligne) : l'édition en attente
+     * part AVANT toute question (sur le même canal, le serveur la lit
+     * d'abord). La complétion et l'aide de signature gardent leurs
+     * caches (la réponse remplace le cache — il ne se vide pas à la
+     * frappe), les corrections et les rangées de l'aller au symbole
+     * d'avant se rangent.
+     */
+    private void flushPendingDocument() {
+        if (!documentDirty) {
+            return;
+        }
+        view.removeCallbacks(documentSync);
+        documentDirty = false;
+        if (sendDocument()) {
+            codeActionsLine = -1;
+            codeActionsCache.clear();
+            gotoRows = List.of();
+            gotoAsked = false;
+            refreshDocumentViews();
         }
     }
 

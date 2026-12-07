@@ -4450,6 +4450,51 @@ public final class EditorView extends View {
 
     private SuggestionProvider suggestionProvider;
 
+    /** Les cibles de navigation du code que le serveur de langage sait résoudre. */
+    public enum CodeTarget {
+        /** La définition du symbole. */
+        DEFINITION,
+        /** L'aperçu de la définition (sans quitter la position). */
+        DEFINITION_PREVIEW,
+        /** La déclaration du symbole. */
+        DECLARATION,
+        /** Les implémentations du symbole. */
+        IMPLEMENTATION,
+        /** La définition du type du symbole. */
+        TYPE_DEFINITION
+    }
+
+    /**
+     * LE NAVIGATEUR DU CODE : la façade du serveur y dit ce qu'elle
+     * sait résoudre (le menu de débordement n'offre que cela) et y
+     * mène la navigation.
+     */
+    public interface CodeNavigator {
+        /**
+         * @param target la cible
+         * @return vrai quand le serveur branché sait la résoudre
+         */
+        boolean available(CodeTarget target);
+
+        /**
+         * Mène la navigation à la cible, au symbole sous le curseur.
+         *
+         * @param target la cible
+         */
+        void navigate(CodeTarget target);
+    }
+
+    private CodeNavigator codeNavigator;
+
+    /**
+     * Branche le navigateur du code (null : le menu n'offre rien de plus).
+     *
+     * @param navigator le navigateur, ou null
+     */
+    public void setCodeNavigator(CodeNavigator navigator) {
+        codeNavigator = navigator;
+    }
+
     /** Les caractères qui font naître la complétion sans mot tapé (membre, paquet, portée). */
     private static final String SUGGESTION_TRIGGERS = ".";
 
@@ -9076,6 +9121,16 @@ public final class EditorView extends View {
     /** La longueur au-delà de laquelle une sélection n'est plus « un mot » pour la documentation. */
     private static final int INFO_SELECTION_MAX = 80;
 
+    /** Une rangée de navigation du code, si le serveur sait résoudre la cible. */
+    private void addCodeTarget(List<OverflowCard.Row> rows, CodeTarget target,
+            String label, QuickActionCard.Glyph glyph) {
+        if (codeNavigator.available(target)) {
+            final CodeNavigator navigator = codeNavigator;
+            rows.add(new OverflowCard.Row(label,
+                    () -> navigator.navigate(target), glyph));
+        }
+    }
+
     /**
      * Ouvre la carte de débordement de la barre : les actions
      * repliées en ÉTAGES — la navigation (aller à la ligne, rechercher),
@@ -9108,6 +9163,21 @@ public final class EditorView extends View {
             navigation.add(new OverflowCard.Row(
                     popupStrings.usagesRow(wordAtCaret()),
                     this::showUsagesPopup, QuickActionCard.Glyph.QUOTES));
+        }
+        // LA NAVIGATION DU SERVEUR (définition, aperçu, déclaration,
+        // implémentation, type) : seules les cibles que le serveur
+        // branché sait résoudre se proposent, au symbole sous le curseur
+        if (codeNavigator != null && !wordAtCaret().isEmpty()) {
+            addCodeTarget(navigation, CodeTarget.DEFINITION,
+                    popupStrings.definitionRow(), QuickActionCard.Glyph.GOTO);
+            addCodeTarget(navigation, CodeTarget.DEFINITION_PREVIEW,
+                    popupStrings.definitionPreviewRow(), QuickActionCard.Glyph.EYE);
+            addCodeTarget(navigation, CodeTarget.DECLARATION,
+                    popupStrings.declarationRow(), QuickActionCard.Glyph.GOTO);
+            addCodeTarget(navigation, CodeTarget.IMPLEMENTATION,
+                    popupStrings.implementationRow(), QuickActionCard.Glyph.GOTO);
+            addCodeTarget(navigation, CodeTarget.TYPE_DEFINITION,
+                    popupStrings.typeDefinitionRow(), QuickActionCard.Glyph.GOTO);
         }
         // LA LISTE DES PROBLÈMES (la liste des problèmes) : les diagnostics du document
         // y parcourent (le choix y navigue)

@@ -118,6 +118,21 @@ public final class PopupStrings {
     private final String recentFilesRow;
     /** La rangée « Couper ». */
     private final String cutRow;
+    /** La rangée « Aller à la définition » du menu de débordement. */
+    private final String definitionRow;
+
+    /** La rangée « Aperçu de la définition » du menu de débordement. */
+    private final String definitionPreviewRow;
+
+    /** La rangée « Aller à la déclaration » du menu de débordement. */
+    private final String declarationRow;
+
+    /** La rangée « Aller à l'implémentation » du menu de débordement. */
+    private final String implementationRow;
+
+    /** La rangée « Aller à la définition du type » du menu de débordement. */
+    private final String typeDefinitionRow;
+
     /** La rangée « Copier le message » de l'étage des correctifs. */
     private final String copyMessageRow;
 
@@ -261,6 +276,11 @@ public final class PopupStrings {
         recentFilesRow = builder.recentFilesRow;
         cutRow = builder.cutRow;
         selectAllRow = builder.selectAllRow;
+        definitionRow = builder.definitionRow;
+        definitionPreviewRow = builder.definitionPreviewRow;
+        declarationRow = builder.declarationRow;
+        implementationRow = builder.implementationRow;
+        typeDefinitionRow = builder.typeDefinitionRow;
         copyMessageRow = builder.copyMessageRow;
         nextProblemRow = builder.nextProblemRow;
         quitSelectionRow = builder.quitSelectionRow;
@@ -566,6 +586,31 @@ public final class PopupStrings {
         return selectAllRow;
     }
 
+    /** La rangée « Aller à la définition ». */
+    public String definitionRow() {
+        return definitionRow;
+    }
+
+    /** La rangée « Aperçu de la définition ». */
+    public String definitionPreviewRow() {
+        return definitionPreviewRow;
+    }
+
+    /** La rangée « Aller à la déclaration ». */
+    public String declarationRow() {
+        return declarationRow;
+    }
+
+    /** La rangée « Aller à l'implémentation ». */
+    public String implementationRow() {
+        return implementationRow;
+    }
+
+    /** La rangée « Aller à la définition du type ». */
+    public String typeDefinitionRow() {
+        return typeDefinitionRow;
+    }
+
     /** La rangée « Copier le message » (l'étage des correctifs). */
     public String copyMessageRow() {
         return copyMessageRow;
@@ -838,6 +883,11 @@ public final class PopupStrings {
         private String recentFilesRow = "Fichiers récents…";
         private String cutRow = "Couper";
         private String selectAllRow = "Tout sélectionner";
+        private String definitionRow = "Aller à la définition";
+        private String definitionPreviewRow = "Aperçu de la définition";
+        private String declarationRow = "Aller à la déclaration";
+        private String implementationRow = "Aller à l'implémentation";
+        private String typeDefinitionRow = "Aller à la définition du type";
         private String copyMessageRow = "Copier le message";
         private String nextProblemRow = "Problème suivant · ligne {0}";
         private String quitSelectionRow = "Quitter la sélection";
@@ -1128,6 +1178,36 @@ public final class PopupStrings {
         /** Pose la rangée « Couper ». */
         public Builder cutRow(String value) {
             cutRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Aller à la définition ». */
+        public Builder definitionRow(String value) {
+            definitionRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Aperçu de la définition ». */
+        public Builder definitionPreviewRow(String value) {
+            definitionPreviewRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Aller à la déclaration ». */
+        public Builder declarationRow(String value) {
+            declarationRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Aller à l'implémentation ». */
+        public Builder implementationRow(String value) {
+            implementationRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Aller à la définition du type ». */
+        public Builder typeDefinitionRow(String value) {
+            typeDefinitionRow = value;
             return this;
         }
 

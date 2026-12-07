@@ -837,6 +837,10 @@ public final class LspSession {
                 .references(params).thenApply(LspLocation::fromLsp);
     }
 
+    /** Les diagnostics d'origine du dernier avis du serveur, par document. */
+    private final java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     /**
      * Demande les corrections rapides d'une plage : le contexte porte
      * les diagnostics que l'appelant y tient (les correctifs du
@@ -853,21 +857,56 @@ public final class LspSession {
             LspRange range, List<LspDiagnostic> context) {
         CodeActionParams params = new CodeActionParams(
                 new TextDocumentIdentifier(uri), range.toLsp(),
-                new CodeActionContext(diagnosticsOfContext(context)));
+                new CodeActionContext(diagnosticsOfContext(uri, context)));
         return launcher.getRemoteProxy().getTextDocumentService()
-                .codeAction(params).thenApply(answer -> {
-                    List<LspCodeAction> actions = new ArrayList<>();
+                .codeAction(params).thenCompose(answer -> {
+                    // LES CORRECTIFS PARESSEUX : un serveur réel rend souvent
+                    // l'action SANS ses remplacements (le titre et des
+                    // données) — le codeAction/resolve les apporte
+                    List<CompletableFuture<LspCodeAction>> pending = new ArrayList<>();
+                    int resolving = 0;
                     if (answer != null) {
                         for (Either<Command, CodeAction> entry : answer) {
-                            LspCodeAction action = LspCodeAction.fromLsp(entry, uri);
-                            if (action != null) {
-                                actions.add(action);
+                            if (entry != null && entry.isRight()
+                                    && entry.getRight() != null
+                                    && entry.getRight().getEdit() == null
+                                    && entry.getRight().getCommand() == null
+                                    && entry.getRight().getData() != null) {
+                                if (resolving >= MAX_RESOLVED_ACTIONS) {
+                                    continue;
+                                }
+                                resolving++;
+                                final CodeAction lazy = entry.getRight();
+                                pending.add(launcher.getRemoteProxy()
+                                        .getTextDocumentService()
+                                        .resolveCodeAction(lazy)
+                                        .handle((resolved, failure) ->
+                                                LspCodeAction.fromLsp(Either.forRight(
+                                                        failure == null && resolved != null
+                                                                ? resolved : lazy), uri)));
+                            } else {
+                                pending.add(CompletableFuture.completedFuture(
+                                        LspCodeAction.fromLsp(entry, uri)));
                             }
                         }
                     }
-                    return actions;
+                    return CompletableFuture.allOf(
+                            pending.toArray(new CompletableFuture[0]))
+                            .thenApply(done -> {
+                                List<LspCodeAction> actions = new ArrayList<>();
+                                for (CompletableFuture<LspCodeAction> one : pending) {
+                                    LspCodeAction action = one.join();
+                                    if (action != null) {
+                                        actions.add(action);
+                                    }
+                                }
+                                return actions;
+                            });
                 });
     }
+
+    /** Le plafond d'actions résolues paresseusement par question. */
+    private static final int MAX_RESOLVED_ACTIONS = 10;
 
     /**
      * Les diagnostics du contexte de correction, la forme lsp4j du
@@ -876,11 +915,29 @@ public final class LspSession {
      * @param context les diagnostics du domaine, null pour aucun
      * @return la liste du protocole, jamais null
      */
-    private static List<Diagnostic> diagnosticsOfContext(List<LspDiagnostic> context) {
+    private List<Diagnostic> diagnosticsOfContext(String uri,
+            List<LspDiagnostic> context) {
         List<Diagnostic> ofProtocol = new ArrayList<>();
+        List<Diagnostic> originals = rawDiagnostics.getOrDefault(uri, List.of());
         if (context != null) {
             for (LspDiagnostic diagnostic : context) {
                 if (diagnostic != null) {
+                    // le diagnostic D'ORIGINE du serveur (même plage, même
+                    // message) passe tel quel — le code et les données y vivent
+                    Diagnostic original = null;
+                    for (Diagnostic candidate : originals) {
+                        if (candidate.getRange() != null
+                                && candidate.getRange().equals(diagnostic.range().toLsp())
+                                && diagnostic.message().equals(
+                                        LspDiagnostic.fromLsp(candidate).message())) {
+                            original = candidate;
+                            break;
+                        }
+                    }
+                    if (original != null) {
+                        ofProtocol.add(original);
+                        continue;
+                    }
                     ofProtocol.add(new Diagnostic(diagnostic.range().toLsp(),
                             diagnostic.message(), severityOf(diagnostic.severity()),
                             "pigma"));
@@ -962,6 +1019,24 @@ public final class LspSession {
                 new TextDocumentIdentifier(uri), position.toLsp(), newName);
         return launcher.getRemoteProxy().getTextDocumentService()
                 .rename(params).thenApply(edit -> LspCodeAction.editsOf(edit, uri));
+    }
+
+    /**
+     * Le renommage ENTIER : les remplacements de CHAQUE document que le
+     * serveur touche (le courant et les autres), par URI — {@link
+     * #rename} ne garde que ceux du document courant.
+     *
+     * @param uri      le document interrogé
+     * @param position la position du symbole
+     * @param newName  le nom neuf
+     * @return le futur des remplacements par document, jamais null
+     */
+    public CompletableFuture<java.util.Map<String, List<LspTextEdit>>> renameAll(
+            String uri, LspPosition position, String newName) {
+        RenameParams params = new RenameParams(
+                new TextDocumentIdentifier(uri), position.toLsp(), newName);
+        return launcher.getRemoteProxy().getTextDocumentService()
+                .rename(params).thenApply(LspCodeAction::editsByUri);
     }
 
     /**
@@ -1277,6 +1352,12 @@ public final class LspSession {
 
         @Override
         public void publishDiagnostics(PublishDiagnosticsParams params) {
+            // LES DIAGNOSTICS D'ORIGINE se gardent entiers (le code, la
+            // source, les données du serveur) : la correction rapide les
+            // rend tels quels au serveur — sans eux, les serveurs réels
+            // (jdtls, kotlin-language-server) ne proposent aucun correctif
+            rawDiagnostics.put(params.getUri(), params.getDiagnostics() == null
+                    ? List.of() : List.copyOf(params.getDiagnostics()));
             List<LspDiagnostic> diagnostics = new ArrayList<>();
             if (params.getDiagnostics() != null) {
                 for (org.eclipse.lsp4j.Diagnostic diagnostic : params.getDiagnostics()) {

@@ -100,4 +100,49 @@ public record LspCodeAction(String title, String kind, List<LspTextEdit> edits) 
         }
         return edits;
     }
+
+    /**
+     * Les remplacements d'une modification de l'espace de travail, PAR
+     * document (le renommage touche souvent d'autres fichiers que le
+     * courant) ; le remplacement-fragment (gabarit) se laisse, comme
+     * dans {@link #editsOf}.
+     *
+     * @param edit la modification du serveur, null pour aucune
+     * @return les remplacements par URI (l'ordre d'arrivée), jamais null
+     */
+    public static java.util.Map<String, List<LspTextEdit>> editsByUri(
+            WorkspaceEdit edit) {
+        java.util.Map<String, List<LspTextEdit>> byUri = new java.util.LinkedHashMap<>();
+        if (edit == null) {
+            return byUri;
+        }
+        if (edit.getDocumentChanges() != null) {
+            for (Either<TextDocumentEdit, org.eclipse.lsp4j.ResourceOperation> change
+                    : edit.getDocumentChanges()) {
+                if (change != null && change.isLeft()) {
+                    List<LspTextEdit> list = byUri.computeIfAbsent(
+                            change.getLeft().getTextDocument().getUri(),
+                            key -> new ArrayList<>());
+                    for (Either<TextEdit, org.eclipse.lsp4j.SnippetTextEdit> text
+                            : change.getLeft().getEdits()) {
+                        if (text != null && text.isLeft()) {
+                            list.add(LspTextEdit.fromLsp(text.getLeft()));
+                        }
+                    }
+                }
+            }
+            return byUri;
+        }
+        if (edit.getChanges() != null) {
+            for (java.util.Map.Entry<String, List<TextEdit>> entry
+                    : edit.getChanges().entrySet()) {
+                List<LspTextEdit> list = new ArrayList<>();
+                for (TextEdit text : entry.getValue()) {
+                    list.add(LspTextEdit.fromLsp(text));
+                }
+                byUri.put(entry.getKey(), list);
+            }
+        }
+        return byUri;
+    }
 }
