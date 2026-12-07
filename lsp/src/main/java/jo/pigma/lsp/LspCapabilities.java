@@ -42,12 +42,13 @@ public record LspCapabilities(boolean hover, boolean completion,
         boolean definition, boolean references, boolean prepareRename, boolean rename,
         boolean codeAction, boolean documentHighlight, boolean formatting,
         boolean documentSymbol, boolean workspaceSymbol, boolean foldingRange,
-        boolean inlayHint, boolean semanticTokens) {
+        boolean inlayHint, boolean semanticTokens, boolean declaration,
+        boolean implementation, boolean typeDefinition) {
 
     /** Le serveur qui n'a rien déclaré (la liaison sans initialisation). */
     public static final LspCapabilities NONE = new LspCapabilities(
             false, false, false, false, false, false, false, false, false, false,
-            false, false, false, false, false, false);
+            false, false, false, false, false, false, false, false, false);
 
     /**
      * Les capacités de la réponse d'initialisation : chaque
@@ -95,7 +96,10 @@ public record LspCapabilities(boolean hover, boolean completion,
                 declared(capabilities.getWorkspaceSymbolProvider()),
                 declared(capabilities.getFoldingRangeProvider()),
                 declared(capabilities.getInlayHintProvider()),
-                capabilities.getSemanticTokensProvider() != null);
+                capabilities.getSemanticTokensProvider() != null,
+                declared(capabilities.getDeclarationProvider()),
+                declared(capabilities.getImplementationProvider()),
+                declared(capabilities.getTypeDefinitionProvider()));
     }
 
     /**

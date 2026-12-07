@@ -1357,6 +1357,69 @@ public final class LspEditor {
     }
 
     /**
+     * L'aller-à la DÉCLARATION du symbole au curseur
+     * ({@code textDocument/declaration}) ; le serveur qui ne la
+     * déclare pas (la plupart des serveurs Java) y répond par sa
+     * définition — la même place pour la plupart des langages.
+     */
+    public void requestDeclaration() {
+        if (session == null) {
+            return;
+        }
+        if (!capabilities.declaration()) {
+            requestDefinition();
+            return;
+        }
+        navigate("déclaration", session::declaration);
+    }
+
+    /**
+     * L'aller-à l'IMPLÉMENTATION du symbole au curseur
+     * ({@code textDocument/implementation}) : plusieurs places se
+     * choisissent dans la carte des cibles.
+     */
+    public void requestImplementation() {
+        if (session == null) {
+            return;
+        }
+        if (!capabilities.implementation()) {
+            sayAtCaret("le serveur ne gère pas les implémentations");
+            return;
+        }
+        navigate("implémentation", session::implementation);
+    }
+
+    /**
+     * L'aller-à la DÉFINITION DU TYPE du symbole au curseur
+     * ({@code textDocument/typeDefinition}).
+     */
+    public void requestTypeDefinition() {
+        if (session == null) {
+            return;
+        }
+        if (!capabilities.typeDefinition()) {
+            sayAtCaret("le serveur ne gère pas la définition du type");
+            return;
+        }
+        navigate("définition du type", session::typeDefinition);
+    }
+
+    /** La question de navigation part, la réponse saute ou ouvre la carte des cibles. */
+    private void navigate(String quoi, java.util.function.BiFunction<String,
+            LspPosition, java.util.concurrent.CompletableFuture<List<LspLocation>>> ask) {
+        LspPosition position = caretPosition();
+        final String symbol = view.wordAtCaret();
+        final long change = documentChangeGeneration.get();
+        ask.apply(uri, position).whenComplete((places, failure) ->
+                view.post(() -> {
+                    if (change != documentChangeGeneration.get()) {
+                        return;
+                    }
+                    navigateTo(places, symbol, quoi);
+                }));
+    }
+
+    /**
      * LA DÉFINITION EN APERÇU (la définition en aperçu du rapport — le « Quick
      * Definition » de l'atelier) : lire la déclaration du symbole au
      * curseur SANS quitter la position — la question part au serveur
@@ -1714,6 +1777,11 @@ public final class LspEditor {
                     Math.min(Math.max(0, offset), buffer.length()));
             String file = "";
             String excerpt = "";
+            if (uri == null || !uri.equals(place.uri())) {
+                // la place d'un AUTRE document : la ligne est celle du
+                // serveur (le tampon courant ne la connaît pas)
+                line = place.range().start().line();
+            }
             if (uri != null && uri.equals(place.uri())) {
                 String lineText = buffer.getText(buffer.getLineStart(line),
                         buffer.getLineEnd(line)).toString();
@@ -2211,7 +2279,8 @@ public final class LspEditor {
      * l'ouvre).
      */
     private void attachProviders() {
-        final String documentUri = uri;
+        // (l'URI se lit À LA DEMANDE : le passage d'onglet la change — la
+        // copie prise au branchement faisait questionner l'ancien document)
         // LE FOURNISSEUR D'USAGES (R-C) : les références sémantiques
         // du serveur remplacent la liste locale à leur arrivée (la
         // présentation ne change JAMAIS : la carte des usages)
@@ -2251,7 +2320,7 @@ public final class LspEditor {
                 answer.answer(null, false);
                 return;
             }
-            session.hover(documentUri, new LspPosition(line, column))
+            session.hover(uri, new LspPosition(line, column))
                     .whenComplete((hover, failure) -> {
                         if (failure != null || hover == null || !hover.hasValue()) {
                             answer.answer(null, false);
@@ -2306,7 +2375,7 @@ public final class LspEditor {
                         && prefix.startsWith(completionPrefix);
                 completionPrefix = prefix;
                 completionAnchor = anchor;
-                session.completion(documentUri, new LspPosition(line, column))
+                session.completion(uri, new LspPosition(line, column))
                         .whenComplete((candidates, failure) -> {
                             if (asked.equals(completionPrefix)
                                     && askedAnchor.equals(completionAnchor)
@@ -2395,7 +2464,7 @@ public final class LspEditor {
                 final long generation = signatureGeneration.incrementAndGet();
                 TextBuffer buffer = view.getBuffer();
                 int line = buffer.lineOfOffset(caret);
-                session.signatureHelp(documentUri,
+                session.signatureHelp(uri,
                                 new LspPosition(line, caret - buffer.getLineStart(line)))
                         .whenComplete((help, failure) -> {
                             if (help != null && generation == signatureGeneration.get()) {

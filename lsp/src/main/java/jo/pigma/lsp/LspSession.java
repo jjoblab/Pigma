@@ -28,7 +28,10 @@ import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.DeclarationParams;
 import org.eclipse.lsp4j.DefinitionParams;
+import org.eclipse.lsp4j.ImplementationParams;
+import org.eclipse.lsp4j.TypeDefinitionParams;
 import org.eclipse.lsp4j.DocumentFormattingParams;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightParams;
@@ -764,6 +767,55 @@ public final class LspSession {
                 new TextDocumentIdentifier(uri), position.toLsp());
         return launcher.getRemoteProxy().getTextDocumentService()
                 .definition(params).thenApply(LspLocation::fromAnswer);
+    }
+
+    /**
+     * Demande la DÉCLARATION du symbole à la position
+     * ({@code textDocument/declaration}).
+     *
+     * @param uri      le document interrogé
+     * @param position la position du symbole
+     * @return le futur des places, jamais null (vide : le serveur ne sait pas)
+     */
+    public CompletableFuture<List<LspLocation>> declaration(String uri,
+            LspPosition position) {
+        DeclarationParams params = new DeclarationParams(
+                new TextDocumentIdentifier(uri), position.toLsp());
+        return launcher.getRemoteProxy().getTextDocumentService()
+                .declaration(params).thenApply(LspLocation::fromAnswer);
+    }
+
+    /**
+     * Demande les IMPLÉMENTATIONS du symbole à la position
+     * ({@code textDocument/implementation} — les classes qui
+     * réalisent une interface, les méthodes qui redéfinissent).
+     *
+     * @param uri      le document interrogé
+     * @param position la position du symbole
+     * @return le futur des places, jamais null (vide : aucune)
+     */
+    public CompletableFuture<List<LspLocation>> implementation(String uri,
+            LspPosition position) {
+        ImplementationParams params = new ImplementationParams(
+                new TextDocumentIdentifier(uri), position.toLsp());
+        return launcher.getRemoteProxy().getTextDocumentService()
+                .implementation(params).thenApply(LspLocation::fromAnswer);
+    }
+
+    /**
+     * Demande la DÉFINITION DU TYPE du symbole à la position
+     * ({@code textDocument/typeDefinition}).
+     *
+     * @param uri      le document interrogé
+     * @param position la position du symbole
+     * @return le futur des places, jamais null (vide : aucune)
+     */
+    public CompletableFuture<List<LspLocation>> typeDefinition(String uri,
+            LspPosition position) {
+        TypeDefinitionParams params = new TypeDefinitionParams(
+                new TextDocumentIdentifier(uri), position.toLsp());
+        return launcher.getRemoteProxy().getTextDocumentService()
+                .typeDefinition(params).thenApply(LspLocation::fromAnswer);
     }
 
     /**
