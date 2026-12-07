@@ -12,7 +12,7 @@ import jo.pigma.editor.EditorView;
  * La barre de sélection, DESSINÉE DANS LA VUE : les actions de la
  * sélection en pastilles — Copier, Coller (seulement quand le
  * presse-papiers porte du texte : l'action inutile ne se promène
- * jamais sur la pilule), Tout copier, puis LES ACTIONS DE L'HÔTE
+ * jamais sur la pilule), Tout sélectionner, puis LES ACTIONS DE L'HÔTE
  * (l'application porteuse pose les siennes : elles vivent en
  * pastilles tant que la pilule tient, le trop débordant se replie à
  * la carte de débordement) — puis un filet, l'icône « i » (la
@@ -50,8 +50,8 @@ public final class SelectionBar {
     /** L'identifiant d'action de la pastille Coller. */
     private static final int ACT_PASTE = 1;
 
-    /** L'identifiant d'action de la pastille Tout copier. */
-    private static final int ACT_COPY_ALL = 2;
+    /** L'identifiant d'action de la pastille Tout sélectionner. */
+    private static final int ACT_SELECT_ALL = 2;
 
     /** L'identifiant des pastilles de l'hôte (le libellé porte l'action). */
     private static final int ACT_HOST = 3;
@@ -92,6 +92,9 @@ public final class SelectionBar {
 
     private boolean shown;
 
+    /** Le libellé de la pastille « Tout sélectionner » (l'hôte traduit le sien). */
+    private String selectAllLabel = "Tout sélectionner";
+
     private EditorView editor;
 
     /** La pose de la pilule (px, coordonnées de la vue). */
@@ -114,6 +117,18 @@ public final class SelectionBar {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * Le libellé de la pastille « Tout sélectionner » (la localisation
+     * de l'hôte — un libellé vide garde le sien).
+     *
+     * @param label le libellé posé
+     */
+    public void setSelectAllLabel(String label) {
+        if (label != null && !label.isEmpty()) {
+            selectAllLabel = label;
+        }
+    }
 
     /**
      * Une barre neuve, ses pinceaux propres au style par défaut.
@@ -338,8 +353,8 @@ public final class SelectionBar {
                 case ACT_PASTE:
                     editor.pasteFromClipboard();
                     break;
-                case ACT_COPY_ALL:
-                    editor.copyAllText();
+                case ACT_SELECT_ALL:
+                    editor.selectAll();
                     break;
                 case ICON_DOCS:
                     editor.showSelectionDocs();
@@ -423,7 +438,7 @@ public final class SelectionBar {
         if (canPaste) {
             entries.add(new int[] {ACT_PASTE, 0, -1});
         }
-        entries.add(new int[] {ACT_COPY_ALL, 0, -1});
+        entries.add(new int[] {ACT_SELECT_ALL, 0, -1});
         // le budget de l'hôte : quatre-vingts pour cent de la vue,
         // plafonnés — la pilule reste dans l'écran
         float budget = Math.min(dp(HOST_BUDGET_DP),
@@ -451,8 +466,8 @@ public final class SelectionBar {
                 return "Copier";
             case ACT_PASTE:
                 return "Coller";
-            case ACT_COPY_ALL:
-                return "Tout copier";
+            case ACT_SELECT_ALL:
+                return selectAllLabel;
             default:
                 return hostIndex >= 0 && hostIndex < hostActions.size()
                         ? hostActions.get(hostIndex).label() : "";

@@ -1872,6 +1872,9 @@ public final class EditorView extends View {
     public void setPopupStrings(PopupStrings fresh) {
         popupStrings = fresh == null ? PopupStrings.defaults() : fresh;
         popupRegistry.applyStrings(popupStrings);
+        if (selectionBar != null) {
+            selectionBar.setSelectAllLabel(popupStrings.selectAllRow());
+        }
         invalidate();
     }
 
@@ -2254,7 +2257,7 @@ public final class EditorView extends View {
         if (found.isEmpty()) {
             return false;
         }
-        diagnosticCard.open(line, found);
+        diagnosticCard.open(line, withUtilityFixes(line, found));
         // L'EXCLUSION MUTUELLE (D-P4) : la carte qui ouvre devient LA
         // carte flottante active — toute autre carte flottante ou à
         // champ vivante se range (l'ampoule d'avant meurt avec la
@@ -2262,6 +2265,66 @@ public final class EditorView extends View {
         popups.shown(diagnosticCard);
         invalidate();
         return true;
+    }
+
+    /** Le plafond de lignes que « problème suivant » parcourt (le geste reste immédiat). */
+    private static final int NEXT_DIAGNOSTIC_SCAN = 4000;
+
+    /**
+     * LES CORRECTIFS DE LA CARTE elle-même (le retour du terrain : la
+     * carte de diagnostic voulait plus complet) : « Copier le
+     * message » (le texte entier de la ligne au presse-papiers) et
+     * « Problème suivant » (la carte saute au prochain diagnostic du
+     * document, quand il y en a un) — posés à l'étage des correctifs
+     * de la première entrée, APRÈS ceux de l'analyse, du serveur et de
+     * l'assistant.
+     *
+     * @param line  la ligne de la carte
+     * @param found les diagnostics de la ligne, au moins un
+     * @return les mêmes, la première entrée portant les correctifs en plus
+     */
+    private List<DiagnosticCard.Entry> withUtilityFixes(int line,
+            List<DiagnosticCard.Entry> found) {
+        StringBuilder text = new StringBuilder();
+        for (DiagnosticCard.Entry entry : found) {
+            if (text.length() > 0) {
+                text.append('\n');
+            }
+            text.append(entry.message());
+        }
+        final String copied = text.toString();
+        List<DiagnosticCard.Fix> fixes = new ArrayList<>(found.get(0).fixes());
+        fixes.add(new DiagnosticCard.Fix(popupStrings.copyMessageRow(),
+                () -> placeClipboard("diagnostic", copied)));
+        int next = nextDiagnosticLine(line);
+        if (next >= 0) {
+            fixes.add(new DiagnosticCard.Fix(
+                    popupStrings.nextProblemRow(next + 1), () -> {
+                        caretTo(buffer.getLineStart(next));
+                        openDiagnosticsAtLine(next);
+                    }));
+        }
+        List<DiagnosticCard.Entry> out = new ArrayList<>(found);
+        out.set(0, new DiagnosticCard.Entry(found.get(0).severity(),
+                found.get(0).message(), fixes));
+        return out;
+    }
+
+    /**
+     * La ligne du diagnostic qui SUIT une ligne (le parcours est borné).
+     *
+     * @param line la ligne de départ
+     * @return la ligne suivante qui porte un diagnostic, -1 sans
+     */
+    private int nextDiagnosticLine(int line) {
+        int last = Math.min(buffer.getLineCount() - 1,
+                line + NEXT_DIAGNOSTIC_SCAN);
+        for (int at = line + 1; at <= last; at++) {
+            if (!diagnosticsOfLine(at).isEmpty()) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -3255,6 +3318,35 @@ public final class EditorView extends View {
                 return change;
             }
             if (change.newStart() == line && change.newEnd() == line) {
+                return change;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * L'étirement visé par un tap : celui de la ligne touchée, sinon
+     * le chevron de suppression voisin (il vit à la FRONTIÈRE entre
+     * deux lignes : le doigt qui le vise tombe sur l'une ou l'autre).
+     *
+     * @param line la ligne touchée
+     * @param y    l'ordonnée du doigt (px, coordonnées de la vue)
+     * @return l'étirement, null quand rien ne change là
+     */
+    private LineChange changeStretchAtTap(int line, float y) {
+        LineChange direct = changeStretchAt(line);
+        if (direct != null) {
+            return direct;
+        }
+        float fraction = (y - getPaddingTop() + scrollY) / lineHeight
+                - (float) Math.floor((y - getPaddingTop() + scrollY) / lineHeight);
+        int neighbour = fraction > 0.5f ? line + 1 : line - 1;
+        if (neighbour < 0 || neighbour > buffer.getLineCount()) {
+            return null;
+        }
+        for (LineChange change : changeStretches) {
+            if (change.kind() == LineChange.Kind.DELETED
+                    && change.newStart() == (fraction > 0.5f ? neighbour : line)) {
                 return change;
             }
         }
@@ -5061,12 +5153,13 @@ public final class EditorView extends View {
                 // LA BARRE DE CHANGEMENT touchée : l'étirement qui
                 // la porte ouvre sa carte — les anciennes lignes, la
                 // restauration en une unité d'annulation
-                float stripeLeft = lineNumbersEnabled
-                        ? columns.numbersRight()
-                        : columns.markersZoneRight();
-                if (event.getX() > stripeLeft
-                        && event.getX() < columns.stripeRight(lineNumbersEnabled)) {
-                    LineChange touched = changeStretchAt(line);
+                // (la zone TACTILE déborde l'interstice de 4 dp : un
+                // doigt ne vise pas une barre de 2,5 dp — elle va du
+                // bord des numéros au chevron de pli)
+                if (event.getX() >= columns.stripeTouchLeft(lineNumbersEnabled)
+                        && event.getX() < columns.stripeTouchRight(lineNumbersEnabled)) {
+                    LineChange touched = changeStretchAtTap(line,
+                            event.getY());
                     if (touched != null) {
                         openRevertCard(touched);
                         clearComposing();
@@ -7933,6 +8026,11 @@ public final class EditorView extends View {
         }
 
         @Override
+        public float scrollY() {
+            return scrollY;
+        }
+
+        @Override
         public float paddingTop() {
             return getPaddingTop();
         }
@@ -8899,9 +8997,38 @@ public final class EditorView extends View {
         }
         int start = selectionStart();
         int end = selectionEnd();
+        // LE SYMBOLE DE LA SÉLECTION (le défaut du terrain : une
+        // sélection large — plusieurs lignes, ou le document entier
+        // après « Tout sélectionner » — partait TELLE QUELLE comme mot
+        // questionné : le titre devenait tout le texte, la question
+        // au serveur aussi). Une sélection courte d'une ligne reste le
+        // mot demandé ; sinon le premier identifiant de la sélection
+        // porte la question.
+        boolean oneLine = buffer.lineOfOffset(start)
+                == buffer.lineOfOffset(Math.max(start, end - 1));
+        if (!oneLine || end - start > INFO_SELECTION_MAX) {
+            int from = start;
+            while (from < end
+                    && !CaretAndViewport.isWordChar(buffer.charAt(from))) {
+                from++;
+            }
+            int to = from;
+            while (to < end && to - from < INFO_SELECTION_MAX
+                    && CaretAndViewport.isWordChar(buffer.charAt(to))) {
+                to++;
+            }
+            if (to == from) {
+                return;
+            }
+            start = from;
+            end = to;
+        }
         int line = buffer.lineOfOffset(start);
         showSymbolInfo(start, end, line, start - buffer.getLineStart(line));
     }
+
+    /** La longueur au-delà de laquelle une sélection n'est plus « un mot » pour la documentation. */
+    private static final int INFO_SELECTION_MAX = 80;
 
     /**
      * Ouvre la carte de débordement de la barre : les actions
@@ -9952,12 +10079,36 @@ public final class EditorView extends View {
     }
 
     /**
+     * LA CARTE DE RETOUR d'un changement : au bord de la gouttière, à
+     * la première ligne VISIBLE de son étirement. Elle se peint HORS de
+     * la barre de sélection (elle y vivait derrière le retour anticipé
+     * « aucune barre » : sans sélection la carte ne s'affichait jamais)
+     * et suit le défilement tant qu'elle vit.
+     */
+    private void drawRevertCard(Canvas canvas) {
+        if (!revertCard.isShown() || revertCard.change() == null
+                || buffer.getLineCount() <= 0) {
+            return;
+        }
+        int lastLine = buffer.getLineCount() - 1;
+        int from = Math.max(0, Math.min(revertCard.change().newStart(), lastLine));
+        int to = Math.max(from, Math.min(revertCard.change().newEnd() - 1, lastLine));
+        float revertTop = getPaddingTop()
+                + visibleIndexOf(from) * lineHeight - scrollY;
+        float revertBottom = getPaddingTop()
+                + (visibleIndexOf(to) + 1) * lineHeight - scrollY;
+        revertCard.draw(canvas, revertTop, revertBottom, getPaddingLeft(),
+                popupMetrics());
+    }
+
+    /**
      * La barre de sélection, sa carte de débordement et sa carte
      * d'historique, par-dessus tout : posées sur la sélection,
      * re-posées à chaque trame — la sélection bouge, les cartes la
      * suivent.
      */
     private void drawSelectionBar(Canvas canvas) {
+        drawRevertCard(canvas);
         if (!selectionBar.isShown() && !overflowCard.isShown()
                 && !historyCard.isShown()) {
             return;
@@ -9967,21 +10118,6 @@ public final class EditorView extends View {
         float centerX = selectionCenterX();
         if (historyCard.isShown()) {
             historyCard.draw(canvas, selectionBar.poseY(), bottom, centerX,
-                    popupMetrics());
-        }
-        // LA CARTE DE RETOUR d'un changement : au bord de la
-        // gouttière, à la première ligne VISIBLE de son étirement (la
-        // carte suit le défilement tant qu'elle vit)
-        if (revertCard.isShown() && revertCard.change() != null) {
-            int from = Math.max(0, Math.min(revertCard.change().newStart(),
-                    buffer.getLineCount() - 1));
-            int to = Math.min(revertCard.change().newEnd() - 1,
-                    buffer.getLineCount() - 1);
-            float revertTop = getPaddingTop()
-                    + visibleIndexOf(from) * lineHeight;
-            float revertBottom = getPaddingTop()
-                    + (visibleIndexOf(to) + 1) * lineHeight;
-            revertCard.draw(canvas, revertTop, revertBottom, getPaddingLeft(),
                     popupMetrics());
         }
         if (overflowCard.isShown()) {

@@ -174,6 +174,11 @@ public final class GutterPainter {
         }
         Gutter gutter = host.gutter();
         float cx = host.columns().stripeCenter(host.lineNumbersEnabled());
+        // LE DÉFILEMENT : les barres vivent dans le repère des lignes,
+        // pas dans celui de l'écran — sans lui la barre restait clouée
+        // à l'écran et glissait par rapport au texte au pincement (le
+        // zoom ajuste le défilement pour garder le point focal)
+        float scroll = host.scrollY();
         for (LineChange change : host.changeStretches()) {
             if (change.newStart() >= count
                     && change.kind() != LineChange.Kind.DELETED) {
@@ -190,10 +195,10 @@ public final class GutterPainter {
                 float boundary = change.newStart() >= count
                         ? host.paddingTop()
                                 + (host.visibleIndexOf(count - 1) + 1)
-                                * host.lineHeight()
+                                * host.lineHeight() - scroll
                         : host.paddingTop()
                                 + host.visibleIndexOf(change.newStart())
-                                * host.lineHeight();
+                                * host.lineHeight() - scroll;
                 gutter.drawChangeStripe(canvas, Gutter.CHANGE_DELETED, cx,
                         boundary - host.lineHeight() * 0.3f,
                         boundary + host.lineHeight() * 0.3f);
@@ -201,10 +206,12 @@ public final class GutterPainter {
             }
             int lastLine = Math.min(change.newEnd() - 1, count - 1);
             float top = host.paddingTop()
-                    + host.visibleIndexOf(change.newStart()) * host.lineHeight();
+                    + host.visibleIndexOf(change.newStart()) * host.lineHeight()
+                    - scroll;
             float bottom = host.paddingTop()
-                    + (host.visibleIndexOf(lastLine) + 1) * host.lineHeight();
-            if (bottom <= top) {
+                    + (host.visibleIndexOf(lastLine) + 1) * host.lineHeight()
+                    - scroll;
+            if (bottom <= top || bottom < 0.0f || top > host.viewHeight()) {
                 continue;
             }
             gutter.drawChangeStripe(canvas,
@@ -264,6 +271,9 @@ public final class GutterPainter {
 
         /** La hauteur de la vue. */
         float viewHeight();
+
+        /** Le défilement vertical (px) — les barres de changement le soustraient. */
+        float scrollY();
 
         /** Le padding interne haut. */
         float paddingTop();

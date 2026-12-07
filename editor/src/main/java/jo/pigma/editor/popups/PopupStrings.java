@@ -118,6 +118,12 @@ public final class PopupStrings {
     private final String recentFilesRow;
     /** La rangée « Couper ». */
     private final String cutRow;
+    /** La rangée « Copier le message » de l'étage des correctifs. */
+    private final String copyMessageRow;
+
+    /** Le gabarit de « Problème suivant · ligne N » (le {0} porte le numéro). */
+    private final String nextProblemRow;
+
     /** La rangée « Tout sélectionner ». */
     private final String selectAllRow;
     /** La rangée « Quitter la sélection ». */
@@ -255,6 +261,8 @@ public final class PopupStrings {
         recentFilesRow = builder.recentFilesRow;
         cutRow = builder.cutRow;
         selectAllRow = builder.selectAllRow;
+        copyMessageRow = builder.copyMessageRow;
+        nextProblemRow = builder.nextProblemRow;
         quitSelectionRow = builder.quitSelectionRow;
         clipboardHistoryRow = builder.clipboardHistoryRow;
         selectionHistoryRow = builder.selectionHistoryRow;
@@ -558,6 +566,22 @@ public final class PopupStrings {
         return selectAllRow;
     }
 
+    /** La rangée « Copier le message » (l'étage des correctifs). */
+    public String copyMessageRow() {
+        return copyMessageRow;
+    }
+
+    /**
+     * La rangée « Problème suivant · ligne N » (l'étage des
+     * correctifs).
+     *
+     * @param lineNumber le numéro de la ligne (à partir de un)
+     * @return la rangée
+     */
+    public String nextProblemRow(int lineNumber) {
+        return nextProblemRow.replace("{0}", Integer.toString(lineNumber));
+    }
+
     /** La rangée « Quitter la sélection ». */
     public String quitSelectionRow() {
         return quitSelectionRow;
@@ -814,6 +838,8 @@ public final class PopupStrings {
         private String recentFilesRow = "Fichiers récents…";
         private String cutRow = "Couper";
         private String selectAllRow = "Tout sélectionner";
+        private String copyMessageRow = "Copier le message";
+        private String nextProblemRow = "Problème suivant · ligne {0}";
         private String quitSelectionRow = "Quitter la sélection";
         private String clipboardHistoryRow = "Historique du presse-papiers…";
         private String selectionHistoryRow = "Historique de la sélection";
@@ -1102,6 +1128,18 @@ public final class PopupStrings {
         /** Pose la rangée « Couper ». */
         public Builder cutRow(String value) {
             cutRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Copier le message ». */
+        public Builder copyMessageRow(String value) {
+            copyMessageRow = value;
+            return this;
+        }
+
+        /** Pose le gabarit « Problème suivant · ligne {0} ». */
+        public Builder nextProblemRow(String value) {
+            nextProblemRow = value;
             return this;
         }
 

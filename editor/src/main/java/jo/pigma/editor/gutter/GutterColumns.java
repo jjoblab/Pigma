@@ -108,6 +108,20 @@ public final class GutterColumns {
                 : dp(ICONS_CENTER + ICONS_SIDE / 2.0f + 2.0f + STRIPE_GAP);
     }
 
+    /**
+     * Le bord gauche de la zone TACTILE de la barre de changement
+     * (px) : le doigt vise large — la zone mord de deux dp sur le
+     * champ des numéros (le double-tap du point d'arrêt garde le reste).
+     */
+    public float stripeTouchLeft(boolean lineNumbers) {
+        return lineNumbers ? dp(NUMBERS_RIGHT - 2.0f) : markersZoneRight();
+    }
+
+    /** Le bord droit de la zone tactile de la barre (px) — le chevron de pli commence après. */
+    public float stripeTouchRight(boolean lineNumbers) {
+        return foldCenter(lineNumbers) - dp(FOLD_SIDE / 2.0f);
+    }
+
     /** Le centre de la colonne des plis (px) — l'ancre à 16 dp du filet. */
     public float foldCenter(boolean lineNumbers) {
         return width(lineNumbers) - dp(FOLD_INSET);

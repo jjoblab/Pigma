@@ -89,6 +89,18 @@ public final class InfoPopup {
     private float closingScroll;
     private List<MarkdownPane.Row> closingRows;
 
+    /** Le haut du corps défilé sous l'en-tête (px, depuis le haut de la boîte). */
+    private float contentOffset;
+
+    /** La hauteur du couloir de défilement du corps (px) — la dernière trame l'a mesurée. */
+    private float viewportHeight;
+
+    /** Le corps de repos du titre à l'en-tête (px) — pour la sortie. */
+    private float closingPad;
+    private float closingTitleBaseline;
+    private float closingContentOffset;
+    private final Paint ruleLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     /** Les rangées du corps courant (la dernière mise en page). */
     private List<MarkdownPane.Row> rows;
 
@@ -152,6 +164,9 @@ public final class InfoPopup {
         border.setStrokeWidth(density);
         border.setColor(style.accentArgb());
         scrollPaint.setColor((style.borderArgb() & 0x00FFFFFF) | 0x99000000);
+        ruleLine.setStyle(Paint.Style.STROKE);
+        ruleLine.setStrokeWidth(density);
+        ruleLine.setColor((style.borderArgb() & 0x00FFFFFF) | 0x66000000);
         pane.setStyle(style);
     }
 
@@ -408,8 +423,7 @@ public final class InfoPopup {
     /** Le défilement borné au contenu (0 : le contenu entier se voit). */
     private float clampScroll(float value) {
         float contentHeight = pane.height(rows);
-        float visible = closingBox.height() - 24.0f * density;
-        float max = Math.max(0.0f, contentHeight - visible);
+        float max = Math.max(0.0f, contentHeight - viewportHeight);
         return Math.max(0.0f, Math.min(max, value));
     }
 
@@ -440,10 +454,20 @@ public final class InfoPopup {
         float padding = 12.0f * density;
         float available = metrics.viewWidth() - metrics.paddingLeft()
                 - metrics.paddingRight() - 2.0f * padding;
+        // LA LARGEUR D'ABORD (le défaut du terrain : le corps se
+        // repliait à la place DISPONIBLE alors que la boîte, plus
+        // étroite, le rognait à droite — la mise en page et la boîte
+        // doivent partager la même largeur intérieure)
+        float innerWidth = Math.max(1.0f, innerWidth(available));
+        float boxWidth = innerWidth + 2.0f * padding;
         List<MarkdownDoc.Block> blocks = blocksOf(body, markdown);
-        rows = pane.layout(blocks, available, 0);
+        rows = pane.layout(blocks, innerWidth, 0);
         float contentHeight = pane.height(rows);
         float rowHeight = style.textSizeSp() * density * style.fontScale() * 1.3f + 4.0f * density;
+        // l'EN-TÊTE : le titre sur sa rangée, un filet dessous (le
+        // corps défile sous lui, sans jamais le recouvrir)
+        float headerHeight = title == null ? 0.0f : rowHeight + 6.0f * density;
+        contentOffset = padding + headerHeight;
         // LA HAUTEUR À LA PLACE DISPONIBLE (§4 n°2 du rapport) : la
         // plus grande des deux places — au-dessus de l'ancre
         // (anchorTop moins la marge) ou en dessous (le reste de la
@@ -457,13 +481,17 @@ public final class InfoPopup {
                 MIN_ROWS_SHOWN * rowHeight);
         maxHeight = Math.min(maxHeight, metrics.viewHeight()
                 - metrics.paddingTop());
-        float boxHeight = Math.min(padding + rowHeight + contentHeight
-                + padding / 2.0f, maxHeight);
-        float boxWidth = boxWidth(available, padding);
+        // le corps ENTIER respire : l'en-tête, le contenu, puis la
+        // marge du bas (le dernier rang ne touche plus le bord)
+        float boxHeight = Math.min(contentOffset + contentHeight + padding,
+                maxHeight);
+        viewportHeight = Math.max(0.0f, boxHeight - contentOffset - padding);
+        scrollY = clampScroll(scrollY);
         float left = Math.min(
                 Math.max(metrics.paddingLeft(),
                         metrics.paddingLeft() + column * metrics.charWidth() - padding),
                 metrics.viewWidth() - metrics.paddingRight() - boxWidth);
+        left = Math.max(4.0f * density, left);
         float top;
         if (anchorTop - boxHeight - 4.0f * density >= metrics.paddingTop()) {
             top = anchorTop - boxHeight - 4.0f * density;
@@ -481,6 +509,9 @@ public final class InfoPopup {
         closingTitle = title;
         closingRows = rows;
         closingScroll = scrollY;
+        closingPad = padding;
+        closingContentOffset = contentOffset;
+        closingTitleBaseline = titleBaselineOffset(rowHeight, padding);
         // le fondu et la glisse de l'ouverture
         float shift = animation.shiftPx(density);
         int alpha = (int) (animation.alphaFactor() * 255.0f);
@@ -492,17 +523,21 @@ public final class InfoPopup {
                 radius, radius, background);
         canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight,
                 radius, radius, border);
-        float baseline = top + padding + rowHeight * 0.3f;
         if (title != null) {
-            canvas.drawText(title, left + padding, baseline, titlePaint);
-            baseline += rowHeight;
+            canvas.drawText(fitTitle(title, innerWidth), left + padding,
+                    top + closingTitleBaseline, titlePaint);
+            float ruleY = top + padding + headerHeight - 3.0f * density;
+            canvas.drawLine(left + padding, ruleY, left + boxWidth - padding,
+                    ruleY, ruleLine);
         }
-        // le corps défilé : la coupe au bas de la boîte borne la peinture
+        // le corps défilé : la coupe borne la peinture au COULOIR sous
+        // l'en-tête (le contenu qui défile ne mord ni le titre ni le bord)
         int clip = canvas.save();
-        canvas.clipRect(left, top, left + boxWidth, top + boxHeight);
-        pane.draw(canvas, rows, left + padding, baseline - scrollY,
-                boxWidth - 2 * padding);
-        drawScrollbar(canvas, rows, contentHeight, boxHeight);
+        canvas.clipRect(left, top + contentOffset - 2.0f * density,
+                left + boxWidth, top + boxHeight - padding / 2.0f);
+        pane.draw(canvas, rows, left + padding,
+                top + contentOffset - scrollY, innerWidth);
+        drawScrollbar(canvas, contentHeight);
         canvas.restoreToCount(clip);
         // LE BOUTON ANNULER (B2) : la réponse en vol se laisse
         // arrêter — le petit bouton au bas de la carte, à l'encre
@@ -551,19 +586,45 @@ public final class InfoPopup {
                 closingBox.bottom, closingRadius, closingRadius, background);
         canvas.drawRoundRect(closingBox.left, closingBox.top, closingBox.right,
                 closingBox.bottom, closingRadius, closingRadius, border);
-        float baseline = closingTop + 12.0f * 1.5f + closingRowHeight * 0.3f;
+        float innerWidth = closingBox.width() - 2.0f * closingPad;
         if (closingTitle != null) {
-            canvas.drawText(closingTitle, closingLeft + 12.0f * 1.5f, baseline,
-                    titlePaint);
-            baseline += closingRowHeight;
+            canvas.drawText(fitTitle(closingTitle, innerWidth),
+                    closingLeft + closingPad,
+                    closingTop + closingTitleBaseline, titlePaint);
         }
         if (closingRows != null) {
-            pane.draw(canvas, closingRows, closingLeft + 12.0f * 1.5f,
-                    baseline - closingScroll,
-                    closingBox.width() - 24.0f * 1.5f);
+            int clip = canvas.save();
+            canvas.clipRect(closingBox.left,
+                    closingTop + closingContentOffset - 2.0f * density,
+                    closingBox.right, closingBox.bottom - closingPad / 2.0f);
+            pane.draw(canvas, closingRows, closingLeft + closingPad,
+                    closingTop + closingContentOffset - closingScroll,
+                    innerWidth);
+            canvas.restoreToCount(clip);
         }
         canvas.restore();
         canvas.restore();
+    }
+
+    /** La baseline du titre depuis le haut de la boîte (px). */
+    private float titleBaselineOffset(float rowHeight, float padding) {
+        return padding + (rowHeight - (titlePaint.descent() - titlePaint.ascent()))
+                / 2.0f - titlePaint.ascent();
+    }
+
+    /**
+     * Le titre qui tient sa rangée : un mot trop long (ou une sélection
+     * entière posée en titre) se coupe à la largeur, terminé par « … ».
+     */
+    private String fitTitle(String text, float maxWidth) {
+        String oneLine = text.replace('\n', ' ').replace('\t', ' ').trim();
+        if (titlePaint.measureText(oneLine) <= maxWidth) {
+            return oneLine;
+        }
+        float ellipsis = titlePaint.measureText("\u2026");
+        int count = titlePaint.breakText(oneLine, true,
+                Math.max(0.0f, maxWidth - ellipsis), null);
+        return oneLine.substring(0, Math.max(0, count)) + "\u2026";
     }
 
     /** Les blocs du corps : balisé s'il l'est, paragraphes sinon. */
@@ -582,37 +643,40 @@ public final class InfoPopup {
         return blocks;
     }
 
-    /** La largeur de la boîte : la plus large LIGNE du corps (le
-     * repli ne l'élargit jamais), bornée à la place. */
     /**
-     * La largeur de la boîte : la plus longue ligne du corps, bornée
-     * à la place — avec un PLANCHER (§4 n°1 du rapport) : une réponse
-     * courte ne donne plus une boîte minuscule, la boîte tient au
-     * moins 280 dp quand la place le permet (une vue étroite garde
-     * sa place pour limite).
+     * La largeur INTÉRIEURE de la boîte : la plus longue ligne du
+     * corps (le titre, mis à la mesure, ne l'élargit jamais au-delà de
+     * la place), bornée à la place — avec un PLANCHER (§4 n°1 du
+     * rapport) : une réponse courte ne donne plus une boîte minuscule,
+     * la boîte tient au moins 280 dp quand la place le permet (une vue
+     * étroite garde sa place pour limite).
      */
-    private float boxWidth(float available, float padding) {
-        float widest = title == null ? 0.0f : titlePaint.measureText(title);
+    private float innerWidth(float available) {
+        float widest = 0.0f;
         for (String row : body.split("\n")) {
             widest = Math.max(widest, bodyPaint.measureText(row));
         }
+        if (title != null) {
+            widest = Math.max(widest, Math.min(available,
+                    titlePaint.measureText(title.replace('\n', ' '))));
+        }
         float floor = Math.min(available, MIN_BOX_DP * density);
-        return Math.min(available, Math.max(widest, floor)) + 2.0f * padding;
+        return Math.min(available, Math.max(widest, floor));
     }
 
     /**
      * Le pouce de défilement : le contenu qui dépasse se montre — le
-     * pouce au prorata du visible, la course bornée à la boîte.
+     * pouce au prorata du visible, la course bornée au couloir du corps.
      */
-    private void drawScrollbar(Canvas canvas, List<MarkdownPane.Row> rows,
-            float contentHeight, float boxHeight) {
-        float visible = boxHeight - 24.0f * density;
+    private void drawScrollbar(Canvas canvas, float contentHeight) {
+        float visible = viewportHeight;
         if (contentHeight <= visible || visible <= 0.0f) {
             return;
         }
-        float trackTop = closingBox.top + 12.0f * density;
-        float trackBottom = closingBox.bottom - 6.0f * density;
-        float thumb = (trackBottom - trackTop) * visible / contentHeight;
+        float trackTop = closingBox.top + contentOffset;
+        float trackBottom = trackTop + visible;
+        float thumb = Math.max(12.0f * density,
+                (trackBottom - trackTop) * visible / contentHeight);
         float trackSpan = trackBottom - trackTop - thumb;
         float max = Math.max(1.0f, contentHeight - visible);
         float thumbTop = trackTop + trackSpan * scrollY / max;

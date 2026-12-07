@@ -67,6 +67,18 @@ public final class DiagnosticCard extends ListCard {
     /** La largeur d'une icône de sévérité (dp). */
     private static final int ICON_DP = 22;
 
+    /** Le titre de l'étage des correctifs. */
+    private static final String FIXES_TITLE = "Correctifs";
+
+    /** Le plafond de lignes d'un message replié (au-delà : « … »). */
+    private static final int MAX_MESSAGE_LINES = 8;
+
+    /** La respiration verticale d'une rangée de diagnostic (dp). */
+    private static final int ROW_PAD_DP = 8;
+
+    /** La hauteur de l'en-tête de l'étage des correctifs (dp). */
+    private static final int FIX_HEADER_DP = 22;
+
     /**
      * Un diagnostic d'une ligne : sa sévérité, son message — et les
      * CORRECTIFS proposés (la leçon de la référence : sa popup
@@ -114,6 +126,18 @@ public final class DiagnosticCard extends ListCard {
     /** Le bas des rangées de messages (l'étage des correctifs y naît). */
     private float rowsBottomCached;
 
+    /** La hauteur UNIFORME d'une rangée à la dernière pose (px — 0 : pas encore posée). */
+    private float laidRowHeight;
+
+    /** Les lignes repliées de chaque diagnostic à la dernière pose. */
+    private List<List<String>> laidLines = List.of();
+
+    /** Le libellé de sévérité (gras, teinté). */
+    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** L'en-tête de l'étage des correctifs. */
+    private final Paint fixHeaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint headerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -158,7 +182,7 @@ public final class DiagnosticCard extends ListCard {
         headerPaint.setTextSize(style.secondarySizeSp() * density);
         headerPaint.setFakeBoldText(true);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 1.0f) * density);
         footerPaint.setColor(style.secondaryArgb());
         footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
         rulePaint.setColor(style.borderArgb());
@@ -168,7 +192,12 @@ public final class DiagnosticCard extends ListCard {
         fixPaint.setStrokeCap(Paint.Cap.ROUND);
         fixPaint.setStrokeWidth(1.4f * density);
         fixTextPaint.setColor(style.accentArgb());
-        fixTextPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        fixTextPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        labelPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        labelPaint.setFakeBoldText(true);
+        fixHeaderPaint.setColor(style.secondaryArgb());
+        fixHeaderPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        fixHeaderPaint.setFakeBoldText(true);
         scrollbarPaint.setColor(0x66B5B5B5);
     }
 
@@ -208,6 +237,8 @@ public final class DiagnosticCard extends ListCard {
         visibleRows = 0;
         armedFix = -1;
         armedTouch = false;
+        laidRowHeight = 0.0f;
+        laidLines = List.of();
     }
 
     /**
@@ -261,7 +292,7 @@ public final class DiagnosticCard extends ListCard {
         armedFix = -1;
         if (!fixes().isEmpty() && y >= rowsBottomCached
                 && y < fixesBottom) {
-            float at = rowsBottomCached + dp(3);
+            float at = rowsBottomCached + dp(3) + dp(FIX_HEADER_DP);
             int index = 0;
             for (Fix fix : fixes()) {
                 if (y >= at && y < at + fixRowHeight()) {
@@ -408,13 +439,16 @@ public final class DiagnosticCard extends ListCard {
         for (int at = topRow; at < topRow + visibleRows
                 && at < entries.size(); at++) {
             float top = rowsTop + headerH + (at - topRow) * rowH;
-            drawEntry(canvas, entries.get(at), top);
+            drawEntry(canvas, entries.get(at), at, top);
         }
         float fixesTop = rowsBottom;
         if (!fixes().isEmpty()) {
             canvas.drawLine(poseX + dp(12), fixesTop,
                     poseX + cardW - dp(12), fixesTop, rulePaint);
-            float at = fixesTop + dp(3);
+            canvas.drawText(FIXES_TITLE, poseX + dp(14),
+                    fixesTop + dp(3) + dp(FIX_HEADER_DP) * 0.72f,
+                    fixHeaderPaint);
+            float at = fixesTop + dp(3) + dp(FIX_HEADER_DP);
             for (Fix fix : fixes()) {
                 drawFix(canvas, fix, at);
                 at += fixRowHeight();
@@ -452,28 +486,119 @@ public final class DiagnosticCard extends ListCard {
      */
     private void place(float anchorTop, float anchorBottom, PopupMetrics metrics) {
         float margin = dp(MARGIN_DP);
-        cardW = clampWidth(measuredWidth(), style.minCardWidthDp() - 80,
-                style.maxCardWidthDp() - 80, margin, metrics);
+        // LA CARTE PLUS LARGE (le retour du terrain : les détails des
+        // erreurs s'y lisaient à l'étroit) : le plancher et le plafond
+        // du style, sans l'amortissement d'avant
+        cardW = clampWidth(measuredWidth(), style.minCardWidthDp() - 40,
+                style.maxCardWidthDp(), margin, metrics);
         // l'étage des correctifs PAIE sa hauteur (la carte qui le
         // porte se pose plus haute — le pied compte les deux étages)
         int fixCount = fixes().size();
         float fixesHeight = fixCount == 0 ? 0.0f
-                : dp(3) + fixCount * fixRowHeight() + dp(3);
+                : dp(3) + dp(FIX_HEADER_DP) + fixCount * fixRowHeight() + dp(3);
+        float fixedHeight = 2 * padY() + dp(style.headerHeightDp())
+                + dp(FOOTER_DP) + fixesHeight;
+        layoutRows(metrics.viewHeight() - 2 * margin - fixedHeight);
         visibleRows = fitRows(MAX_VISIBLE_ROWS, entries.size(),
-                2 * padY() + dp(style.headerHeightDp()) + dp(FOOTER_DP)
-                        + fixesHeight,
-                rowHeight(), metrics.viewHeight(), margin);
-        cardH = 2 * padY() + dp(style.headerHeightDp())
-                + visibleRows * rowHeight() + fixesHeight + dp(FOOTER_DP);
+                fixedHeight, rowHeight(), metrics.viewHeight(), margin);
+        cardH = fixedHeight + visibleRows * rowHeight();
         placeY(anchorTop, anchorBottom, margin, dp(GAP_DP), cardH,
                 metrics.viewHeight());
         placeX(margin, metrics);
     }
 
+    /**
+     * Replie le message de chaque diagnostic à la largeur de la carte
+     * (au plus {@value #MAX_MESSAGE_LINES} lignes, la dernière se
+     * termine par « … ») et fixe la hauteur UNIFORME des rangées : la
+     * plus haute des rangées — la fenêtre de rangées, le défilement
+     * et le toucher y gardent leur pas fixe.
+     *
+     * @param room la hauteur que la vue laisse aux rangées (px)
+     */
+    private void layoutRows(float room) {
+        float textWidth = Math.max(dp(60),
+                cardW - dp(ICON_DP) - 3 * dp(14) - dp(4));
+        float lineH = messageLineHeight();
+        float labelH = labelLineHeight();
+        // le plafond de lignes que la vue tient pour UNE rangée au moins
+        int cap = MAX_MESSAGE_LINES;
+        float overhead = 2 * dp(ROW_PAD_DP) + labelH;
+        while (cap > 2 && overhead + cap * lineH > room) {
+            cap--;
+        }
+        List<List<String>> all = new ArrayList<>();
+        int tallest = 1;
+        for (Entry entry : entries) {
+            List<String> lines = wrap(entry.message(), textWidth, cap);
+            all.add(lines);
+            tallest = Math.max(tallest, lines.size());
+        }
+        laidLines = all;
+        laidRowHeight = Math.max(dp(style.rowHeightDp() - 8),
+                overhead + tallest * lineH);
+    }
+
+    /** La hauteur d'une ligne de message (px). */
+    private float messageLineHeight() {
+        return textPaint.getTextSize() * 1.25f + dp(2);
+    }
+
+    /** La hauteur de la ligne du libellé de sévérité (px). */
+    private float labelLineHeight() {
+        return labelPaint.getTextSize() * 1.3f + dp(2);
+    }
+
+    /**
+     * Replie un texte à la largeur : aux sauts de ligne du message,
+     * puis aux espaces (au caractère quand un mot dépasse la ligne) ;
+     * le plafond coupe la queue, « … » la termine.
+     */
+    private List<String> wrap(String text, float width, int maxLines) {
+        List<String> lines = new ArrayList<>();
+        boolean cut = false;
+        for (String paragraph : text.split("\\r?\\n")) {
+            String rest = paragraph.strip();
+            while (!rest.isEmpty()) {
+                if (lines.size() >= maxLines) {
+                    cut = true;
+                    break;
+                }
+                if (textPaint.measureText(rest) <= width) {
+                    lines.add(rest);
+                    break;
+                }
+                int fit = textPaint.breakText(rest, true, width, null);
+                if (fit <= 0) {
+                    fit = 1;
+                }
+                int at = rest.lastIndexOf(' ', Math.min(fit, rest.length() - 1));
+                if (at <= 0 || fit >= rest.length()) {
+                    at = fit;
+                }
+                lines.add(rest.substring(0, at).stripTrailing());
+                rest = rest.substring(at).stripLeading();
+            }
+            if (cut) {
+                break;
+            }
+        }
+        if (lines.isEmpty()) {
+            lines.add("");
+        }
+        if (cut) {
+            int last = lines.size() - 1;
+            lines.set(last, ellipsizeTail(lines.get(last) + " \u2026",
+                    textPaint, width));
+        }
+        return lines;
+    }
+
     /** La hauteur d'une rangée : le style la porte, l'icône y respire. */
     @Override
     protected float rowHeight() {
-        return dp(style.rowHeightDp() - 8);
+        return laidRowHeight > 0.0f ? laidRowHeight
+                : dp(style.rowHeightDp() - 8);
     }
 
     /** Le compte des rangées vivantes. */
@@ -503,28 +628,80 @@ public final class DiagnosticCard extends ListCard {
         return widest + dp(ICON_DP) + dp(16) + 2 * dp(14);
     }
 
-    /** Une rangée : l'icône de sévérité au trait, le message replié. */
-    private void drawEntry(Canvas canvas, Entry entry, float top) {
+    /**
+     * Une rangée : l'icône de sévérité au trait, le libellé de
+     * sévérité teinté (Erreur, Avertissement, Information) puis le
+     * message replié sur ses lignes — un filet sépare deux rangées.
+     */
+    private void drawEntry(Canvas canvas, Entry entry, int index, float top) {
         float rowH = rowHeight();
-        float cy = top + rowH / 2.0f;
-        float baseline = top + rowH * 0.68f;
+        float padTop = dp(ROW_PAD_DP);
+        float labelH = labelLineHeight();
+        float iconCy = top + padTop + labelH / 2.0f;
         severityIcon.draw(canvas, entry.severity(),
-                poseX + dp(14) + dp(ICON_DP) / 2.0f, cy, dp(ICON_DP));
-        String message = ellipsizeHead(entry.message(), textPaint,
-                cardW - dp(ICON_DP) - 3 * dp(14));
-        canvas.drawText(message, poseX + dp(14) + dp(ICON_DP) + dp(8),
-                baseline, textPaint);
+                poseX + dp(14) + dp(ICON_DP) / 2.0f, iconCy, dp(ICON_DP) * 0.9f);
+        float textX = poseX + dp(14) + dp(ICON_DP) + dp(8);
+        labelPaint.setColor(severityIcon.inkOf(entry.severity()));
+        canvas.drawText(severityLabel(entry.severity()), textX,
+                top + padTop + labelH * 0.76f, labelPaint);
+        List<String> lines = index < laidLines.size()
+                ? laidLines.get(index) : List.of(entry.message());
+        float lineH = messageLineHeight();
+        float y = top + padTop + labelH;
+        for (String text : lines) {
+            canvas.drawText(text, textX, y + lineH * 0.78f, textPaint);
+            y += lineH;
+        }
+        if (index < entries.size() - 1) {
+            canvas.drawLine(poseX + dp(12), top + rowH - dp(0.5f),
+                    poseX + cardW - dp(12), top + rowH - dp(0.5f), rulePaint);
+        }
     }
 
-    /** Le pied de carte : le compte des diagnostics de la ligne. */
+    /** Le libellé de sévérité d'un diagnostic. */
+    private static String severityLabel(int severity) {
+        return switch (severity) {
+            case SEVERITY_ERROR -> "Erreur";
+            case SEVERITY_WARNING -> "Avertissement";
+            default -> "Information";
+        };
+    }
+
+    /** Le pied de carte : le compte des diagnostics de la ligne, par sévérité. */
     private void drawFooter(Canvas canvas, float footerTop) {
         float baseline = footerTop + dp(FOOTER_DP) * 0.66f;
-        String count = entries.size() == 1 ? "1 diagnostic"
-                : entries.size() + " diagnostics";
-        canvas.drawText(count, poseX + dp(14), baseline, footerPaint);
+        int errors = 0;
+        int warnings = 0;
+        int infos = 0;
+        for (Entry entry : entries) {
+            if (entry.severity() == SEVERITY_ERROR) {
+                errors++;
+            } else if (entry.severity() == SEVERITY_WARNING) {
+                warnings++;
+            } else {
+                infos++;
+            }
+        }
+        StringBuilder count = new StringBuilder();
+        appendCount(count, errors, "erreur", "erreurs");
+        appendCount(count, warnings, "avertissement", "avertissements");
+        appendCount(count, infos, "information", "informations");
+        canvas.drawText(count.toString(), poseX + dp(14), baseline, footerPaint);
         String hint = "toucher pour fermer";
-        canvas.drawText(hint,
-                poseX + cardW - dp(14) - footerPaint.measureText(hint),
-                baseline, footerPaint);
+        float hintW = footerPaint.measureText(hint);
+        canvas.drawText(hint, poseX + cardW - dp(14) - hintW, baseline,
+                footerPaint);
+    }
+
+    /** Ajoute « n mot » au compte du pied (rien quand n est nul). */
+    private static void appendCount(StringBuilder out, int n, String one,
+            String many) {
+        if (n <= 0) {
+            return;
+        }
+        if (out.length() > 0) {
+            out.append(" \u00B7 ");
+        }
+        out.append(n).append(' ').append(n == 1 ? one : many);
     }
 }
