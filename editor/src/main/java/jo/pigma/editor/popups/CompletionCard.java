@@ -1214,6 +1214,9 @@ public final class CompletionCard {
         if (editor == null) {
             return;
         }
+        if (editor.acceptCompletion(entry)) {
+            return;
+        }
         String text = !entry.insertText().isEmpty() ? entry.insertText()
                 : entry.name();
         editor.insertCompletion(text, entry.insertStart(), entry.insertEnd());

@@ -4450,6 +4450,44 @@ public final class EditorView extends View {
 
     private SuggestionProvider suggestionProvider;
 
+    /** Les caractères qui font naître la complétion sans mot tapé (membre, paquet, portée). */
+    private static final String SUGGESTION_TRIGGERS = ".";
+
+    /**
+     * Le GARDIEN DE L'ACCEPTATION d'un candidat : la façade du serveur
+     * y pose les remplacements du protocole (le texte propre, les
+     * imports automatiques) en UNE unité d'annulation.
+     */
+    public interface CompletionAcceptHandler {
+        /**
+         * @param entry le candidat choisi
+         * @return vrai quand le gardien l'a posé lui-même (le défaut se tait)
+         */
+        boolean accept(CompletionCard.Entry entry);
+    }
+
+    private CompletionAcceptHandler completionAcceptHandler;
+
+    /**
+     * Branche le gardien de l'acceptation (null : l'insertion par défaut).
+     *
+     * @param handler le gardien, ou null
+     */
+    public void setCompletionAcceptHandler(CompletionAcceptHandler handler) {
+        completionAcceptHandler = handler;
+    }
+
+    /**
+     * Le candidat choisi passe d'abord au gardien.
+     *
+     * @param entry le candidat
+     * @return vrai quand le gardien l'a posé
+     */
+    public boolean acceptCompletion(CompletionCard.Entry entry) {
+        return completionAcceptHandler != null
+                && completionAcceptHandler.accept(entry);
+    }
+
     /**
      * Branche le résolveur de documentation (null débranche : le
      * panneau vit de la documentation PORTÉE seule).
@@ -8851,6 +8889,14 @@ public final class EditorView extends View {
         }
         int caret = Math.min(selection.caret(), buffer.length());
         int wordStart = caretViewport.wordStartAt(caret);
+        // LE DÉCLENCHEUR « . » (le défaut du terrain : après un point,
+        // aucun mot n'est tapé — la complétion des membres et des
+        // paquets d'un import ne naissait jamais) : le serveur est
+        // questionné au curseur, le préfixe vide
+        if (wordStart < 0 && caret > 0 && suggestionProvider != null
+                && SUGGESTION_TRIGGERS.indexOf(buffer.charAt(caret - 1)) >= 0) {
+            wordStart = caret;
+        }
         if (wordStart < 0) {
             completionCard.set(List.of(), "");
             suggestionWordStart = -1;

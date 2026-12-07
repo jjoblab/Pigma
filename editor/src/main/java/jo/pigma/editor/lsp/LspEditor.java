@@ -181,6 +181,9 @@ public final class LspEditor {
     /** Le délai amorti du surlignage des occurrences (le curseur qui glisse ne questionne qu'à la pose). */
     private static final long HIGHLIGHT_SYNC_MS = 250L;
 
+    /** Le plafond de rangées que la carte de complétion reçoit d'un serveur. */
+    private static final int MAX_COMPLETION_ROWS = 300;
+
     /** La vue branchée (les fournisseurs y vivent, le tampon y dort). */
     private final EditorView view;
 
@@ -257,20 +260,191 @@ public final class LspEditor {
     private CompletionCard.Entry entryOf(jo.pigma.lsp.LspCompletionItem candidate) {
         int insertStart = -1;
         int insertEnd = -1;
+        // LE TEXTE POSÉ : le remplacement du serveur PRIME (son texte
+        // propre — le libellé « ArrayList - java.util » n'est pas ce
+        // qui s'écrit), puis le texte d'insertion, puis le texte de
+        // filtrage, le libellé en dernier
+        String insert = !candidate.insertText().isEmpty()
+                ? candidate.insertText() : candidate.filterKey();
         if (candidate.textEdit() != null) {
             TextBuffer buffer = view.getBuffer();
+            int caret = Math.min(view.getCaretOffset(), buffer.length());
             LspRange range = candidate.textEdit().range();
             int start = range.start().toOffset(buffer);
             int end = range.end().toOffset(buffer);
-            if (start >= 0 && end >= start && end <= buffer.length()) {
+            // LA PLAGE SUIT LA FRAPPE : le serveur a posé la plage au
+            // texte d'AVANT — les lettres tapées depuis (avant le
+            // curseur, sur la même ligne) en font partie
+            if (start >= 0 && end >= start && end < caret
+                    && buffer.lineOfOffset(end) == buffer.lineOfOffset(caret)) {
+                end = caret;
+            }
+            if (start >= 0 && end >= start && end <= buffer.length()
+                    && start <= caret) {
                 insertStart = start;
                 insertEnd = end;
+                insert = candidate.textEdit().newText();
             }
         }
         return new CompletionCard.Entry(candidate.label(), candidate.detail(),
                 kindOf(candidate.kind()), candidate.deprecated(),
                 candidate.documentation(), candidate.markdownDoc(),
-                candidate.insertText(), insertStart, insertEnd);
+                insert, insertStart, insertEnd);
+    }
+
+    /**
+     * Le candidat répond-il au préfixe tapé ? Le texte de FILTRAGE du
+     * serveur d'abord (le nom nu), le libellé ensuite ; quand la
+     * plage du serveur commence AVANT le mot (un import qualifié —
+     * {@code java.ut} — le mot tapé n'est que « ut »), le texte de la
+     * plage entière au curseur est le préfixe.
+     */
+    private boolean candidateMatches(jo.pigma.lsp.LspCompletionItem candidate,
+            String prefix, TextBuffer buffer, int caret) {
+        if (prefix.isEmpty()) {
+            return true;
+        }
+        String key = candidate.filterKey();
+        if (key.regionMatches(true, 0, prefix, 0, prefix.length())
+                || candidate.label().regionMatches(true, 0, prefix, 0,
+                        prefix.length())) {
+            return true;
+        }
+        jo.pigma.lsp.LspTextEdit edit = candidate.textEdit();
+        if (edit == null || caret > buffer.length()) {
+            return false;
+        }
+        int start = edit.range().start().toOffset(buffer);
+        if (start < 0 || start >= caret
+                || buffer.lineOfOffset(start) != buffer.lineOfOffset(caret)) {
+            return false;
+        }
+        String typed = buffer.getText(start, caret).toString();
+        return key.regionMatches(true, 0, typed, 0, typed.length())
+                || candidate.label().regionMatches(true, 0, typed, 0,
+                        typed.length());
+    }
+
+    /**
+     * LE CANDIDAT CHOISI se pose : le remplacement propre ET les
+     * remplacements additionnels du serveur (l'import automatique)
+     * en UNE unité d'annulation. Quand le serveur ne rend les
+     * additionnels qu'à la résolution (le cas des serveurs Java et
+     * Kotlin), le candidat se résout d'abord — la pose attend la
+     * réponse (une garde de 800 ms la rend sans, le texte qui a
+     * bougé entre-temps abandonne la pose).
+     *
+     * @param entry le candidat choisi dans la carte
+     * @return vrai quand la façade le pose elle-même
+     */
+    private boolean acceptCompletion(CompletionCard.Entry entry) {
+        if (!completionEnabled || session == null) {
+            return false;
+        }
+        jo.pigma.lsp.LspCompletionItem found = null;
+        synchronized (completionCache) {
+            for (jo.pigma.lsp.LspCompletionItem candidate : completionCache) {
+                if (candidate.label().equals(entry.name())) {
+                    found = candidate;
+                    break;
+                }
+            }
+        }
+        if (found == null) {
+            return false;
+        }
+        final jo.pigma.lsp.LspCompletionItem item = found;
+        boolean mayHaveImports = item.additionalTextEdits().isEmpty()
+                && capabilities.completionResolve();
+        if (!mayHaveImports) {
+            if (item.additionalTextEdits().isEmpty()) {
+                return false;
+            }
+            applyCompletion(item, entry);
+            return true;
+        }
+        final long revision = editRevision.get();
+        final java.util.concurrent.atomic.AtomicBoolean done =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable fallback = () -> {
+            if (done.compareAndSet(false, true)
+                    && revision == editRevision.get()) {
+                applyCompletion(item, entry);
+            }
+        };
+        view.postDelayed(fallback, 800L);
+        session.resolveCompletionItem(item).whenComplete((resolved, failure) ->
+                view.post(() -> {
+                    if (done.compareAndSet(false, true)
+                            && revision == editRevision.get()) {
+                        view.removeCallbacks(fallback);
+                        applyCompletion(resolved != null ? resolved : item,
+                                entry);
+                    }
+                }));
+        return true;
+    }
+
+    /**
+     * Pose le candidat : son texte sur sa plage, les remplacements
+     * additionnels dans le même lot ; le curseur finit après le texte
+     * posé (les ajouts AVANT lui — les imports — le décalent d'autant).
+     */
+    private void applyCompletion(jo.pigma.lsp.LspCompletionItem item,
+            CompletionCard.Entry entry) {
+        TextBuffer buffer = view.getBuffer();
+        int caret = Math.min(view.getCaretOffset(), buffer.length());
+        String text = !entry.insertText().isEmpty() ? entry.insertText()
+                : entry.name();
+        int start = entry.insertStart();
+        int end = entry.insertEnd();
+        if (start < 0 || end < start || end > buffer.length()) {
+            start = caret;
+            while (start > 0 && jo.pigma.editor.internal.view.CaretAndViewport
+                    .isWordChar(buffer.charAt(start - 1))) {
+                start--;
+            }
+            end = caret;
+        }
+        // les plages se prennent au texte AVANT toute pose (le protocole :
+        // les additionnels vivent dans le document d'avant)
+        List<int[]> spans = new ArrayList<>();
+        List<jo.pigma.lsp.LspTextEdit> edits = new ArrayList<>();
+        spans.add(new int[] {start, end});
+        edits.add(new jo.pigma.lsp.LspTextEdit(new LspRange(
+                LspPosition.ofOffset(buffer, start),
+                LspPosition.ofOffset(buffer, end)), text));
+        int shift = 0;
+        for (jo.pigma.lsp.LspTextEdit extra : item.additionalTextEdits()) {
+            int from = extra.range().start().toOffset(buffer);
+            int to = extra.range().end().toOffset(buffer);
+            boolean overlaps = from < end && to > start
+                    || (from == to && from >= start && from <= end);
+            if (from < 0 || to < from || to > buffer.length() || overlaps) {
+                continue;
+            }
+            spans.add(new int[] {from, to});
+            edits.add(extra);
+            if (to <= start) {
+                shift += extra.newText().length() - (to - from);
+            }
+        }
+        // la liste monte dans le texte (la pose se fait du dernier au
+        // premier) ; l'ordre d'arrivée départage deux ajouts au même point
+        Integer[] order = new Integer[edits.size()];
+        for (int at = 0; at < order.length; at++) {
+            order[at] = at;
+        }
+        java.util.Arrays.sort(order, (left, right) ->
+                Integer.compare(spans.get(left)[0], spans.get(right)[0]));
+        List<jo.pigma.lsp.LspTextEdit> sorted = new ArrayList<>();
+        for (Integer at : order) {
+            sorted.add(edits.get(at));
+        }
+        if (view.applyTextEdits(sorted)) {
+            view.caretTo(Math.min(view.getBuffer().length(),
+                    start + shift + text.length()));
+        }
     }
 
     /**
@@ -413,6 +587,9 @@ public final class LspEditor {
     /** Le report du changement de document vers le serveur (la synchronisation intégrale s'amortit). */
     private final Runnable documentSync = this::pushDocumentToServer;
 
+    /** Une édition attend son didChange (la demande de surlignage le vide avant de partir). */
+    private volatile boolean documentDirty;
+
     /**
      * La poignée de main a-t-elle ouvert le document ? La pompe de
      * synchronisation s'ignore tant que non (un didChange parti
@@ -485,9 +662,26 @@ public final class LspEditor {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
                 int insertedLength, int revision) {
+            // LE SURLIGNAGE NE SURVIT PAS À L'ÉDITION (le défaut du
+            // terrain : ses plages vivaient dans le texte d'AVANT et
+            // glissaient sous la frappe, puis la demande partait AVANT
+            // le didChange — réponse périmée — et le didChange les
+            // rangeait enfin : la teinte clignotait) : elles se
+            // rangent à la frappe, la réponse en vol se périme
+            if (!view.serverHighlights().isEmpty()) {
+                view.setServerHighlights(List.of());
+            }
+            highlightGeneration.incrementAndGet();
+            editRevision.incrementAndGet();
             scheduleDocumentSync();
         }
     };
+
+    /** Le compteur d'éditions (l'acceptation d'un candidat résolu s'abandonne si le texte a bougé). */
+    private final AtomicLong editRevision = new AtomicLong();
+
+    /** L'ancre du mot de la dernière demande de complétion (ligne:colonne de son début). */
+    private volatile String completionAnchor;
 
     /**
      * Attache la façade à une vue : l'écouteur du tampon s'y pose (il
@@ -820,6 +1014,7 @@ public final class LspEditor {
             view.removeCallbacks(highlightSync);
             view.setInfoProvider(null);
             view.setSuggestionProvider(null);
+            view.setCompletionAcceptHandler(null);
             view.setSignatureProvider(null);
             view.setDiagnosticProvider(null);
             view.setServerQuickActionProvider(null);
@@ -848,6 +1043,7 @@ public final class LspEditor {
         view.removeCallbacks(highlightSync);
         view.setInfoProvider(null);
         view.setSuggestionProvider(null);
+        view.setCompletionAcceptHandler(null);
         view.setSignatureProvider(null);
         view.setDiagnosticProvider(null);
         view.setServerQuickActionProvider(null);
@@ -1892,6 +2088,13 @@ public final class LspEditor {
                 || !capabilities.documentHighlight()) {
             return;
         }
+        // LE TEXTE D'ABORD : le didChange en attente part AVANT la
+        // question (le serveur répond sur le texte que l'œil voit — la
+        // réponse d'avant l'envoi portait des plages d'un texte périmé)
+        if (documentDirty) {
+            view.removeCallbacks(documentSync);
+            pushDocumentToServer();
+        }
         final long generation = highlightGeneration.incrementAndGet();
         LspPosition position = caretPosition();
         session.documentHighlight(uri, position).whenComplete((ranges, failure) ->
@@ -2073,52 +2276,72 @@ public final class LspEditor {
         // protocole y devient l'icône de la carte, l'ordre y trie (le
         // sortText prime, l'ordre d'arrivée sinon).
         view.setSuggestionProvider((prefix, line, column) -> {
-            if (!completionEnabled || session == null || prefix.isEmpty()) {
+            if (!completionEnabled || session == null) {
                 return List.of();
             }
-            if (!prefix.equals(completionPrefix)) {
+            TextBuffer text = view.getBuffer();
+            int startColumn = column - prefix.length();
+            // LE PRÉFIXE VIDE ne questionne qu'APRÈS UN POINT (membre,
+            // paquet d'un import) — ailleurs, rien à compléter
+            boolean afterTrigger = prefix.isEmpty() && startColumn > 0
+                    && text.charAt(text.getLineStart(line) + startColumn - 1) == '.';
+            if (prefix.isEmpty() && !afterTrigger) {
+                return List.of();
+            }
+            // L'ANCRE DU MOT : deux mots au préfixe égal (deux points
+            // différents) ne partagent jamais leur cache
+            String anchor = line + ":" + startColumn;
+            boolean sameWord = anchor.equals(completionAnchor);
+            if (!sameWord || !prefix.equals(completionPrefix)) {
                 final String asked = prefix;
-                // le préfixe EXTEND le dernier reçu ? Le cache reste
-                // UNE BONNE INDICATION (la leçon de l'index local :
-                // un index périmé vaut mieux qu'une carte vide) — le
-                // filtrage local ci-dessous l'exploite. Un préfixe qui
-                // RACCOURCIT ou saute (retour arrière, autre mot)
-                // invalide la clef : une requête neuve part, le cache
-                // filtré tient l'attente.
-                boolean extendsCache = completionPrefix != null
+                final String askedAnchor = anchor;
+                // le préfixe EXTEND le dernier reçu, sur le MÊME mot ? Le
+                // cache reste UNE BONNE INDICATION (la leçon de l'index
+                // local : un index périmé vaut mieux qu'une carte vide) —
+                // le filtrage local ci-dessous l'exploite. Un préfixe qui
+                // RACCOURCIT ou saute (retour arrière, autre mot) invalide
+                // la clef : une requête neuve part.
+                boolean extendsCache = sameWord && completionPrefix != null
                         && prefix.length() > completionPrefix.length()
                         && prefix.startsWith(completionPrefix);
                 completionPrefix = prefix;
-                final boolean keepCache = extendsCache;
+                completionAnchor = anchor;
                 session.completion(documentUri, new LspPosition(line, column))
                         .whenComplete((candidates, failure) -> {
-                            if (asked.equals(completionPrefix) && candidates != null) {
+                            if (asked.equals(completionPrefix)
+                                    && askedAnchor.equals(completionAnchor)
+                                    && candidates != null) {
                                 completionCache.clear();
                                 completionCache.addAll(candidates);
                                 view.post(view::invalidate);
                             }
                         });
-                if (!keepCache) {
+                if (!extendsCache) {
                     return List.of();
                 }
             }
-            // le filtrage CÔTÉ CLIENT (prefixMatches à la référence) :
-            // le candidat dont le nom commence par le préfixe vit,
-            // l'autre attend la réponse — la liste ne se vide jamais
-            // au fil de la frappe ; l'ORDRE du serveur y demeure (le
-            // sortText prime, l'ordre d'arrivée sinon)
+            // le filtrage CÔTÉ CLIENT : le texte de filtrage du serveur,
+            // le libellé, puis le texte de la plage entière (l'import
+            // qualifié) ; l'ORDRE du serveur y demeure (le sortText
+            // prime, l'ordre d'arrivée sinon)
+            int caret = Math.min(view.getCaretOffset(), text.length());
             List<CompletionCard.Entry> filtered = new ArrayList<>();
-            List<jo.pigma.lsp.LspCompletionItem> sorted =
-                    new ArrayList<>(completionCache);
+            List<jo.pigma.lsp.LspCompletionItem> sorted;
+            synchronized (completionCache) {
+                sorted = new ArrayList<>(completionCache);
+            }
             sorted.sort(LspEditor::completionOrder);
             for (jo.pigma.lsp.LspCompletionItem candidate : sorted) {
-                if (candidate.label().regionMatches(true, 0, prefix, 0,
-                        prefix.length())) {
+                if (candidateMatches(candidate, prefix, text, caret)) {
                     filtered.add(entryOf(candidate));
+                    if (filtered.size() >= MAX_COMPLETION_ROWS) {
+                        break;
+                    }
                 }
             }
             return filtered;
         });
+        view.setCompletionAcceptHandler(this::acceptCompletion);
         // LE RÉSOLVEUR DE DOCUMENTATION (la suite de D-P2) : le
         // candidat CHOISI se documente à la demande — le
         // completionItem/resolve du protocole y répond (la capacité se
@@ -2381,6 +2604,7 @@ public final class LspEditor {
     }
 
     private void pushDocumentToServer() {
+        documentDirty = false;
         if (session != null && uri != null && documentOpened
                 && connectionStatus == ConnectionStatus.CONNECTED) {
             // la voie du registre : le document synchronisé au SHARED
@@ -2393,11 +2617,9 @@ public final class LspEditor {
                 session.didChange(uri, view.getBuffer().toString());
             }
             resetProviders();
-            // les plages surlignées vivaient dans le document d'avant :
-            // elles se rangent (les positions ne valent plus), la
-            // demande amortie en repose des fraîches quand le serveur sait
-            view.setServerHighlights(List.of());
-            scheduleHighlightSync();
+            // le surlignage se range à la frappe (le tampon), la demande
+            // amortie en repose des fraîches : le didChange part avant
+            // elle (pushHighlightToServer le vide d'abord)
             // la pompe du document suit la synchronisation : les
             // symboles, les indices, les plis, les jetons sémantiques
             // décrivent le document d'APRÈS
@@ -2411,6 +2633,7 @@ public final class LspEditor {
         if (session == null) {
             return;
         }
+        documentDirty = true;
         view.removeCallbacks(documentSync);
         view.postDelayed(documentSync, DOCUMENT_SYNC_MS);
     }
@@ -2418,6 +2641,7 @@ public final class LspEditor {
     /** Les caches et les avis en vol se rangent (le document a changé, la réponse d'avant ne vaut plus). */
     private void resetProviders() {
         completionPrefix = null;
+        completionAnchor = null;
         completionCache.clear();
         signatureGeneration.incrementAndGet();
         signatureCaret = -1;

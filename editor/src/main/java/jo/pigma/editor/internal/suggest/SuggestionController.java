@@ -60,8 +60,11 @@ public final class SuggestionController {
         CompletionCard card = host.completionCard();
         TextBuffer buffer = host.buffer();
         String prefix = buffer.getText(wordStart, caret).toString();
-        List<CompletionCard.Entry> merged = new ArrayList<>(
-                localCompletionEntries(prefix, caret));
+        // (le préfixe vide — après un « . » — ne propose aucun mot-clé
+        // local : seul le serveur sait ce que le point ouvre)
+        List<CompletionCard.Entry> merged = prefix.isEmpty()
+                ? new ArrayList<>()
+                : new ArrayList<>(localCompletionEntries(prefix, caret));
         SuggestionProvider provider = host.suggestionProvider();
         if (provider != null) {
             int line = buffer.lineOfOffset(caret);

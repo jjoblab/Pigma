@@ -65,7 +65,8 @@ public final class LspCompletionItem {
     private LspCompletionItem(String label, int kind, String detail,
             String documentation, boolean markdownDoc, String insertText,
             LspTextEdit textEdit, List<LspTextEdit> additionalTextEdits,
-            String sortText, boolean deprecated, CompletionItem raw) {
+            String sortText, String filterText, boolean deprecated,
+            CompletionItem raw) {
         this.label = label;
         this.kind = kind;
         this.detail = detail;
@@ -75,6 +76,7 @@ public final class LspCompletionItem {
         this.textEdit = textEdit;
         this.additionalTextEdits = additionalTextEdits;
         this.sortText = sortText;
+        this.filterText = filterText;
         this.deprecated = deprecated;
         this.raw = raw;
     }
@@ -110,6 +112,7 @@ public final class LspCompletionItem {
                 edit,
                 editsOf(item.getAdditionalTextEdits()),
                 text(item.getSortText()),
+                text(item.getFilterText()),
                 Boolean.TRUE.equals(item.getDeprecated()),
                 item);
     }
@@ -132,6 +135,14 @@ public final class LspCompletionItem {
         String freshDoc = documentationText(doc);
         boolean markdown = doc != null && doc.isRight()
                 && doc.getRight() != null && "markdown".equals(doc.getRight().getKind());
+        // LA RÉSOLUTION APPORTE SOUVENT LES IMPORTS : les serveurs
+        // (jdtls, kotlin-language-server…) ne calculent les
+        // additionalTextEdits — l'import automatique — qu'au
+        // completionItem/resolve ; le candidat résolu les rend
+        List<LspTextEdit> freshAdditional = additionalTextEdits.isEmpty()
+                ? editsOf(resolved.getAdditionalTextEdits())
+                : additionalTextEdits;
+        LspTextEdit freshEdit = textEdit != null ? textEdit : editOf(resolved);
         return new LspCompletionItem(
                 label,
                 kind,
@@ -139,14 +150,14 @@ public final class LspCompletionItem {
                 documentation.isEmpty() ? freshDoc : documentation,
                 documentation.isEmpty() ? markdown : markdownDoc,
                 insertText,
-                textEdit,
-                additionalTextEdits,
+                freshEdit,
+                freshAdditional,
                 sortText,
+                filterText,
                 deprecated,
                 raw);
     }
 
-    /** Le libellé du candidat. */
     public String label() {
         return label;
     }
@@ -191,6 +202,17 @@ public final class LspCompletionItem {
         return sortText;
     }
 
+    /**
+     * Le texte de FILTRAGE : ce que le préfixe tapé doit commencer
+     * (le serveur y dit le nom nu quand son libellé porte un
+     * complément — « ArrayList - java.util »), le libellé sinon.
+     *
+     * @return le texte de filtrage, jamais vide
+     */
+    public String filterKey() {
+        return filterText.isEmpty() ? label : filterText;
+    }
+
     /** Le candidat est-il obsolète ? */
     public boolean deprecated() {
         return deprecated;
@@ -227,8 +249,12 @@ public final class LspCompletionItem {
     private static LspTextEdit editOf(CompletionItem item) {
         Either<TextEdit, InsertReplaceEdit> edit = item.getTextEdit();
         if (edit == null || edit.isLeft()) {
-            return edit == null || edit.getLeft() == null ? null
-                    : LspTextEdit.fromLsp(edit.getLeft());
+            if (edit == null || edit.getLeft() == null) {
+                return null;
+            }
+            LspTextEdit plain = LspTextEdit.fromLsp(edit.getLeft());
+            return new LspTextEdit(plain.range(),
+                    plainOf(plain.newText(), item.getInsertTextFormat()));
         }
         InsertReplaceEdit both = edit.getRight();
         if (both == null) {
@@ -236,7 +262,7 @@ public final class LspCompletionItem {
         }
         org.eclipse.lsp4j.Range range = both.getReplace() != null
                 ? both.getReplace() : both.getInsert();
-        String newText = both.getNewText() == null ? "" : both.getNewText();
+        String newText = plainOf(both.getNewText(), item.getInsertTextFormat());
         return range == null ? null
                 : new LspTextEdit(LspRange.fromLsp(range), newText);
     }
@@ -263,13 +289,73 @@ public final class LspCompletionItem {
     private static String insertionText(CompletionItem item) {
         InsertTextFormat format = item.getInsertTextFormat();
         String plain = item.getInsertText();
-        if (plain != null && (format == null || format == InsertTextFormat.PlainText)) {
-            return plain;
+        if (plain != null && !plain.isEmpty()) {
+            return plainOf(plain, format);
         }
         String fromEdit = item.getTextEditText();
-        if (fromEdit != null && (format == null || format == InsertTextFormat.PlainText)) {
-            return fromEdit;
+        if (fromEdit != null && !fromEdit.isEmpty()) {
+            return plainOf(fromEdit, format);
         }
         return "";
+    }
+
+    /**
+     * Le texte posé en CLAIR : un gabarit du protocole (Snippet)
+     * perd ses champs — {@code ${1:nom}} devient {@code nom},
+     * {@code $1}, {@code $0} et {@code ${1}} disparaissent, les
+     * échappements ({@code \\$}, {@code \\}}, {@code \\\\}) se rendent ; un
+     * texte brut passe tel quel (un « $ » de texte brut reste).
+     */
+    static String plainOf(String value, InsertTextFormat format) {
+        if (value == null) {
+            return "";
+        }
+        if (format != InsertTextFormat.Snippet) {
+            return value;
+        }
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        while (at < value.length()) {
+            char c = value.charAt(at);
+            if (c == '\\' && at + 1 < value.length()
+                    && "$}\\".indexOf(value.charAt(at + 1)) >= 0) {
+                out.append(value.charAt(at + 1));
+                at += 2;
+            } else if (c == '$' && at + 1 < value.length()
+                    && Character.isDigit(value.charAt(at + 1))) {
+                at++;
+                while (at < value.length() && Character.isDigit(value.charAt(at))) {
+                    at++;
+                }
+            } else if (c == '$' && at + 1 < value.length()
+                    && value.charAt(at + 1) == '{') {
+                int close = at + 2;
+                int depth = 1;
+                while (close < value.length() && depth > 0) {
+                    char d = value.charAt(close);
+                    if (d == '\\') {
+                        close++;
+                    } else if (d == '{') {
+                        depth++;
+                    } else if (d == '}') {
+                        depth--;
+                    }
+                    close++;
+                }
+                String inner = value.substring(at + 2,
+                        Math.max(at + 2, Math.min(close - 1, value.length())));
+                int colon = inner.indexOf(':');
+                boolean numbered = !inner.isEmpty()
+                        && Character.isDigit(inner.charAt(0));
+                if (numbered && colon >= 0) {
+                    out.append(plainOf(inner.substring(colon + 1), format));
+                }
+                at = close;
+            } else {
+                out.append(c);
+                at++;
+            }
+        }
+        return out.toString();
     }
 }

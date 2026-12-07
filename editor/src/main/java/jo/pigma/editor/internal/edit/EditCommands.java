@@ -182,7 +182,9 @@ public final class EditCommands {
         }
         int to = end >= from && end <= host.buffer().length() ? end
                 : Math.min(host.caret(), host.buffer().length());
-        if (to > from) {
+        // (la plage VIDE s'insère aussi : après un « . », aucun préfixe
+        // n'est tapé — le candidat se pose au curseur)
+        if (to >= from) {
             host.setPendingEditLabel("complétion");
             applyEdit(from, to, candidate);
         }
