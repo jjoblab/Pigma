@@ -1,6 +1,6 @@
 # Audit du noyau et de la coloration — mission 2
 
-Brananche : `audit-2` (rebasée puis fusionnée sur `main`).
+Branche : `audit-2` (rebasée puis fusionnée sur `main`).
 Portée : `core`, `syntax`, `editor` (hors `lsp/` et `editor/.../lsp/`,
 touchés par l'agent parallèle ; aucun des correctifs ci-dessous n'y
 touche). Code, commentaires et messages de commit en français.
@@ -157,9 +157,12 @@ de tests.
 
 ## Jeu de tests final
 
-`./gradlew test :sample:testDebugUnitTest` : résultat complet dans le
-rapport de session (tâches vertes : core, syntax, editor, analysis,
-lsp, sample).
+`./gradlew test :sample:testDebugUnitTest` (tous les modules) :
+**906 tests, 0 échec, 6 ignorés** (les 6 marques @Ignore préexistantes
+du dépôt : aucun test existant n'a été désactivé ni affaibli ; les
+nouveaux bancs comptent dedans — CrlfBoundaryTest,
+SyntaxIncrementalFuzzTest, CoreFuzzTest, SearchReplaceIT,
+CaretOutsidePairIT, plus les vérifications du harnais réel).
 
 ## Commits (branche `audit-2`, puis `main`)
 
@@ -173,3 +176,5 @@ lsp, sample).
    (point 5).
 5. `fix(editor)` — le fond démarre à l'ouverture du document ;
    recherche/remplacement éprouvés (kick + SearchReplaceIT).
+6. `fix(syntax)` — la montre du premier lexage se pose aussi au fil
+   de fond (le harnais l'épingle).
