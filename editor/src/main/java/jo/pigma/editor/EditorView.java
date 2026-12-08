@@ -1894,6 +1894,16 @@ public final class EditorView extends View {
     }
 
     /**
+     * La carte de retour git (le harnais y lit l'état de la carte
+     * de restauration de l'étirement touché à la bande).
+     *
+     * @return la carte, jamais null
+     */
+    public RevertCard revertCard() {
+        return revertCard;
+    }
+
+    /**
      * La carte d'actions rapides (l'ampoule de la gouttière — le
      * harnais la lit).
      *
@@ -11312,6 +11322,45 @@ public final class EditorView extends View {
      */
     public float harnessScrollX() {
         return scrollX;
+    }
+
+    /**
+     * Le centre de la colonne de la barre de changement (le harnais
+     * y lit la géométrie de la bande peinte et de sa zone tactile).
+     *
+     * @return l'abscisse du centre de la bande (px)
+     */
+    public float harnessStripeCenterX() {
+        return columns.stripeCenter(lineNumbersEnabled);
+    }
+
+    /**
+     * Le bord gauche de la zone tactile de la barre de changement
+     * (le harnais y vise le doigt qui ouvre la carte de retour).
+     *
+     * @return l'abscisse du bord gauche (px)
+     */
+    public float harnessStripeTouchLeftX() {
+        return columns.stripeTouchLeft(lineNumbersEnabled);
+    }
+
+    /**
+     * Le bord droit de la zone tactile de la barre de changement.
+     *
+     * @return l'abscisse du bord droit (px)
+     */
+    public float harnessStripeTouchRightX() {
+        return columns.stripeTouchRight(lineNumbersEnabled);
+    }
+
+    /**
+     * Le texte du presse-papiers (le harnais y lit la copie posée —
+     * « Tout sélectionner » ne doit rien y poser).
+     *
+     * @return le texte, null pour vide
+     */
+    public String harnessClipboardText() {
+        return clipboardText();
     }
 
     /**
