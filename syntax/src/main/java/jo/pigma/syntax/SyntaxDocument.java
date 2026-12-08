@@ -431,6 +431,7 @@ public final class SyntaxDocument implements TextListener {
             }
             int state = offset == 0
                     ? slice.startState() : lines[from - 1].endState();
+            long begin = System.nanoTime();
             for (int i = 0; i < available; i++) {
                 int line = from + i;
                 lines[line] = entries[offset + i];
@@ -440,6 +441,14 @@ public final class SyntaxDocument implements TextListener {
                 state = entries[offset + i].endState();
             }
             lexedUpto = from + available;
+            // la montre du PREMIER lexage se pose aussi au fil de fond
+            // (le kick de l'ouverture y lexe tout AVANT la première
+            // trame : le chemin à la demande ne passerait plus, la
+            // métrique resterait muette — le harnais l'épingle)
+            if (!measuredFirstRequest) {
+                measuredFirstRequest = true;
+                firstLexNanos = System.nanoTime() - begin;
+            }
             return available;
         }
     }
