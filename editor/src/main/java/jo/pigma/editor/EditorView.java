@@ -854,7 +854,7 @@ public final class EditorView extends View {
     private String changeBase;
 
     /** Les étirements changés contre la référence, peints à l'interstice. */
-    private List<LineChange> changeStretches = List.of();
+    private volatile List<LineChange> changeStretches = List.of();
 
     /** LE BLAME D'UNE LIGNE DE LA RÉFÉRENCE : l'hôte le lit à son
      * dépôt (l'auteur, l'âge, le récit du geste) — la vue le pose
@@ -899,6 +899,19 @@ public final class EditorView extends View {
 
     /** Le recalcul différé des étirements (la pause de frappe l'arme). */
     private final Runnable changeRecompute = this::recomputeChangeStretches;
+
+    /** LE FIL DU DIFF des étirements : le diff de la pause de frappe
+     * y court (mesuré : 5-25 ms sur 50 000 lignes — un à deux
+     * cadres de retard au fil de la trame) ; la publication ne rend
+     * que si la révision du tampon n'a pas bougé (la frappe suivante
+     * l'invalide, la porte suivante la remplace). */
+    private final java.util.concurrent.ExecutorService changeDiffExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(
+                    runnable -> {
+                        Thread thread = new Thread(runnable, "change-diff");
+                        thread.setDaemon(true);
+                        return thread;
+                    });
 
     /** La minimap — la carte du document au bord droit, ses pastilles d'annulation en tête. */
     private Minimap minimap;
@@ -1246,7 +1259,12 @@ public final class EditorView extends View {
         search = new SearchController(new SearchController.Host() {
             @Override
             public CharSequence documentText() {
-                return buffer.getText(0, buffer.length());
+                // le tampon RENDU DIRECTEMENT : le chercheur y lit
+                // caractère à caractère (le fil de la vue, celui-là
+                // même qui édite — aucune course) ; la copie intégrale
+                // de getText (mesurée : 1-8 ms sur 50 000 lignes à
+                // chaque recalcul de la recherche) ne se paie plus
+                return buffer;
             }
 
             @Override
@@ -3292,11 +3310,15 @@ public final class EditorView extends View {
     }
 
     /**
-     * Recalcule les étirements contre la référence : le diff court à
-     * la pause de frappe, au fil de la trame — il ne cède jamais la
-     * main (la révision ne peut y changer sous lui) et ne s'endette
-     * jamais (les portes le bornent : le hors normes ne diff pas,
-     * l'intervalle démesuré se dit remplacé).
+     * Recalcule les étirements contre la référence : la pause de
+     * frappe y prend le texte ET la révision (au fil de la trame),
+     * le DIFF court au fil d'arrière-plan (mesuré : 5-25 ms sur
+     * 50 000 lignes au fil de la trame — un à deux cadres de retard
+     * y vivaient) ; la publication ne rend que si la révision n'a
+     * pas bougé (la frappe suivante l'invalide : la publication
+     * s'annule, la pause suivante remettra le couvert). Les portes
+     * restent (le hors normes ne diff pas, l'intervalle démesuré se
+     * dit remplacé).
      */
     private void recomputeChangeStretches() {
         if (changeBase == null || buffer == null
@@ -3308,10 +3330,21 @@ public final class EditorView extends View {
             }
             return;
         }
-        String text = buffer.getText(0, buffer.length());
-        changeStretches = LineDiffer.lineChanges(
-                changeBase, text, CHANGE_MAX_EDITS);
-        invalidate();
+        final String text = buffer.getText(0, buffer.length());
+        final String base = changeBase;
+        final int revision = buffer.getRevision();
+        changeDiffExecutor.execute(() -> {
+            final List<LineChange> stretches = LineDiffer.lineChanges(
+                    base, text, CHANGE_MAX_EDITS);
+            post(() -> {
+                // la révision a bougé pendant le diff : la frappe
+                // suivante a replanifié, cette publication se jette
+                if (buffer != null && buffer.getRevision() == revision) {
+                    changeStretches = stretches;
+                    invalidate();
+                }
+            });
+        });
     }
 
     /**
@@ -11315,6 +11348,31 @@ public final class EditorView extends View {
     }
 
     /**
+     * LE HARNAIS ATTEND LE DIFF D'ARRIÈRE-PLAN : les étirements de
+     * changement se calculent hors du fil de la trame (le relevé de
+     * performance) — le scénario y attend que la publication rende.
+     *
+     * @param expected le compte d'étirements attendu
+     * @param timeoutMillis la patience (ms)
+     * @return vrai quand le compte attendu est publié
+     */
+    public boolean harnessAwaitChangeStretches(int expected, long timeoutMillis) {
+        long deadline = System.currentTimeMillis() + timeoutMillis;
+        while (System.currentTimeMillis() < deadline) {
+            if (changeStretches.size() == expected) {
+                return true;
+            }
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return changeStretches.size() == expected;
+    }
+
+    /**
      * Le défilement horizontal (le harnais y lit le geste à deux
      * axes et le pincement qui décale la colonne).
      *
@@ -11456,6 +11514,9 @@ public final class EditorView extends View {
     protected void onDetachedFromWindow() {
         // annulation douce : la tranche en cours finit, le fil s'arrête
         backgroundFill.stop();
+        // le fil du diff s'arrête : sa publication (post) ne tirera
+        // plus hors fenêtre — le handler de la vue est mort avec elle
+        changeDiffExecutor.shutdownNow();
         // la minuterie de complétion n'a plus d'écran (§9) : son
         // rappel ne tirera pas hors fenêtre
         removeCallbacks(completionIdleClose);

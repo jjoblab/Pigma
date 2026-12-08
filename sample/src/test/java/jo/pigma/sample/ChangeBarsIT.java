@@ -69,20 +69,43 @@ public final class ChangeBarsIT {
                 editor.onCreateInputConnection(new EditorInfo());
         connection.commitText("int neuf = 9;\n", 1);
         // le différé ne court pas à chaque caractère : la PAUSE passée,
-        // la file s'y vide
+        // la file s'y vide — le diff court au fil d'arrière-plan, le
+        // harnais y attend sa publication
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
-        assertEquals(1, editor.changeStretchCount());
+        assertTrue("la barre vit à la pause (publication du diff)",
+                awaitStretches(1));
         // la référence re-posée au texte courant : plus rien ne se peint
         editor.setChangeBase(editor.getBuffer().toString());
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
-        assertEquals(0, editor.changeStretchCount());
+        assertTrue("la référence re-posée éteint tout (publication)",
+                awaitStretches(0));
         // la référence meurt avec son document : l'autre texte n'en
         // porte plus
         editor.setLanguage(Languages.JAVA, "class Autre {}\n");
         assertEquals(0, editor.changeStretchCount());
         editor.setChangeBase("class Autre {}\nneuf\n");
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
-        assertEquals(1, editor.changeStretchCount());
+        assertTrue("la barre vit sur l'autre document",
+                awaitStretches(1));
+    }
+
+
+    /** Attend la publication du diff d'arrière-plan (le looper pompé). */
+    private boolean awaitStretches(int expected) {
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            if (editor.changeStretchCount() == expected) {
+                return true;
+            }
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return editor.changeStretchCount() == expected;
     }
 
     private static EditorView findEditor(View root) {

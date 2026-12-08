@@ -129,8 +129,9 @@ public final class GutterChangeBarsIT {
         connection.commitText("int neuf = 9;\n", 1);
         pause();
         frame();
-        assertEquals("la barre vit à la pause (pré-requis)",
-                1, editor.changeStretchCount());
+        assertTrue("la barre vit à la pause (publication du diff)",
+                awaitStretches(1));
+        frame();
         // le pixel de la bande : le centre de la colonne de bande
         float stripeX = editor.harnessStripeCenterX();
         int added = surface.getPixel((int) stripeX,
@@ -208,8 +209,9 @@ public final class GutterChangeBarsIT {
         connection.commitText("int neuf = 9;\n", 1);
         pause();
         frame();
-        assertEquals("la barre vit (pré-requis)", 1,
-                editor.changeStretchCount());
+        assertTrue("la barre vit (publication du diff)",
+                awaitStretches(1));
+        frame();
         float stripeX = editor.harnessStripeCenterX();
         // le pincement : deux doigts qui s'écartent (le zoom avant),
         // centrés sur la bande
@@ -268,8 +270,9 @@ public final class GutterChangeBarsIT {
                 editor.onCreateInputConnection(new EditorInfo());
         connection.commitText("int neuf = 9;\n", 1);
         pause();
-        assertEquals("la barre vit (pré-requis)", 1,
-                editor.changeStretchCount());
+        assertTrue("la barre vit (publication du diff)",
+                awaitStretches(1));
+        frame();
         // le tap juste HORS la zone (à gauche) : rien ne s'ouvre
         float zoneLeft = editor.harnessStripeTouchLeftX();
         float zoneRight = editor.harnessStripeTouchRightX();
@@ -353,6 +356,25 @@ public final class GutterChangeBarsIT {
             }
         }
         return null;
+    }
+
+
+    /** Attend la publication du diff d'arrière-plan (le looper pompé). */
+    private boolean awaitStretches(int expected) {
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (System.currentTimeMillis() < deadline) {
+            idle();
+            if (editor.changeStretchCount() == expected) {
+                return true;
+            }
+            try {
+                Thread.sleep(10L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return editor.changeStretchCount() == expected;
     }
 
     private static EditorView findEditor(View root) {
