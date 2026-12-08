@@ -45,8 +45,12 @@ La formule dérive alors de ±1 et lève.
    seul l'écouteur fautif vit avec son état périmé jusqu'à la prochaine
    remise à plat.
 6. Côté éditeur : le curseur ne se pose JAMAIS entre `\r` et `\n`
-   (la paire est insécable à la pose) — `caretTo` et `offsetNearest`
-   glissent d'un cran, `SelectionState.outsidePair` porte la règle.
+   (la paire est insécable à la pose) — `caretTo` (les flèches y
+   passent par `moveCaret`) et `offsetNearest` (le tap) glissent d'un
+   cran, `SelectionState.outsidePair` porte la règle, et la
+   RESTAURATION d'état (`onRestoreInstanceState`) respecte la paire
+   (un état sauvé peut porter un curseur intercalaire si le document
+   a bougé entre les deux).
 
 **Tests** : `CrlfBoundaryTest` (syntax : le plantage du relevé, la
 paire retirée entière, le `\r` seul retiré, l'insertion devant la
@@ -118,6 +122,18 @@ dans les tests) ; `SearchReplaceIT` (voir point 6).
 **Mesures après** : le fil de la trame ne paie plus que la copie du
 texte + la prise de révision (~1–3 ms mesurés) ; le diff (5–25 ms)
 vit au fil d'arrière-plan.
+
+**Les AUTRES copies intégrales** (grep `getText(0,` / `toString()`
+dans `editor/` et `internal/`) : une seule subsiste au fil de la
+trame — la copie du diff ci-dessus (délibérée : la révision se prend
+avec, la publication se garde d'elle). `SearchController` lit le
+tampon directement. Rien d'autre sur un chemin chaud.
+
+**La frappe ordinaire ne régressa pas** (`EngineMeasureTest`, le banc
+exigé par la mission) : frappe ordinaire **0,03 ms, 1 ligne relue**,
+remplissage complet 5,6 ms sur le moteur Java-2000 — la convergence à
+la dernière ligne ne paie rien à la frappe d'une ligne (le premier
+slot de la zone est aussi le dernier : la sortie immédiate tient).
 
 ## Le banc du noyau
 

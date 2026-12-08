@@ -11583,6 +11583,15 @@ public final class EditorView extends View {
         super.onRestoreInstanceState(saved.getSuperState());
         int length = buffer.length();
         int caret = clamp(saved.caret, 0, length);
+        // LA RESTAURATION RESPECTE LA PAIRE : un état sauvé peut porter
+        // un curseur dans l'intercalaire d'un « \r\n » né entre la
+        // sauvegarde et la restauration (le document a bougé) — la paire
+        // reste insécable, le curseur glisse après elle
+        if (caret > 0 && caret < length
+                && buffer.charAt(caret - 1) == '\r'
+                && buffer.charAt(caret) == '\n') {
+            caret++;
+        }
         int anchor = saved.anchor;
         if (anchor > length) {
             anchor = -1;

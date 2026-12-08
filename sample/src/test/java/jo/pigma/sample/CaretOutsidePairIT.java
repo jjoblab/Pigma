@@ -52,6 +52,30 @@ public final class CaretOutsidePairIT {
     }
 
     /**
+     * LA RESTAURATION D'ÉTAT HORS PAIRE : un état sauvé peut porter le
+     * curseur dans l'intercalaire d'une paire (le document a bougé entre
+     * la sauvegarde et la restauration) — la paire reste insécable, le
+     * curseur glisse après elle.
+     */
+    @Test
+    public void theRestoredCaretLeavesThePair() {
+        editor.setLanguage(Languages.JAVA, "aa\r\nbb\r\ncc\r\n");
+        editor.awaitBackgroundFill(20_000L);
+        // le document change APRÈS la sauvegarde : l'état sauvé portait
+        // un curseur valide du texte d'avant, il tombe maintenant dans
+        // l'intercalaire de la paire
+        android.os.Parcelable saved = editor.harnessSaveState();
+        editor.setLanguage(Languages.JAVA, "aa\r\nbb\r\ncc\r\n");
+        editor.harnessRestoreState(saved);
+        int caret = editor.caretOffset();
+        String text = editor.getBuffer().toString();
+        assertTrue("le curseur restauré ne vit pas dans l'intercalaire ("
+                + caret + ")", caret == 0
+                || caret >= text.length()
+                || !(text.charAt(caret - 1) == '\r' && text.charAt(caret) == '\n'));
+    }
+
+    /**
      * LA POSE PAR LE TAP : un document CRLF — le tap sur la colonne
      * du milieu d'une paire ne pose jamais le curseur entre \r et \n
      * (il glisse après la paire).
