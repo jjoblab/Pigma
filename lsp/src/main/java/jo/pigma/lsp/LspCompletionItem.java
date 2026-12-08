@@ -56,6 +56,9 @@ public final class LspCompletionItem {
     /** L'ordre du serveur (vide : le libellé). */
     private final String sortText;
 
+    /** Le texte de filtrage (vide : le libellé). */
+    private final String filterText;
+
     /** Le candidat est-il obsolète (le barré de la carte) ? */
     private final boolean deprecated;
 

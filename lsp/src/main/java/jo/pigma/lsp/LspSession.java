@@ -477,7 +477,13 @@ public final class LspSession {
         // pose les remplacements) — sans lui les correctifs par commande
         // des serveurs réels (jdtls…) ne font rien ; executeCommand aussi
         workspace.setApplyEdit(true);
-        workspace.setWorkspaceEdit(new org.eclipse.lsp4j.WorkspaceEditCapabilities(true));
+        org.eclipse.lsp4j.WorkspaceEditCapabilities workspaceEdit =
+                new org.eclipse.lsp4j.WorkspaceEditCapabilities();
+        // documentChanges : la forme des remplacements du protocole que
+        // le client lit (la clé « changes » seule ne porte pas les
+        // versions de document)
+        workspaceEdit.setDocumentChanges(Boolean.TRUE);
+        workspace.setWorkspaceEdit(workspaceEdit);
         workspace.setExecuteCommand(
                 new org.eclipse.lsp4j.ExecuteCommandCapabilities(false));
         org.eclipse.lsp4j.WindowClientCapabilities window =
@@ -1385,7 +1391,7 @@ public final class LspSession {
 
         private final Listener listener;
 
-        /** Les diagnostics d'origine du dernier avis du serveur, par document (la session les lit). */
+        /** Les diagnostics d'origine du dernier avis du serveur, par document (la façade les lit). */
         private final java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics =
                 new java.util.concurrent.ConcurrentHashMap<>();
 

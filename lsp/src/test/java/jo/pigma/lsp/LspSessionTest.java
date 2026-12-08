@@ -699,7 +699,7 @@ public class LspSessionTest {
         assertFalse("les gabarits de complétion ne se déclarent pas (L1)",
                 Boolean.TRUE.equals(text.getCompletion().getCompletionItem()
                         .getSnippetSupport()));
-        assertFalse("applyEdit ne se déclare pas (L3)",
+        assertTrue("applyEdit se déclare (les correctifs par commande l'exigent)",
                 Boolean.TRUE.equals(received.getWorkspace().getApplyEdit()));
         assertFalse("la progression de travail ne se déclare pas (L3)",
                 Boolean.TRUE.equals(received.getWindow().getWorkDoneProgress()));
