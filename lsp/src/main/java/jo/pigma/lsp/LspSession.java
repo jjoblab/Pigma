@@ -133,6 +133,24 @@ public final class LspSession {
         }
 
         /**
+         * LE SERVEUR DEMANDE DE MODIFIER LES DOCUMENTS
+         * ({@code workspace/applyEdit} — les correctifs par commande,
+         * les refactorisations, l'organisation des imports) : l'hôte
+         * pose les remplacements (le courant, puis les autres fichiers
+         * qu'il tient) et répond vrai quand TOUT est posé. La
+         * réponse peut venir plus tard (le fil d'interface). Sans
+         * gestionnaire, le serveur apprend que rien n'a été posé.
+         *
+         * @param label le libellé du serveur (peut être null)
+         * @param edits les remplacements par URI, jamais null
+         * @return le futur du verdict (vrai : tout posé)
+         */
+        default CompletableFuture<Boolean> onApplyEdit(String label,
+                java.util.Map<String, List<LspTextEdit>> edits) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
+
+        /**
          * Le serveur journalise un message.
          *
          * @param message le texte
@@ -209,7 +227,9 @@ public final class LspSession {
 
     private volatile boolean running;
 
-    private LspSession(Launcher<LanguageServer> launcher, List<AutoCloseable> toClose) {
+    private LspSession(Launcher<LanguageServer> launcher, List<AutoCloseable> toClose,
+            java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics) {
+        this.rawDiagnostics = rawDiagnostics;
         this.launcher = launcher;
         this.toClose = toClose;
         this.running = true;
@@ -233,8 +253,9 @@ public final class LspSession {
         PipedOutputStream serverOut = new PipedOutputStream(clientIn);
         PipedInputStream serverIn = new PipedInputStream();
         PipedOutputStream clientOut = new PipedOutputStream(serverIn);
+        ClientEndpoint endpoint = new ClientEndpoint(listener);
         Launcher<LanguageServer> clientSide = LSPLauncher.createClientLauncher(
-                new ClientEndpoint(listener), clientIn, clientOut);
+                endpoint, clientIn, clientOut);
         java.util.concurrent.Future<Void> listening = clientSide.startListening();
         Launcher<LanguageClient> serverSide = LSPLauncher.createServerLauncher(
                 server, serverIn, serverOut);
@@ -242,7 +263,8 @@ public final class LspSession {
         if (server instanceof LanguageClientAware aware) {
             aware.connect(serverSide.getRemoteProxy());
         }
-        LspSession session = new LspSession(clientSide, new ArrayList<>());
+        LspSession session = new LspSession(clientSide, new ArrayList<>(),
+                endpoint.rawDiagnostics);
         // la mort du canal se voit AUSSI en processus partagé (le
         // harnais y ferme les canaux sous la façade : l'état y
         // apprend la liaison morte — le même droit que le hors
@@ -330,10 +352,12 @@ public final class LspSession {
     public static LspSession over(InputStream input, OutputStream output, Listener listener) {
         Objects.requireNonNull(input);
         Objects.requireNonNull(output);
+        ClientEndpoint endpoint = new ClientEndpoint(listener);
         Launcher<LanguageServer> launcher = LSPLauncher.createClientLauncher(
-                new ClientEndpoint(listener), input, output);
+                endpoint, input, output);
         java.util.concurrent.Future<Void> listening = launcher.startListening();
-        LspSession session = new LspSession(launcher, new ArrayList<>());
+        LspSession session = new LspSession(launcher, new ArrayList<>(),
+                endpoint.rawDiagnostics);
         // la mort du canal se voit : le lecteur lsp4j finit quand le
         // flux d'entrée se ferme (le processus meurt, le tube casse)
         // — l'écouteur y apprend la liaison morte, la façade y
@@ -449,9 +473,13 @@ public final class LspSession {
         org.eclipse.lsp4j.WorkspaceClientCapabilities workspace =
                 new org.eclipse.lsp4j.WorkspaceClientCapabilities();
         workspace.setWorkspaceFolders(true);
-        // L3 du rapport : applyEdit se RETIRE — la requête
-        // workspace/applyEdit du serveur n'a AUCUN gestionnaire ici
-        // (le serveur croirait pouvoir réécrire le document)
+        // workspace/applyEdit se DÉCLARE : le client le gère (l'écouteur
+        // pose les remplacements) — sans lui les correctifs par commande
+        // des serveurs réels (jdtls…) ne font rien ; executeCommand aussi
+        workspace.setApplyEdit(true);
+        workspace.setWorkspaceEdit(new org.eclipse.lsp4j.WorkspaceEditCapabilities(true));
+        workspace.setExecuteCommand(
+                new org.eclipse.lsp4j.ExecuteCommandCapabilities(false));
         org.eclipse.lsp4j.WindowClientCapabilities window =
                 new org.eclipse.lsp4j.WindowClientCapabilities();
         // L3 (ibid.) : workDoneProgress se RETIRE — les notifications
@@ -838,8 +866,7 @@ public final class LspSession {
     }
 
     /** Les diagnostics d'origine du dernier avis du serveur, par document. */
-    private final java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics;
 
     /**
      * Demande les corrections rapides d'une plage : le contexte porte
@@ -903,6 +930,24 @@ public final class LspSession {
                                 return actions;
                             });
                 });
+    }
+
+    /**
+     * Exécute une commande du serveur ({@code workspace/executeCommand}) :
+     * les correctifs « par commande » (le titre et la commande, pas de
+     * remplacements) passent par là ; le serveur répond en posant ses
+     * remplacements par {@code workspace/applyEdit}.
+     *
+     * @param command le nom de la commande
+     * @param arguments les arguments tels que le serveur les a donnés
+     * @return le futur de la réponse (peut être nul)
+     */
+    public CompletableFuture<Object> executeCommand(String command,
+            List<Object> arguments) {
+        org.eclipse.lsp4j.ExecuteCommandParams params =
+                new org.eclipse.lsp4j.ExecuteCommandParams(command,
+                        arguments == null ? List.of() : arguments);
+        return launcher.getRemoteProxy().getWorkspaceService().executeCommand(params);
     }
 
     /** Le plafond d'actions résolues paresseusement par question. */
@@ -1340,6 +1385,10 @@ public final class LspSession {
 
         private final Listener listener;
 
+        /** Les diagnostics d'origine du dernier avis du serveur, par document (la session les lit). */
+        private final java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
         private ClientEndpoint(Listener listener) {
             this.listener = listener == null ? new Listener() {
             } : listener;
@@ -1377,6 +1426,19 @@ public final class LspSession {
                 listener.onShowMessage(messageParams.getMessage(),
                         severity == null ? 0 : severity.getValue());
             }
+        }
+
+        @Override
+        public CompletableFuture<org.eclipse.lsp4j.ApplyWorkspaceEditResponse> applyEdit(
+                org.eclipse.lsp4j.ApplyWorkspaceEditParams params) {
+            // workspace/applyEdit : le serveur écrit dans les documents
+            // (les correctifs par commande passent TOUS par là)
+            java.util.Map<String, List<LspTextEdit>> byUri = params == null
+                    ? java.util.Map.of() : LspCodeAction.editsByUri(params.getEdit());
+            String label = params == null ? null : params.getLabel();
+            return listener.onApplyEdit(label, byUri).handle((applied, failure) ->
+                    new org.eclipse.lsp4j.ApplyWorkspaceEditResponse(
+                            failure == null && Boolean.TRUE.equals(applied)));
         }
 
         @Override

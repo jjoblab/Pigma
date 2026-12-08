@@ -173,6 +173,65 @@ public final class LspEditor {
          * @param places les places visées dans CE document, jamais null
          */
         void onExternalPlaces(String uri, List<LspLocation> places);
+
+        /**
+         * LES REMPLACEMENTS DES AUTRES DOCUMENTS (le serveur modifie
+         * d'autres fichiers que le courant : un renommage, une
+         * refactorisation, un correctif par commande — {@code
+         * workspace/applyEdit}) : l'hôte, qui tient les fichiers, les
+         * pose et répond vrai quand TOUT est posé.
+         *
+         * @param edits les remplacements par URI (le document courant
+         *              n'y figure pas), jamais null
+         * @return vrai quand l'hôte a tout posé (faux : rien n'est
+         *         promis au serveur)
+         */
+        default boolean onExternalEdits(java.util.Map<String,
+                List<jo.pigma.lsp.LspTextEdit>> edits) {
+            return false;
+        }
+    }
+
+    /**
+     * Une action de code se joue : ses remplacements d'abord (une unité
+     * d'annulation), puis sa commande chez le serveur (le texte vivant
+     * part avant — le serveur répond souvent par workspace/applyEdit).
+     */
+    private void runCodeAction(LspCodeAction action) {
+        if (!action.edits().isEmpty()) {
+            view.applyTextEdits(action.edits());
+        }
+        if (action.hasCommand() && session != null) {
+            flushPendingDocument();
+            session.executeCommand(action.command(), action.commandArguments());
+        }
+    }
+
+    /**
+     * LE SERVEUR MODIFIE LES DOCUMENTS (workspace/applyEdit) : le
+     * document courant se pose ici (une unité d'annulation), les
+     * autres partent à l'hôte ; vrai quand TOUT est posé.
+     */
+    private boolean applyServerEdit(java.util.Map<String,
+            List<jo.pigma.lsp.LspTextEdit>> edits) {
+        if (edits == null || edits.isEmpty()) {
+            return true;
+        }
+        List<jo.pigma.lsp.LspTextEdit> current = edits.get(uri);
+        if (current != null && !current.isEmpty() && !view.applyTextEdits(current)) {
+            return false;
+        }
+        java.util.Map<String, List<jo.pigma.lsp.LspTextEdit>> external =
+                new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<String, List<jo.pigma.lsp.LspTextEdit>> entry
+                : edits.entrySet()) {
+            if (!entry.getKey().equals(uri) && !entry.getValue().isEmpty()) {
+                external.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return external.isEmpty()
+                || (navigationListener != null
+                        && navigationListener.onExternalEdits(external));
     }
 
     /** Le délai amorti du document vers le serveur (les frappes rapides n'envoient qu'un envoi). */
@@ -731,20 +790,33 @@ public final class LspEditor {
         // l'écouteur du document : les avis du registre ne valent
         // pour CE document (le fil du lecteur y appelle — le marshalling
         // à la vue y suit)
-        workspaceListener = (published, fresh) -> {
-            if (uri.equals(published)) {
-                diagnostics = List.copyOf(fresh);
-                diagnosticsByUri.put(published, diagnostics);
-                // §3.3 : les plages du serveur se peignent en âmes
-                // ondulées sous leurs lignes (la sévérité y choisit
-                // sa couleur)
-                view.setServerDiagnostics(diagnostics);
-                view.post(() -> {
-                    if (diagnosticsListener != null) {
-                        diagnosticsListener.onDiagnostics(diagnostics);
-                    }
-                    view.invalidate();
-                });
+        workspaceListener = new LspWorkspace.DocumentListener() {
+            @Override
+            public void onDiagnostics(String published,
+                    List<LspDiagnostic> fresh) {
+                if (uri.equals(published)) {
+                    diagnostics = List.copyOf(fresh);
+                    diagnosticsByUri.put(published, diagnostics);
+                    // §3.3 : les plages du serveur se peignent en âmes
+                    // ondulées sous leurs lignes (la sévérité y choisit
+                    // sa couleur)
+                    view.setServerDiagnostics(diagnostics);
+                    view.post(() -> {
+                        if (diagnosticsListener != null) {
+                            diagnosticsListener.onDiagnostics(diagnostics);
+                        }
+                        view.invalidate();
+                    });
+                }
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<Boolean> onApplyEdit(
+                    String label, java.util.Map<String,
+                            List<jo.pigma.lsp.LspTextEdit>> edits) {
+                // la voie du registre : le serveur partagé écrit par ce
+                // document (le même chemin que la voie directe)
+                return sessionListener().onApplyEdit(label, edits);
             }
         };
         LspSession shared = registry.attach(languageId, definition, uri,
@@ -2059,11 +2131,11 @@ public final class LspEditor {
                                 && action.kind().endsWith("import")) {
                             imports.add(new ImportBubbleCard.Import(
                                     action.title(),
-                                    () -> view.applyTextEdits(action.edits())));
+                                    () -> runCodeAction(action)));
                         } else {
                             codeActionsCache.add(new QuickActionCard.Entry(
                                     view.popupStrings().fixTitle(action.title()),
-                                    () -> view.applyTextEdits(action.edits())));
+                                    () -> runCodeAction(action)));
                         }
                     }
                     if (!imports.isEmpty()) {
@@ -2248,6 +2320,18 @@ public final class LspEditor {
      */
     private LspSession.Listener sessionListener() {
         return new LspSession.Listener() {
+            @Override
+            public java.util.concurrent.CompletableFuture<Boolean> onApplyEdit(
+                    String label, java.util.Map<String,
+                            List<jo.pigma.lsp.LspTextEdit>> edits) {
+                // le fil de lecture du serveur y attend : la pose se fait au
+                // fil d'interface, le verdict revient par le futur
+                java.util.concurrent.CompletableFuture<Boolean> verdict =
+                        new java.util.concurrent.CompletableFuture<>();
+                view.post(() -> verdict.complete(applyServerEdit(edits)));
+                return verdict;
+            }
+
             @Override
             public void onStopped(boolean byServer) {
                 // le canal s'est fermé : le serveur est mort (la
@@ -2657,12 +2741,12 @@ public final class LspEditor {
                                 && action.kind().endsWith("import")) {
                             imports.add(new ImportBubbleCard.Import(
                                     action.title(),
-                                    () -> view.applyTextEdits(action.edits())));
+                                    () -> runCodeAction(action)));
                         } else {
                             fixes.add(new DiagnosticCard.Fix(
                                     view.popupStrings().fixTitle(
                                             action.title()),
-                                    () -> view.applyTextEdits(action.edits())));
+                                    () -> runCodeAction(action)));
                         }
                     }
                     if (!imports.isEmpty()) {

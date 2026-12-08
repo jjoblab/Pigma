@@ -135,6 +135,20 @@ public final class LspWorkspace {
          * @param diagnostics les avis publiés, jamais {@code null}
          */
         void onDiagnostics(String uri, List<LspDiagnostic> diagnostics);
+
+        /**
+         * Le serveur partagé demande de modifier les documents
+         * ({@code workspace/applyEdit}) : l'écouteur pose ce qui le
+         * regarde et répond vrai quand TOUT est posé.
+         *
+         * @param label le libellé du serveur (peut être null)
+         * @param edits les remplacements par URI, jamais null
+         * @return le futur du verdict (faux : rien n'est promis)
+         */
+        default CompletableFuture<Boolean> onApplyEdit(String label,
+                Map<String, List<LspTextEdit>> edits) {
+            return CompletableFuture.completedFuture(Boolean.FALSE);
+        }
     }
 
     /**
@@ -168,6 +182,13 @@ public final class LspWorkspace {
                             public void onDiagnostics(String published,
                                     List<LspDiagnostic> fresh) {
                                 publish(published, fresh);
+                            }
+
+                            @Override
+                            public CompletableFuture<Boolean> onApplyEdit(
+                                    String label,
+                                    Map<String, List<LspTextEdit>> edits) {
+                                return dispatchApplyEdit(label, edits);
                             }
                         },
                         died -> onSessionDead(mounting.session));
@@ -420,6 +441,29 @@ public final class LspWorkspace {
         return opened;
     }
 
+    /**
+     * La demande d'édition du serveur partagé va à l'éditeur d'un des
+     * documents qu'elle touche (le premier qui a un écouteur) : il pose
+     * son document et passe les autres à l'hôte.
+     */
+    private CompletableFuture<Boolean> dispatchApplyEdit(String label,
+            Map<String, List<LspTextEdit>> edits) {
+        for (String touched : edits.keySet()) {
+            List<DocumentListener> attached = listeners.get(touched);
+            if (attached != null && !attached.isEmpty()) {
+                return attached.get(0).onApplyEdit(label, edits);
+            }
+        }
+        // aucun document touché n'est ouvert : le premier éditeur attaché
+        // (l'hôte tient les fichiers fermés)
+        for (List<DocumentListener> attached : listeners.values()) {
+            if (!attached.isEmpty()) {
+                return attached.get(0).onApplyEdit(label, edits);
+            }
+        }
+        return CompletableFuture.completedFuture(Boolean.FALSE);
+    }
+
     /** La fabrique des listes d'écouteurs par URI. */
     private List<DocumentListener> listenersFor(String uri) {
         return listeners.computeIfAbsent(uri,
@@ -514,6 +558,14 @@ public final class LspWorkspace {
                 if (publications != null) {
                     publications.onDiagnostics(published, fresh);
                 }
+            }
+
+            @Override
+            public CompletableFuture<Boolean> onApplyEdit(String label,
+                    Map<String, List<LspTextEdit>> edits) {
+                return publications == null
+                        ? CompletableFuture.completedFuture(Boolean.FALSE)
+                        : publications.onApplyEdit(label, edits);
             }
         };
     }

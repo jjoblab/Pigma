@@ -28,7 +28,23 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either;
  *              ordinaire)
  * @param edits les remplacements du document courant
  */
-public record LspCodeAction(String title, String kind, List<LspTextEdit> edits) {
+public record LspCodeAction(String title, String kind, List<LspTextEdit> edits,
+        String command, List<Object> commandArguments) {
+
+    /** L'action à remplacements seuls (sans commande). */
+    public LspCodeAction(String title, String kind, List<LspTextEdit> edits) {
+        this(title, kind, edits, null, List.of());
+    }
+
+    /** L'action porte-t-elle une commande à exécuter chez le serveur ? */
+    public boolean hasCommand() {
+        return command != null && !command.isEmpty();
+    }
+
+    private static List<Object> argumentsOf(Command command) {
+        return command.getArguments() == null ? List.of()
+                : new ArrayList<>(command.getArguments());
+    }
 
     /**
      * L'adaptation d'une réponse d'action : la commande garde son
@@ -47,15 +63,19 @@ public record LspCodeAction(String title, String kind, List<LspTextEdit> edits) 
         if (action.isLeft()) {
             Command command = action.getLeft();
             return command == null || command.getTitle() == null
-                    ? null : new LspCodeAction(command.getTitle(), "", List.of());
+                    ? null : new LspCodeAction(command.getTitle(), "", List.of(),
+                            command.getCommand(), argumentsOf(command));
         }
         CodeAction rich = action.getRight();
         if (rich == null || rich.getTitle() == null) {
             return null;
         }
+        Command attached = rich.getCommand();
         return new LspCodeAction(rich.getTitle(),
                 rich.getKind() == null ? "" : rich.getKind(),
-                editsOf(rich.getEdit(), uri));
+                editsOf(rich.getEdit(), uri),
+                attached == null ? null : attached.getCommand(),
+                attached == null ? List.of() : argumentsOf(attached));
     }
 
     /**
