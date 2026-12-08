@@ -565,7 +565,7 @@ public final class SyntaxDocument implements TextListener {
             return;
         }
         int first = buffer.lineOfOffset(start);
-        if (first > lexedUpto) {
+        if (first >= lines.length || first > lexedUpto) {
             // édition au-delà du préfixe calculé : la zone touchée est
             // inconnue (jamais lexée ou île périmée) — la demande relira
             LineTokens[] fresh = new LineTokens[count];
@@ -576,15 +576,64 @@ public final class SyntaxDocument implements TextListener {
         }
         LineTokens oldFirst = lines[first];
         int oldCount = lines.length;
+        // LES PAIRS CRLF AUX BORDS : le tampon tient les terminateurs
+        // atomiques (TextBuffer.updateLineStarts) — une paire coupée
+        // ou soudée par l'édition y change les débuts aux deux bords,
+        // HORS du texte inséré : insérer entre \r et \n dédouble le
+        // début (une ligne de plus, aucun saut dans l'inséré — le
+        // relevé « insert(2, "x") » dans "a\r\nb" plantait là) ;
+        // retirer le \n d'une paire, ou souder le \r de queue d'insertion
+        // au \n qui suit, fond des débuts (des lignes de moins). Le
+        // compte « lignes = sauts de l'inséré + 1 » en devient faux :
+        // le déficit (removedBreaks < 0) se corrige en élargissant la
+        // zone d'une ligne du bord fautif — amont pour le \r qui précède,
+        // aval pour le \n qui suit — restructure tient alors le compte
+        // exact et le lexage repart sur des bornes de paire sûres.
         int insertedBreaks = countBreaks(start, insertedLength);
-        int removedBreaks = insertedBreaks - (count - oldCount);
+        int lineDelta = count - oldCount;
+        int removedBreaks = insertedBreaks - lineDelta;
+        boolean cutBefore = start > 0 && buffer.charAt(start - 1) == '\r';
+        boolean glueAfter = start + insertedLength < buffer.length()
+                && buffer.charAt(start + insertedLength) == '\n';
+        if (removedBreaks < 0 && (cutBefore || glueAfter)) {
+            // chaque bord fautif porte au plus une paire : le déficit
+            // s'absorbe en élargissant la zone, amont d'abord puis aval
+            int deficit = -removedBreaks;
+            if (cutBefore && deficit > 0 && first > 0) {
+                first--;
+                oldFirst = lines[first];
+                deficit--;
+            }
+            removedBreaks += (cutBefore ? 1 : 0);
+            if (-removedBreaks > 0 && glueAfter) {
+                removedBreaks += 1;
+            }
+            removedBreaks = Math.max(removedBreaks, 0);
+        }
         if (removedBreaks < 0) {
             // un tampon bien formé tient l'invariant ; on refuse de
             // corrompre le tableau par prudence
             throw new IllegalStateException("negative removed lines: " + removedBreaks);
         }
-        int insertCount = insertedBreaks + 1;
         int removeCount = removedBreaks + 1;
+        // LE COMPTE EXACT DE LA ZONE NEUVE : le tableau final tient le
+        // compte réel des lignes du tampon (count) ; la queue conservée
+        // (oldCount - first - removeCount lignes) glisse sous la zone.
+        // insertCount suit l'identité newCount = count — aucune
+        // heuristique ne le devine plus, les paires CRLF des bords y
+        // tombent d'elles-mêmes (elles changent count, l'identité suit).
+        int insertCount = count - oldCount + removeCount;
+        // LA CONVERGENCE SE JOUGE À LA DERNIÈRE LIGNE NEUVE : l'état
+        // de fin de l'ancienne DERNIÈRE ligne de la zone remplacée
+        // (first + removeCount - 1, l'ancienne numérotation) se
+        // capte AVANT restructure — le tableau glisse dessous. Juger
+        // sur la première ligne (oldFirst) laissait la convergence se
+        // déclarer trop tôt : la queue conservée prolonge l'ancienne
+        // dernière ligne, pas la première (les écarts du relevé :
+        // JAVA et KOTLIN après suppression multi-lignes).
+        int oldLastIndex = Math.min(first + removeCount - 1, oldCount - 1);
+        LineTokens oldLast = oldLastIndex >= first && oldLastIndex < oldCount
+                ? lines[oldLastIndex] : null;
         int shiftedBoundary = shiftBoundary(lexedUpto, first, removeCount, insertCount);
         restructure(first, removeCount, insertCount, oldCount);
         // la zone remplacée ne se lexe que jusqu'à la queue décalée (si
@@ -623,8 +672,11 @@ public final class SyntaxDocument implements TextListener {
             // préfixe. Pour une zone d'une ligne, le premier slot est
             // aussi le dernier : la frappe ordinaire garde sa sortie
             // immédiate.
-            if (old != null && i - first >= insertCount - 1
-                    && old.endState() == fresh.endState()) {
+            if (i - first >= insertCount - 1
+                    && (i == first + insertCount - 1
+                            ? oldLast != null
+                                    && oldLast.endState() == fresh.endState()
+                            : old != null && old.endState() == fresh.endState())) {
                 stopLine = i;
                 matched = true;
                 break;
