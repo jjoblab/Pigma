@@ -54,6 +54,28 @@ public final class SelectionState {
         notifyMoved();
     }
 
+    /**
+     * Le curseur ne se pose JAMAIS entre les deux moitiés d'une paire
+     * « \r\n » : le \n appartient à la fin de ligne comme sa
+     * moitié \r — un curseur intercalaire y peindrait un point de
+     * greffe invisible (le relevé du marqueur git : l'édition à cet
+     * endroit plantait le moteur de coloration, le curseur n'y a
+     * plus rien à faire non plus). Le garde s'applique au moment de
+     * la pose : les flèches, le tap, la fin de sélection et la
+     * restauration d'état y passent.
+     *
+     * @param caret le curseur demandé
+     * @param before le caractère qui précède (0 en tête)
+     * @param after le caractère qui suit (0 en fin)
+     * @return le curseur borné, hors de l'intercalaire de la paire
+     */
+    public static int outsidePair(int caret, char before, char after) {
+        if (before == '\r' && after == '\n') {
+            return caret + 1;
+        }
+        return caret;
+    }
+
     /** L'ancre de sélection (-1 : pas de sélection). */
     public int anchor() {
         return anchor;

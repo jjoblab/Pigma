@@ -485,9 +485,24 @@ public final class TextBuffer implements CharSequence {
         }
         // la notification sort du verrou : un écouteur qui relit le
         // tampon (le moteur de coloration y reprend un cliché) ne
-        // s'empile pas sur la mutation
+        // s'empile pas sur la mutation. L'écouteur FAUTIF n'arrête
+        // pas la chaîne : son exception se consigne (stderr) et les
+        // suivants restent notifiés — sinon une structure cassée
+        // (relevé du plantage CRLF : l'exception remontait à
+        // l'appelant, le moteur de coloration jamais notifié, les
+        // structures se désynchronisaient) prive TOUT le document
+        // des éditions suivantes. Le choix : consigner et continuer ;
+        // l'appelant (la transaction) termine son édition, l'état du
+        // tampon reste cohérent — lui, il EST cohérent, seul
+        // l'écouteur fautif vit avec son état périmé jusqu'à la
+        // prochaine remise à plat (la demande relit).
         for (TextListener listener : snapshot) {
-            listener.textChanged(this, start, removed, inserted, revision);
+            try {
+                listener.textChanged(this, start, removed, inserted, revision);
+            } catch (RuntimeException faulty) {
+                System.err.println("écouteur fautif ignoré ("
+                        + faulty + ") — les suivants restent notifiés");
+            }
         }
     }
 

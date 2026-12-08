@@ -138,6 +138,31 @@ public class CrlfBoundaryTest {
     }
 
     /**
+     * LA STRUCTURE AUSSI : StructureDocument tenait le même compte
+     * faussé (même plantage « negative removed lines ») — la coupure
+     * de paire y passe désormais.
+     */
+    @Test
+    public void structureDocumentSurvivesThePairCut() {
+        TextBuffer buffer = TextBuffer.create("a\r\nb\r\nc");
+        SyntaxDocument syntax = SyntaxDocument.open(buffer, Languages.JAVA);
+        StructureDocument structure = StructureDocument.open(buffer, syntax);
+        syntax.advanceLexing(Integer.MAX_VALUE);
+        for (int l = 0; l < buffer.getLineCount(); l++) {
+            structure.structureOf(l);
+        }
+        try (TextTransaction tx = new UndoStack(buffer).newTransaction()) {
+            tx.insert(2, "x");
+            tx.commit();
+        }
+        for (int l = 0; l < buffer.getLineCount(); l++) {
+            structure.structureOf(l);
+        }
+        assertEquals("la paire coupée dédouble la ligne (quatre lignes)",
+                4, buffer.getLineCount());
+    }
+
+    /**
      * La COUPURE À GRANDE ÉCHELLE : le même couteau sur un document
      * riche — paires, commentaires de bloc, chaînes — le lexage
      * incrémental rejoint la coloration complète ligne à ligne.

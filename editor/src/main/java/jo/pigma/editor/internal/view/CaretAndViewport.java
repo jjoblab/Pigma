@@ -37,10 +37,31 @@ public final class CaretAndViewport {
      * @param offset le décalage cible
      */
     public void caretTo(int offset) {
-        host.setCaret(Math.max(0, Math.min(offset, host.buffer().length())));
+        int bounded = Math.max(0, Math.min(offset, host.buffer().length()));
+        host.setCaret(outsidePair(bounded));
         host.clearSelectionAnchor();
         host.ensureCaretVisible();
         host.invalidate();
+    }
+
+    /**
+     * Le curseur ne se pose jamais ENTRE les moitiés d'une paire
+     * « \r\n » : le \n y est la seconde moitié d'une fin de ligne
+     * — le curseur glisse d'un cran vers la droite (la paire est
+     * insécable à la pose). La garde vaut aussi bien le tap, les
+     * flèches, la fin de sélection et la restauration d'état (ils
+     * passent tous par ici ou par offsetNearest).
+     *
+     * @param offset le curseur candidat
+     * @return le curseur hors de l'intercalaire de la paire
+     */
+    private int outsidePair(int offset) {
+        if (offset > 0 && offset < host.buffer().length()
+                && host.buffer().charAt(offset - 1) == '\r'
+                && host.buffer().charAt(offset) == '\n') {
+            return offset + 1;
+        }
+        return offset;
     }
 
     /**
@@ -149,7 +170,7 @@ public final class CaretAndViewport {
                         ((x + host.scrollX() - host.paddingLeft()) / host.charWidth()),
                         0, lineEnd - lineStart)
                 : 0;
-        return buffer.offsetOfPosition(line, column);
+        return outsidePair(buffer.offsetOfPosition(line, column));
     }
 
     /**

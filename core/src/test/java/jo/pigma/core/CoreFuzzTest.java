@@ -144,4 +144,38 @@ public class CoreFuzzTest {
         assertEquals("le noyau suit le modèle (" + report + ")", 0, failures);
         assertTrue("deux mille graines sont passées", failures == 0);
     }
+
+    /**
+     * L'ÉCOUTEUR FAUTIF N'ARRÊTE PAS LA CHAÎNE : une exception dans
+     * un écouteur se consigne, les SUIVANTS restent notifiés et le
+     * tampon finit son édition intact (le relevé du plantage CRLF :
+     * l'exception remontait à l'appelant, le moteur de coloration
+     * jamais notifié, les structures se désynchronisaient).
+     */
+    @Test
+    public void aFaultyListenerDoesNotStopTheChain() {
+        TextBuffer buffer = TextBuffer.create("abc");
+        final boolean[] second = {false};
+        buffer.addListenerFront(new TextListener() {
+            @Override
+            public void textChanged(TextBuffer changed, int start,
+                    int removedLength, int insertedLength, int revision) {
+                throw new IllegalStateException("je suis cassé");
+            }
+        });
+        buffer.addListener(new TextListener() {
+            @Override
+            public void textChanged(TextBuffer changed, int start,
+                    int removedLength, int insertedLength, int revision) {
+                second[0] = true;
+            }
+        });
+        try (TextTransaction tx = new UndoStack(buffer).newTransaction()) {
+            tx.insert(0, "X");
+            tx.commit();
+        }
+        assertTrue("l'écouteur suivant reste notifié", second[0]);
+        assertEquals("le tampon finit son édition intact", "Xabc",
+                buffer.toString());
+    }
 }

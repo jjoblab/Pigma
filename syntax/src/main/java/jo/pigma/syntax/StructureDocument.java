@@ -353,15 +353,34 @@ public final class StructureDocument {
             }
             LineAnalysis oldFirst = lines[first];
             int oldCount = lines.length;
+            // LES PAIRS CRLF AUX BORDS (le correctif du moteur de
+            // coloration, ici pareil) : une édition qui coupe une
+            // paire au bord change le compte des lignes HORS du texte
+            // inséré — le déficit s'absorbe en élargissant la zone
+            // d'une ligne du bord fautif, amont pour le \r qui
+            // précède, aval pour le \n qui suit.
             int insertedBreaks = countBreaks(start, insertedLength);
             int removedBreaks = insertedBreaks - (count - oldCount);
+            boolean cutBefore = start > 0 && buffer.charAt(start - 1) == '\r';
+            boolean glueAfter = start + insertedLength < buffer.length()
+                    && buffer.charAt(start + insertedLength) == '\n';
+            if (removedBreaks < 0 && (cutBefore || glueAfter)) {
+                if (cutBefore && first > 0) {
+                    first--;
+                    oldFirst = lines[first];
+                }
+                removedBreaks = Math.max(removedBreaks + 1, 0);
+            }
             if (removedBreaks < 0) {
                 // un tampon bien formé tient l'invariant ; on refuse de
                 // corrompre le tableau par prudence
                 throw new IllegalStateException("negative removed lines: " + removedBreaks);
             }
-            int insertCount = insertedBreaks + 1;
             int removeCount = removedBreaks + 1;
+            // LE COMPTE EXACT DE LA ZONE NEUVE : le tableau final tient
+            // le compte réel des lignes du tampon — l'identité suit,
+            // aucune heuristique ne devine plus la taille de la zone.
+            int insertCount = count - oldCount + removeCount;
             int shiftedBoundary = shiftBoundary(analyzedUpto, first, removeCount, insertCount);
             restructure(first, removeCount, insertCount, oldCount);
             int mustAnalyze = Math.min(first + insertCount, shiftedBoundary);
