@@ -462,6 +462,12 @@ public final class TextBuffer implements CharSequence {
             return;
         }
         List<TextListener> snapshot;
+        // LA RÉVISION LOCALE SE CAPTE SOUS VERROU : le champ volatile,
+        // lu après la sortie du verrou, porterait une valeur
+        // possiblement PLUS RÉCENTE si un autre fil édite entre-temps
+        // — l'écouteur doit recevoir CELLE de son édition (le moteur
+        // de coloration s'y fie pour recaler ses points de contrôle)
+        int observedRevision;
         synchronized (editLock) {
             updateLineStarts(start, end, removed, inserted, text);
             moveGap(start);
@@ -474,6 +480,7 @@ public final class TextBuffer implements CharSequence {
                 textLength += inserted;
             }
             revision++;
+            observedRevision = revision;
             // les documents d'abord (en tête), les lecteurs ensuite :
             // l'ordre document-avant-interface est l'invariant qui
             // protège les lectures de mi-remplacement. Les listes
@@ -498,7 +505,7 @@ public final class TextBuffer implements CharSequence {
         // prochaine remise à plat (la demande relit).
         for (TextListener listener : snapshot) {
             try {
-                listener.textChanged(this, start, removed, inserted, revision);
+                listener.textChanged(this, start, removed, inserted, observedRevision);
             } catch (RuntimeException faulty) {
                 System.err.println("écouteur fautif ignoré ("
                         + faulty + ") — les suivants restent notifiés");

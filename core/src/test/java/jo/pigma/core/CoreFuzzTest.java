@@ -146,6 +146,34 @@ public class CoreFuzzTest {
     }
 
     /**
+     * LA RÉVISION DE SON ÉDITION : le tampon lit sa révision HORS du
+     * verrou pour notifier — un autre fil qui édite entre-temps y
+     * porterait une valeur plus récente ; l'écouteur reçoit CELLE de
+     * l'édition qui le notifie (la valeur capturée sous le verrou).
+     */
+    @Test
+    public void theListenerReceivesItsOwnRevision() {
+        TextBuffer buffer = TextBuffer.create("abc");
+        final int[] received = {-1};
+        final int[] latest = {0};
+        buffer.addListener(new TextListener() {
+            @Override
+            public void textChanged(TextBuffer changed, int start,
+                    int removedLength, int insertedLength, int revision) {
+                received[0] = revision;
+                latest[0] = changed.getRevision();
+            }
+        });
+        try (TextTransaction tx = new UndoStack(buffer).newTransaction()) {
+            tx.insert(0, "X");
+            tx.commit();
+        }
+        assertEquals("l'écouteur reçoit la révision de SON édition",
+                received[0], latest[0]);
+        assertEquals("la révision suivit l'édition (1)", 1, received[0]);
+    }
+
+    /**
      * L'ÉCOUTEUR FAUTIF N'ARRÊTE PAS LA CHAÎNE : une exception dans
      * un écouteur se consigne, les SUIVANTS restent notifiés et le
      * tampon finit son édition intact (le relevé du plantage CRLF :
