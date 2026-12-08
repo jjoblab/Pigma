@@ -2845,6 +2845,11 @@ public final class EditorView extends View {
         semantic = SemanticDocument.open(buffer, syntax, structure,
                 new JavaDeclarations());
         backgroundFill = BackgroundFill.start(syntax);
+        // l'ouverture du document relance le fond : le kick ne vivait
+        // qu'au premier DESSIN — un hôte qui ouvre un texte sans trame
+        // (le harnais qui attend awaitBackgroundFill, l'activité en
+        // arrière-plan) gardait un préfixe vide pour toujours
+        ensureFill();
         // les nouveaux documents sont ouverts : la fenêtre de
         // suspension se referme, l'analyse repartira sur la demande
         analysisSuspended = false;
