@@ -95,14 +95,14 @@ public final class SurroundCard extends ListCard {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         namePaint.setColor(style.textArgb());
         namePaint.setFakeBoldText(true);
-        namePaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        namePaint.setTextSize((style.textSizeSp() - 3.0f) * density * style.fontScale());
         previewPaint.setColor(style.hintArgb());
-        previewPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        previewPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
         glyphPaint.setColor(style.accentArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
@@ -294,7 +294,7 @@ public final class SurroundCard extends ListCard {
     /** La hauteur d'une rangée : le style la porte. */
     @Override
     protected float rowHeight() {
-        return dp(style.rowHeightDp() - 6);
+        return dp(style.rowHeightDp() - 6) * style.fontScale();
     }
 
     /** Le libellé d'une rangée (le service qui parle la lit). */

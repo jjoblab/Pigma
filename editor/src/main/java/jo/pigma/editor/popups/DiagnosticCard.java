@@ -179,12 +179,12 @@ public final class DiagnosticCard extends ListCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         headerPaint.setColor(style.accentArgb());
-        headerPaint.setTextSize(style.secondarySizeSp() * density);
+        headerPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         headerPaint.setFakeBoldText(true);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 1.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 1.0f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
         severityIcon.setStyle(style);
         fixPaint.setColor(style.accentArgb());
@@ -192,11 +192,11 @@ public final class DiagnosticCard extends ListCard {
         fixPaint.setStrokeCap(Paint.Cap.ROUND);
         fixPaint.setStrokeWidth(1.4f * density);
         fixTextPaint.setColor(style.accentArgb());
-        fixTextPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
-        labelPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        fixTextPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
+        labelPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         labelPaint.setFakeBoldText(true);
         fixHeaderPaint.setColor(style.secondaryArgb());
-        fixHeaderPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        fixHeaderPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         fixHeaderPaint.setFakeBoldText(true);
         scrollbarPaint.setColor(0x66B5B5B5);
     }
@@ -343,7 +343,7 @@ public final class DiagnosticCard extends ListCard {
 
     /** La hauteur d'une rangée de correctif (le doigt y vise large). */
     private float fixRowHeight() {
-        return dp(style.rowHeightDp() - 10);
+        return dp(style.rowHeightDp() - 10) * style.fontScale();
     }
 
     /**
@@ -423,7 +423,7 @@ public final class DiagnosticCard extends ListCard {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         float rowH = rowHeight();
-        float headerH = dp(style.headerHeightDp());
+        float headerH = dp(style.headerHeightDp()) * style.fontScale();
         float rowsTop = poseY + padY();
         float headerBaseline = rowsTop + headerH * 0.72f;
         canvas.drawText(strings.diagnosticsAt(line),
@@ -474,7 +474,7 @@ public final class DiagnosticCard extends ListCard {
         if (!isShown() || index < topRow || index >= topRow + visibleRows) {
             return -1.0f;
         }
-        return poseY + padY() + dp(style.headerHeightDp())
+        return poseY + padY() + dp(style.headerHeightDp()) * style.fontScale()
                 + (index - topRow + 0.5f) * rowHeight();
     }
 
@@ -496,7 +496,7 @@ public final class DiagnosticCard extends ListCard {
         int fixCount = fixes().size();
         float fixesHeight = fixCount == 0 ? 0.0f
                 : dp(3) + dp(FIX_HEADER_DP) + fixCount * fixRowHeight() + dp(3);
-        float fixedHeight = 2 * padY() + dp(style.headerHeightDp())
+        float fixedHeight = 2 * padY() + dp(style.headerHeightDp()) * style.fontScale()
                 + dp(FOOTER_DP) + fixesHeight;
         layoutRows(metrics.viewHeight() - 2 * margin - fixedHeight);
         visibleRows = fitRows(MAX_VISIBLE_ROWS, entries.size(),
@@ -535,7 +535,7 @@ public final class DiagnosticCard extends ListCard {
             tallest = Math.max(tallest, lines.size());
         }
         laidLines = all;
-        laidRowHeight = Math.max(dp(style.rowHeightDp() - 8),
+        laidRowHeight = Math.max(dp(style.rowHeightDp() - 8) * style.fontScale(),
                 overhead + tallest * lineH);
     }
 
@@ -598,7 +598,7 @@ public final class DiagnosticCard extends ListCard {
     @Override
     protected float rowHeight() {
         return laidRowHeight > 0.0f ? laidRowHeight
-                : dp(style.rowHeightDp() - 8);
+                : dp(style.rowHeightDp() - 8) * style.fontScale();
     }
 
     /** Le compte des rangées vivantes. */

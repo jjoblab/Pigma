@@ -108,16 +108,16 @@ public final class PreviewCard extends CardBase {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         wherePaint.setColor(style.hintArgb());
-        wherePaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        wherePaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         codePaint.setColor(style.textArgb());
-        codePaint.setTextSize((style.textSizeSp() - 4.0f) * density);
+        codePaint.setTextSize((style.textSizeSp() - 4.0f) * density * style.fontScale());
         firstPaint.setColor(style.textArgb());
         firstPaint.setFakeBoldText(true);
-        firstPaint.setTextSize((style.textSizeSp() - 4.0f) * density);
+        firstPaint.setTextSize((style.textSizeSp() - 4.0f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         // le bouton « Ouvrir » : la puce à l'accent (la leçon de la
         // barre de sélection — l'action s'y lit en teinte d'action)
         chipPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x1A000000);
@@ -126,7 +126,7 @@ public final class PreviewCard extends CardBase {
         chipBorderPaint.setStrokeWidth(1.0f);
         chipTextPaint.setColor(style.accentArgb());
         chipTextPaint.setFakeBoldText(true);
-        chipTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        chipTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         glyphPaint.setColor(style.accentArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.5f * density);

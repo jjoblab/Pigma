@@ -195,7 +195,7 @@ public final class RenameCard implements KeyboardCard {
         ancreY = metrics.caretY();
         float margin = dp(8);
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         cardW = Math.max(Math.min(metrics.viewWidth() - 2 * margin,
                 dp(style.maxCardWidthDp())), Math.min(dp(style.minCardWidthDp()),
                         metrics.viewWidth() - 2 * margin));
@@ -227,7 +227,7 @@ public final class RenameCard implements KeyboardCard {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         float rowTop = poseY + pad;
         float baseline = rowTop + rowHeight * 0.7f;
         // l'invite d'Android Studio, puis le nom neuf (le symbole en
@@ -246,7 +246,7 @@ public final class RenameCard implements KeyboardCard {
                         + textPaint.measureText(shownName) + dp(3),
                 rowTop + rowHeight * 0.22f,
                 rowTop + rowHeight * 0.82f, dp(2), accentPaint);
-        float glyphW = dp(style.rowHeightDp() - 2);
+        float glyphW = dp(style.rowHeightDp() - 2) * style.fontScale();
         float cy = rowTop + rowHeight / 2;
         float crossCx = poseX + cardW - dp(2) - glyphW / 2;
         float s = dp(7);
@@ -273,8 +273,8 @@ public final class RenameCard implements KeyboardCard {
             return false;
         }
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
-        float glyphW = dp(style.rowHeightDp() - 2);
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
+        float glyphW = dp(style.rowHeightDp() - 2) * style.fontScale();
         if (y < poseY + pad + rowHeight
                 && x >= poseX + cardW - dp(2) - glyphW) {
             close();

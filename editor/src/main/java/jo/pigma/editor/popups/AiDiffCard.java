@@ -119,12 +119,12 @@ public final class AiDiffCard extends CardBase {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         sectionPaint.setColor(style.secondaryArgb());
         sectionPaint.setFakeBoldText(true);
-        sectionPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        sectionPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density * style.fontScale());
         // le verdict qui POSE : la puce à l'accent (l'action s'y lit)
         chipPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x1A000000);
         chipBorderPaint.setColor(style.accentArgb());
@@ -132,7 +132,7 @@ public final class AiDiffCard extends CardBase {
         chipBorderPaint.setStrokeWidth(1.0f);
         chipTextPaint.setColor(style.accentArgb());
         chipTextPaint.setFakeBoldText(true);
-        chipTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        chipTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         // le verdict qui JETTE : l'encre secondaire
         rejectPaint.setColor((style.secondaryArgb() & 0x00FFFFFF) | 0x14000000);
         rejectBorderPaint.setColor(style.secondaryArgb());
@@ -140,7 +140,7 @@ public final class AiDiffCard extends CardBase {
         rejectBorderPaint.setStrokeWidth(1.0f);
         rejectTextPaint.setColor(style.secondaryArgb());
         rejectTextPaint.setFakeBoldText(true);
-        rejectTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        rejectTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         glyphPaint.setColor(style.secondaryArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.5f * density);
