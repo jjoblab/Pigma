@@ -135,7 +135,7 @@ public final class ColorPickerCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density * style.fontScale());
         trimPaint.setStyle(Paint.Style.STROKE);
         cursorPaint.setStyle(Paint.Style.STROKE);
         cardW = 8 * dpF(CELL_DP) + 7 * dpF(CELL_GAP_DP) + 2 * dpF(PAD_DP);

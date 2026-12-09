@@ -102,18 +102,18 @@ public final class RecentCard extends ListCard {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         groupPaint.setColor(style.accentArgb());
         groupPaint.setFakeBoldText(true);
-        groupPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        groupPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density * style.fontScale());
         detailPaint.setColor(style.hintArgb());
-        detailPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        detailPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         agePaint.setColor(style.hintArgb());
-        agePaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        agePaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
         glyphPaint.setColor(style.accentArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
@@ -388,7 +388,7 @@ public final class RecentCard extends ListCard {
     /** La hauteur d'une rangée : le style la porte, l'icône y respire. */
     @Override
     protected float rowHeight() {
-        return dp(style.rowHeightDp() - 6);
+        return dp(style.rowHeightDp() - 6) * style.fontScale();
     }
 
     /** Le libellé d'une rangée (le service qui parle la lit). */

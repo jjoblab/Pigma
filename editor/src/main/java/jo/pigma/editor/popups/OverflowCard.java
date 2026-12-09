@@ -151,9 +151,9 @@ public final class OverflowCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         headerPaint.setColor(style.accentArgb());
-        headerPaint.setTextSize(style.secondarySizeSp() * density);
+        headerPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         headerPaint.setFakeBoldText(true);
         rulePaint.setColor(style.borderArgb());
         // LE TRAIT DES GLYPHES : le filet rond de la référence (la
@@ -332,12 +332,12 @@ public final class OverflowCard {
 
     /** La hauteur d'une rangée : le style la porte, l'étage y respire. */
     private float rowHeight() {
-        return dp(style.rowHeightDp() - 8);
+        return dp(style.rowHeightDp() - 8) * style.fontScale();
     }
 
     /** La hauteur d'un titre d'étage : le style la porte. */
     private float headerHeight() {
-        return dp(style.headerHeightDp());
+        return dp(style.headerHeightDp()) * style.fontScale();
     }
 
     /**

@@ -136,7 +136,7 @@ public final class HistoryCard {
 
     /** La hauteur d'une rangée repliée : le style la porte. */
     private float rowHeight() {
-        return dp(style.rowHeightDp() - 2);
+        return dp(style.rowHeightDp() - 2) * style.fontScale();
     }
 
     /** Reconfigure les pinceaux au style courant. */
@@ -147,23 +147,23 @@ public final class HistoryCard {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         spanPaint.setColor(style.accentArgb());
-        spanPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        spanPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        textPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         timePaint.setColor(style.hintArgb());
-        timePaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        timePaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         snippetPaint.setColor(style.secondaryArgb());
-        snippetPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        snippetPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         footerPaint.setColor(style.hintArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         glyphPaint.setColor(style.secondaryArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.4f);
         restorePaint.setColor(style.accentArgb());
         restoreTextPaint.setColor(0xFFFFFFFF);
-        restoreTextPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        restoreTextPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
     }
 
     /**

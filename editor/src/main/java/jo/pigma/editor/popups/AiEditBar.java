@@ -216,7 +216,7 @@ public final class AiEditBar implements KeyboardCard {
         ancreY = metrics.caretY();
         float margin = dp(8);
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         cardW = Math.max(Math.min(metrics.viewWidth() - 2 * margin,
                 dp(style.maxCardWidthDp())), Math.min(dp(style.minCardWidthDp()),
                         metrics.viewWidth() - 2 * margin));
@@ -248,7 +248,7 @@ public final class AiEditBar implements KeyboardCard {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         float rowTop = poseY + pad;
         float baseline = rowTop + rowHeight * 0.7f;
         String typed = instruction.toString();
@@ -265,7 +265,7 @@ public final class AiEditBar implements KeyboardCard {
                         + textPaint.measureText(typed) + dp(3),
                 rowTop + rowHeight * 0.22f,
                 rowTop + rowHeight * 0.82f, dp(2), accentPaint);
-        float glyphW = dp(style.rowHeightDp() - 2);
+        float glyphW = dp(style.rowHeightDp() - 2) * style.fontScale();
         float cy = rowTop + rowHeight / 2;
         float crossCx = poseX + cardW - dp(2) - glyphW / 2;
         float s = dp(7);
@@ -292,7 +292,7 @@ public final class AiEditBar implements KeyboardCard {
             return false;
         }
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         if (y <= poseY + Math.max(pad + rowHeight, dp(48))
                 && x >= poseX + cardW - dp(48)) {
             // LA CROIX — la cible ≥ 48 dp (B7 : les cartes d'IA au
