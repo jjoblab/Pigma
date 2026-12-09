@@ -14,10 +14,12 @@ public final class SelectionState {
 
     /**
      * L'écouteur des mouvements : le curseur ou l'ancre bouge — la
-     * vue y dit au porteur (la façade du serveur de langage y suit
-     * le curseur : le surlignage des occurrences s'y redemande).
-     * L'avis part sur le fil qui pose la borne (le geste, la
-     * frappe, le programme — l'écouteur y marshalle s'il veut).
+     * vue y dit aux porteurs (la façade du serveur de langage y suit
+     * le curseur : le surlignage des occurrences s'y redemande ;
+     * l'HÔTE y suit le symbole courant — le chemin de symboles, le fil
+     * d'Ariane). L'avis part sur le fil qui pose la borne (le geste,
+     * la frappe, le programme — chaque écouteur y marshalle s'il
+     * veut).
      */
     public interface Listener {
 
@@ -36,8 +38,13 @@ public final class SelectionState {
     /** L'ancre de sélection (-1 : pas de sélection, le curseur seul). */
     private int anchor = -1;
 
-    /** L'écouteur du mouvement (null : personne). */
-    private Listener listener;
+    /**
+     * Les écouteurs du mouvement (le chantier 145 : la façade et
+     * l'hôte y vivrent ENSEMBLE — le slot unique muait l'hôte quand
+     * la façade s'attachait, le porteur était privé d'avis).
+     */
+    private final java.util.List<Listener> listeners =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /** La position du curseur (en unités de code UTF-16). */
     public int caret() {
@@ -92,17 +99,44 @@ public final class SelectionState {
     }
 
     /**
-     * Branche l'écouteur des mouvements (null pour le ranger).
+     * Branche un écouteur des mouvements (la façade du serveur et
+     * l'hôte y vivrent ensemble — le chantier 145 : la vue ne
+     * choisit plus qui parle).
      *
-     * @param listener l'écouteur, null pour le ranger
+     * @param listener l'écouteur, jamais null
      */
-    public void setListener(Listener listener) {
-        this.listener = listener;
+    public void addListener(Listener listener) {
+        if (listener != null) {
+            listeners.add(listener);
+        }
     }
 
-    /** L'avis du mouvement part à l'écouteur branché. */
-    private void notifyMoved() {
+    /**
+     * Range un écouteur branché.
+     *
+     * @param listener l'écouteur parti
+     */
+    public void removeListener(Listener listener) {
+        listeners.remove(listener);
+    }
+
+    /**
+     * Branche L'écouteur des mouvements à l'ancienne (compatibilité
+     * du chantier 143 et d'avant) : les écouteurs branchés partent,
+     * le nouveau seul reste.
+     *
+     * @param listener l'écouteur, null pour tous les ranger
+     */
+    public void setListener(Listener listener) {
+        listeners.clear();
         if (listener != null) {
+            listeners.add(listener);
+        }
+    }
+
+    /** L'avis du mouvement part aux écouteurs branchés. */
+    private void notifyMoved() {
+        for (Listener listener : listeners) {
             listener.onSelectionMoved(caret, anchor);
         }
     }

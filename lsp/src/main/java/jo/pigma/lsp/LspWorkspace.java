@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
@@ -23,6 +24,18 @@ import org.eclipse.lsp4j.services.LanguageServer;
  * l'éditeur A). Le dernier éditeur qui se détache ferme le serveur :
  * la durée de vie du processus y suit les documents ouverts, pas les
  * écrans.
+ *
+ * <p>LES DEUX POLITIQUES DE DURÉE DE VIE : par défaut le serveur
+ * meurt au dernier détachement (la durée de vie suit les documents
+ * ouverts) ; {@link #setKeepAlive(boolean)} la change — le serveur
+ * SURVIT aux détachements (un IDE à UNE vue qui change d'onglet n'y
+ * repaie jamais la poignée de main) et seul l'arrêt explicite
+ * ({@link #shutdown(String)} ou {@link #shutdownAll()}) le ferme.
+ *
+ * <p>LE CATALOGUE DU REGISTRE : {@link #register(String, ServerDefinition)}
+ * connaît les serveurs PAR LANGAGE — le passage d'onglet d'une
+ * façade ({@code LspEditor.switchDocument}) n'a plus à reporter la
+ * définition du langage qui arrive.
  *
  * <p>Un éditeur seul vit exactement comme avant : l'espace n'y change
  * rien (le raccrochage y est invisible — un serveur, un document, un
@@ -122,6 +135,25 @@ public final class LspWorkspace {
             new CopyOnWriteArrayList<>();
 
     /**
+     * La politique de durée de vie : faux (défaut) — le dernier
+     * détaché ferme le serveur ; vrai — le serveur SURVIT aux
+     * détachements, l'arrêt explicite seul le ferme.
+     */
+    private boolean keepAlive;
+
+    /**
+     * Les définitions connues par langage (le catalogue du registre).
+     */
+    private final Map<String, ServerDefinition> catalog = new HashMap<>();
+
+    /**
+     * La racine de l'espace (posée par l'hôte : le dossier du
+     * PROJET — le serveur d'un IDE n'a pas à vivre dans le dossier
+     * d'un document). Null : la racine se déduit du premier document.
+     */
+    private String workspaceRoot;
+
+    /**
      * L'écouteur des documents (la façade par document s'y pose —
      * les publications du serveur lui reviennent par URI).
      */
@@ -152,14 +184,116 @@ public final class LspWorkspace {
     }
 
     /**
+     * La définition d'un serveur se CONNAÎT au registre (le
+     * catalogue) : les passages d'onglet d'une façade n'ont plus à
+     * la reporter — le langage qui arrive y trouve son serveur.
+     *
+     * @param languageId le langage de la définition, jamais null
+     * @param definition la définition, jamais null
+     */
+    public synchronized void register(String languageId,
+            ServerDefinition definition) {
+        Objects.requireNonNull(languageId);
+        Objects.requireNonNull(definition);
+        catalog.put(languageId, definition);
+    }
+
+    /**
+     * La définition connue d'un langage (le catalogue du registre).
+     *
+     * @param languageId le langage demandé
+     * @return la définition, null quand le langage n'y vit pas
+     */
+    public synchronized ServerDefinition registered(String languageId) {
+        return catalog.get(languageId);
+    }
+
+    /**
+     * La politique de durée de vie des serveurs : faux (défaut) —
+     * le dernier éditeur détaché ferme le serveur (la durée de vie
+     * suit les documents ouverts) ; vrai — le serveur SURVIT aux
+     * détachements et seul l'arrêt explicite le ferme. Un IDE à
+     * UNE vue qui change d'onglet y garde ses serveurs chauds.
+     *
+     * @param keepAlive vrai pour garder les serveurs vivants
+     */
+    public synchronized void setKeepAlive(boolean keepAlive) {
+        this.keepAlive = keepAlive;
+    }
+
+    /** La politique de durée de vie courante (faux par défaut). */
+    public synchronized boolean keepAlive() {
+        return keepAlive;
+    }
+
+    /**
+     * LA RACINE DE L'ESPACE : le dossier du PROJET, pas celui d'un
+     * document. Posée avant la première attache, elle sert à la
+     * poignée de main de TOUS les serveurs ; les documents qui
+     * vivent dans des sous-dossiers n'y dérivent plus la racine.
+     *
+     * @param rootUri l'URI de la racine du projet (null : la racine
+     *                se déduit du premier document, l'ancien droit)
+     */
+    public synchronized void setWorkspaceRoot(String rootUri) {
+        this.workspaceRoot = rootUri;
+    }
+
+    /**
+     * L'arrêt EXPLICITE du serveur d'un langage (la politique
+     * keep-alive délègue la fermeture à cette seule voie) : ses
+     * documents se ferment, ses éditeurs raccrochés l'apprennent
+     * par l'état (la mort du canal).
+     *
+     * @param languageId le langage du serveur à fermer
+     */
+    public synchronized void shutdown(String languageId) {
+        Connection connection = servers.get(languageId);
+        if (connection == null) {
+            return;
+        }
+        servers.remove(languageId);
+        pending.remove(connection);
+        for (String uri : new ArrayList<>(connection.openedUris)) {
+            listeners.remove(uri);
+            diagnosticsByUri.remove(uri);
+        }
+        connection.attachedEditors = 0;
+        connection.openedUris.clear();
+        connection.handshaken = false;
+        if (connection.session != null) {
+            connection.session.shutdown();
+        }
+        tellServer(connection.definition.name(), false, "arrêt demandé");
+    }
+
+    /**
+     * L'arrêt EXPLICITE de TOUS les serveurs de l'espace (la
+     * fermeture d'un projet y passe — les serveurs ne survivent
+     * jamais à leur hôte).
+     */
+    public synchronized void shutdownAll() {
+        for (String languageId : new ArrayList<>(servers.keySet())) {
+            shutdown(languageId);
+        }
+    }
+
+    /**
      * Un éditeur s'attache au serveur de son langage : la connexion
      * existante s'y raccroche (le document part par {@code didOpen}
-     * au serveur vivant), la première attache la MONT E (la poignée
+     * au serveur vivant), la première attache la MONTE (la poignée
      * de main y court une seule fois — les suivants l'attendent).
+     *
+     * <p>La définition peut être NULL : le CATALOGUE du registre y
+     * répond (une définition y fut enregistrée par {@link #register}
+     * ou une attache passée) ; sans définition connue, l'attache
+     * échoue honnêtement (null — la façade dira « la liaison ne
+     * monte pas »).</p>
      *
      * @param languageId l'identifiant du langage au protocole ("java",
      *                   "lua"…), jamais {@code null}
-     * @param definition la définition du serveur, jamais {@code null}
+     * @param definition la définition du serveur, ou null pour le
+     *                   catalogue du registre
      * @param uri        l'URI du document, jamais {@code null}
      * @param text       le texte du document, jamais {@code null}
      * @param listener   l'écouteur des publications de CE document
@@ -170,13 +304,26 @@ public final class LspWorkspace {
     public synchronized LspSession attach(String languageId,
             ServerDefinition definition, String uri, String text,
             DocumentListener listener) {
+        ServerDefinition known = definition;
+        if (known == null) {
+            known = catalog.get(languageId);
+        } else {
+            // le catalogue se nourrit : la définition posée y reste
+            // (les passages d'onglet suivants n'ont plus à la reporter)
+            catalog.put(languageId, known);
+        }
+        if (known == null) {
+            // aucun serveur connu pour ce langage : l'attache échoue
+            // honnêtement (la façade y dira sa déconnexion)
+            return null;
+        }
         Connection connection = servers.get(languageId);
         if (connection == null) {
-            connection = new Connection(definition);
+            connection = new Connection(known);
             servers.put(languageId, connection);
             final Connection mounting = connection;
             try {
-                connection.session = definition.openSession(
+                connection.session = known.openSession(
                         new LspSession.Listener() {
                             @Override
                             public void onDiagnostics(String published,
@@ -202,7 +349,8 @@ public final class LspWorkspace {
             // la connexion naît : la poignée de main y court (les
             // documents des attacheurs suivants partiront APRÈS
             final Connection mounted = connection;
-            mounted.session.setRootUri(rootOf(uri));
+            mounted.session.setRootUri(
+                    workspaceRoot != null ? workspaceRoot : rootOf(uri));
             CompletableFuture<InitializeResult> handshake =
                     mounted.session.initialize("pigma");
             mounted.handshaken = false;
@@ -313,7 +461,9 @@ public final class LspWorkspace {
     /**
      * Un éditeur se détache du serveur de son document : le dernier
      * parti ferme le serveur (la durée de vie du processus y suit
-     * les documents, pas les écrans), les autres vivent.
+     * les documents, pas les écrans), les autres vivent — SAUF la
+     * politique keep-alive : le serveur y survit (son document se
+     * ferme pareil au protocole, l'arrêt explicite seul le ferme).
      *
      * @param languageId le langage du document
      * @param uri        l'URI du document
@@ -340,7 +490,7 @@ public final class LspWorkspace {
                 connection.session.didClose(uri);
             }
         }
-        if (connection.attachedEditors <= 0) {
+        if (connection.attachedEditors <= 0 && !keepAlive) {
             // le dernier éditeur parti : le serveur meurt (les
             // ressources du processus s'y rendent)
             servers.remove(languageId);

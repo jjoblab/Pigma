@@ -238,8 +238,10 @@ public final class LspSession {
     /**
      * La liaison au-dessus d'un serveur DU MÊME processus : deux paires
      * de tubes, un lanceur de chaque côté — le serveur reçoit le
-     * client par {@link LanguageClientAware#connect} (le raccordement
-     * standard de lsp4j), les messages ne quittent jamais la machine.
+     * client par LES CONVENTIONS DU CÂBLAGE ({@link #wireClient} :
+     * {@code LanguageClientAware}, {@code connect},
+     * {@code setClient} — le client riche y vit en proxy), les
+     * messages ne quittent jamais la machine.
      *
      * @param server   le serveur de langage (le vôtre, ou un de démonstration)
      * @param listener l'écouteur des notifications, null pour ignorer
@@ -260,9 +262,7 @@ public final class LspSession {
         Launcher<LanguageClient> serverSide = LSPLauncher.createServerLauncher(
                 server, serverIn, serverOut);
         serverSide.startListening();
-        if (server instanceof LanguageClientAware aware) {
-            aware.connect(serverSide.getRemoteProxy());
-        }
+        wireClient(server, serverSide.getRemoteProxy());
         LspSession session = new LspSession(clientSide, new ArrayList<>(),
                 endpoint.rawDiagnostics);
         // la mort du canal se voit AUSSI en processus partagé (le
@@ -281,6 +281,136 @@ public final class LspSession {
             serverIn.close();
         });
         return session;
+    }
+
+    /**
+     * LE CÂBLAGE DU CLIENT AU SERVEUR EN PROCESSUS PARTAGÉ — les
+     * conventions du client. lsp4j ne câble JAMAIS le client à la
+     * place du lanceur : chaque serveur réel choisit sa porte. Les
+     * quatre connues y vivent, dans l'ordre de préférence :
+     * <ol>
+     *   <li>{@link LanguageClientAware#connect} — LE raccordement
+     *       standard de lsp4j ;</li>
+     *   <li>une méthode publique {@code connect(LanguageClient)} —
+     *       la convention répandue des serveurs maison ;</li>
+     *   <li>une méthode publique {@code setClient(LanguageClient)} —
+     *       l'autre convention répandue ;</li>
+     *   <li>une méthode publique {@code connect(T)} ou
+     *       {@code setClient(T)} où {@code T} est une INTERFACE
+     *       qui étend {@code LanguageClient} — un serveur au CLIENT
+     *       RICHE (ses notifications propres, une piste de forge) :
+     *       le client y passe en PROXY DYNAMIQUE, le protocole
+     *       standard voyage au client vrai, les méthodes propres au
+     *       serveur se taisent honnêtement (une notification qui ne
+     *       peut pas voyager se jette — le serveur n'en meurt
+     *       jamais, la réponse qui ne peut partir rend son défaut).</li>
+     * </ol>
+     * Aucune convention trouvée : le serveur vit sans canal de
+     * retour (honnête — ses publications n'atteindront jamais la
+     * liaison, le lecteur le dit par l'absence).
+     *
+     * @param server le serveur de langage, jamais {@code null}
+     * @param client le client du protocole (le proxy distant du
+     *               lanceur), jamais {@code null}
+     */
+    static void wireClient(Object server, LanguageClient client) {
+        // 1 — LE raccordement standard de lsp4j
+        if (server instanceof LanguageClientAware aware) {
+            aware.connect(client);
+            return;
+        }
+        Class<?> type = server.getClass();
+        for (java.lang.reflect.Method method : type.getMethods()) {
+            if (!java.lang.reflect.Modifier.isPublic(method.getModifiers())) {
+                continue;
+            }
+            String name = method.getName();
+            if (method.getParameterCount() != 1
+                    || (!"connect".equals(name) && !"setClient".equals(name))) {
+                continue;
+            }
+            Class<?> parameter = method.getParameterTypes()[0];
+            if (!parameter.isInterface()
+                    || !LanguageClient.class.isAssignableFrom(parameter)) {
+                continue;
+            }
+            method.setAccessible(true);
+            try {
+                if (parameter == LanguageClient.class) {
+                    // 2 et 3 — la convention standard : le client vrai
+                    method.invoke(server, client);
+                } else {
+                    // 4 — LE CLIENT RICHE : le proxy dynamique porte
+                    // le protocole, les méthodes propres se taisent
+                    method.invoke(server, richProxy(parameter, client));
+                }
+                return;
+            } catch (ReflectiveOperationException wiringFailed) {
+                // la convention existe mais refuse : la suivante
+                // s'essaie (un setter qui jette n'est pas un câblage)
+            }
+        }
+    }
+
+    /**
+     * Le proxy dynamique d'un client riche : l'interface propre au
+     * serveur y vit PAR-DESSUS le client standard — chaque méthode
+     * du protocole part au client vrai, chaque méthode propre au
+     * serveur (une notification qui ne peut pas voyager sur
+     * l'interface standard) se tait (le retour honnête y répond :
+     * rien posé, aucun avenir pendu).
+     *
+     * @param richInterface l'interface du client attendue par le
+     *                       serveur (elle étend LanguageClient)
+     * @param client         le client du protocole, jamais null
+     * @return le proxy implémentant l'interface riche
+     */
+    private static Object richProxy(Class<?> richInterface,
+            LanguageClient client) {
+        return java.lang.reflect.Proxy.newProxyInstance(
+                richInterface.getClassLoader(),
+                new Class<?>[] {richInterface},
+                (proxy, method, args) -> {
+                    Class<?> declaring = method.getDeclaringClass();
+                    if (declaring == Object.class) {
+                        return switch (method.getName()) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            default -> proxy.getClass().getInterfaces()[0]
+                                    .getSimpleName() + "(pigma)";
+                        };
+                    }
+                    // le protocole standard part au client vrai
+                    if (declaring.isInstance(client)) {
+                        try {
+                            return method.invoke(client, args);
+                        } catch (ReflectiveOperationException forwarded) {
+                            if (forwarded.getCause() instanceof RuntimeException thrown) {
+                                throw thrown;
+                            }
+                            return honestDefault(method.getReturnType());
+                        }
+                    }
+                    // la méthode propre au serveur : elle ne peut pas
+                    // voyager — elle se tuit (notification sans effet,
+                    // réponse au défaut honnête)
+                    return honestDefault(method.getReturnType());
+                });
+    }
+
+    /**
+     * Le retour honnête d'une méthode qui ne peut pas voyager : rien
+     * pour les notifications, un avenir tenu pour les réponses (le
+     * serveur n'attend jamais en vain).
+     *
+     * @param returnType le type de retour de la méthode
+     * @return null pour un retour nul, l'avenir vide sinon
+     */
+    private static Object honestDefault(Class<?> returnType) {
+        if (CompletableFuture.class.isAssignableFrom(returnType)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return null;
     }
 
     /**

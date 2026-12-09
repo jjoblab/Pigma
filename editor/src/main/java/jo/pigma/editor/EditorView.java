@@ -1802,12 +1802,35 @@ public final class EditorView extends View {
      * façade du serveur de langage y suit le curseur (le surlignage
      * des occurrences s'y redemande — la leçon de la référence : les
      * fonctions du protocole vivent sur la vue, l'hôte n'y touche
-     * pas). Un seul écouteur : le porteur y marshalle s'il veut.
+     * pas). Les écouteurs y vivrent ENSEMBLE depuis le chantier 145
+     * ({@link #addSelectionListener} en ajoute un sans ranger les
+     * autres).
      *
      * @param listener l'écouteur, null pour le ranger
      */
     public void setSelectionListener(SelectionState.Listener listener) {
         selection.setListener(listener);
+    }
+
+    /**
+     * Branche UN écouteur des mouvements du curseur SANS ranger les
+     * autres (le chantier 145 : la façade du serveur de langage vit à
+     * côté de l'hôte — le chemin de symboles, le fil d'Ariane y
+     * suivent le curseur sans se marcher dessus).
+     *
+     * @param listener l'écouteur, jamais null
+     */
+    public void addSelectionListener(SelectionState.Listener listener) {
+        selection.addListener(listener);
+    }
+
+    /**
+     * Range un écouteur des mouvements du curseur.
+     *
+     * @param listener l'écouteur parti
+     */
+    public void removeSelectionListener(SelectionState.Listener listener) {
+        selection.removeListener(listener);
     }
 
     /**
