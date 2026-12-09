@@ -135,4 +135,18 @@ public class StickyLinesTest {
         assertEquals(1, sticky.count());
         assertEquals(0, sticky.header(0));
     }
+
+    /** La chaîne VIDE garde -1 (rapport appareil du 2026-12-09 :
+     *  `IndexOutOfBoundsException: Index -1 out of bounds for
+     *  length 0` — le doigt levé dans le bandeau SANS en-tête
+     *  fabriquait l'indice -1 ; le header() hors bornes rend -1,
+     *  la vue ne jette plus jamais). */
+    @Test
+    public void emptyChainGuardsOutOfBoundsHeader() {
+        sticky.update(5, null, 10, line -> false);
+        assertEquals(0, sticky.count());
+        assertEquals(-1, sticky.header(0));
+        assertEquals(-1, sticky.header(-1));
+        assertEquals(-1, sticky.header(99));
+    }
 }

@@ -5238,11 +5238,16 @@ public final class EditorView extends View {
                     return;
                 }
             } else if (stickyLinesShown
+                    && sticky.count() > 0
                     && event.getY() < stickyBandBottom()) {
                 // LE TAP SUR LE BANDEAU ÉPINGLÉ (le « sticky line ») :
                 // l'en-tête touché remonte à SA place — la vue y
                 // défile, le bloc s'y rouvre à l'écran (le lecteur
-                // suit son bloc)
+                // suit son bloc). La chaîne VIDE n'a pas de bandeau :
+                // le doigt levé dans le haut de la vue retombe au
+                // corps (le rapport appareil du 2026-12-09 : sans la
+                // garde, `Math.min(count - 1, …)` fabriquait l'indice
+                // -1, le `header(-1)` jetait IndexOutOfBounds).
                 int row = Math.min(sticky.count() - 1,
                         Math.max(0, (int) ((event.getY() - getPaddingTop())
                                 / lineHeight)));
