@@ -250,7 +250,7 @@ public final class SignatureCard {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         float pad = dp(PAD_DP);
-        float lineH = dp(style.rowHeightDp() - 10);
+        float lineH = dp(style.rowHeightDp() - 10) * style.fontScale();
         String selector = selectorText();
         float selectorW = selector.isEmpty() ? 0.0f
                 : selectorPaint.measureText(selector);
@@ -306,7 +306,7 @@ public final class SignatureCard {
         float margin = dp(MARGIN_DP);
         float gap = dp(GAP_DP);
         float pad = dp(PAD_DP);
-        float lineH = dp(style.rowHeightDp() - 10);
+        float lineH = dp(style.rowHeightDp() - 10) * style.fontScale();
         String label = overloads.get(shownSignature).label();
         float labelW = textPaint.measureText(label);
         String selector = selectorText();

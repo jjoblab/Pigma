@@ -83,13 +83,13 @@ public final class ClipboardCard extends ListCard {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density * style.fontScale());
         detailPaint.setColor(style.hintArgb());
-        detailPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        detailPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
         glyphPaint.setColor(style.accentArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
@@ -301,7 +301,7 @@ public final class ClipboardCard extends ListCard {
     /** La hauteur d'une rangée : le style la porte. */
     @Override
     protected float rowHeight() {
-        return dp(style.rowHeightDp() - 10);
+        return dp(style.rowHeightDp() - 10) * style.fontScale();
     }
 
     /** L'ordonnée du centre d'une rangée (le harnais y vise le doigt). */

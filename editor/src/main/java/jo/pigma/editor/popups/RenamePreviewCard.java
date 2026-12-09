@@ -123,11 +123,11 @@ public final class RenamePreviewCard extends ListCard {
         borderPaint.setStrokeWidth(1.0f);
         titlePaint.setColor(style.textArgb());
         titlePaint.setFakeBoldText(true);
-        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        titlePaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density * style.fontScale());
         detailPaint.setColor(style.hintArgb());
-        detailPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        detailPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         // la case à cocher : le carré au trait, la coche à l'accent
         boxPaint.setColor(style.textArgb());
         boxPaint.setStyle(Paint.Style.STROKE);
@@ -137,7 +137,7 @@ public final class RenamePreviewCard extends ListCard {
         tickPaint.setStrokeCap(Paint.Cap.ROUND);
         tickPaint.setStrokeWidth(1.8f * density);
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         // le bouton « Appliquer » : la puce à l'accent (l'action s'y
         // lit en teinte d'action — la leçon de la barre de sélection)
         chipPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x1A000000);
@@ -146,7 +146,7 @@ public final class RenamePreviewCard extends ListCard {
         chipBorderPaint.setStrokeWidth(1.0f);
         chipTextPaint.setColor(style.accentArgb());
         chipTextPaint.setFakeBoldText(true);
-        chipTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        chipTextPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density * style.fontScale());
         glyphPaint.setColor(style.accentArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.5f * density);
@@ -430,7 +430,7 @@ public final class RenamePreviewCard extends ListCard {
     /** La hauteur d'une rangée : le style la porte, l'extrait y respire. */
     @Override
     protected float rowHeight() {
-        return dp(style.rowHeightDp() - 2);
+        return dp(style.rowHeightDp() - 2) * style.fontScale();
     }
 
     /** Le libellé d'une rangée (le service qui parle la lit — la case suit). */

@@ -213,12 +213,12 @@ public final class QuickActionCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         headerPaint.setColor(style.accentArgb());
-        headerPaint.setTextSize(style.secondarySizeSp() * density);
+        headerPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         headerPaint.setFakeBoldText(true);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
         bulbPaint.setColor(style.lightbulbArgb());
         bulbPaint.setStyle(Paint.Style.FILL);
@@ -324,7 +324,7 @@ public final class QuickActionCard {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         float rowH = rowHeight();
-        float headerH = dp(style.headerHeightDp());
+        float headerH = dp(style.headerHeightDp()) * style.fontScale();
         float rowsTop = poseY + dp(PAD_DP);
         canvas.drawText(strings.quickActionsAt(line),
                 poseX + dp(14), rowsTop + headerH * 0.72f, headerPaint);
@@ -370,7 +370,7 @@ public final class QuickActionCard {
         if (!isShown() || index < topRow || index >= topRow + visibleRows) {
             return -1.0f;
         }
-        return poseY + dp(PAD_DP) + dp(style.headerHeightDp())
+        return poseY + dp(PAD_DP) + dp(style.headerHeightDp()) * style.fontScale()
                 + (index - topRow + 0.5f) * rowHeight();
     }
 
@@ -409,13 +409,13 @@ public final class QuickActionCard {
                         metrics.viewWidth() - 2 * margin));
         int rows = Math.min(MAX_VISIBLE_ROWS, entries.size());
         float available = metrics.viewHeight() - 2 * margin - 2 * dp(PAD_DP)
-                - dp(style.headerHeightDp()) - dp(FOOTER_DP);
-        while (rows > 1 && 2 * dp(PAD_DP) + dp(style.headerHeightDp())
+                - dp(style.headerHeightDp()) * style.fontScale() - dp(FOOTER_DP);
+        while (rows > 1 && 2 * dp(PAD_DP) + dp(style.headerHeightDp()) * style.fontScale()
                 + dp(FOOTER_DP) + rows * rowHeight() > available) {
             rows--;
         }
         visibleRows = rows;
-        cardH = 2 * dp(PAD_DP) + dp(style.headerHeightDp())
+        cardH = 2 * dp(PAD_DP) + dp(style.headerHeightDp()) * style.fontScale()
                 + visibleRows * rowHeight() + dp(FOOTER_DP);
         float belowTop = anchorBottom + gap;
         if (belowTop + cardH <= metrics.viewHeight() - margin) {
@@ -430,7 +430,7 @@ public final class QuickActionCard {
 
     /** La hauteur d'une rangée : le style la porte, l'icône y respire. */
     private float rowHeight() {
-        return dp(style.rowHeightDp() - 8);
+        return dp(style.rowHeightDp() - 8) * style.fontScale();
     }
 
     /** La largeur qu'il faut pour le plus large libellé, respiré. */
@@ -501,7 +501,7 @@ public final class QuickActionCard {
 
     /** Le haut d'une rangée au doigt (l'index, -1 hors fenêtre). */
     private int rowAt(float y) {
-        float rowsTop = poseY + dp(PAD_DP) + dp(style.headerHeightDp());
+        float rowsTop = poseY + dp(PAD_DP) + dp(style.headerHeightDp()) * style.fontScale();
         for (int at = topRow; at < topRow + visibleRows
                 && at < entries.size(); at++) {
             float top = rowsTop + (at - topRow) * rowHeight();

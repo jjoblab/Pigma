@@ -194,7 +194,7 @@ public final class SearchBar implements KeyboardCard {
         ancreY = metrics.caretY();
         float margin = dp(8);
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         cardW = Math.max(Math.min(metrics.viewWidth() - 2 * margin,
                 dp(style.maxCardWidthDp())), Math.min(dp(style.minCardWidthDp()),
                         metrics.viewWidth() - 2 * margin));
@@ -226,7 +226,7 @@ public final class SearchBar implements KeyboardCard {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         float row1Top = poseY + pad;
         float row2Top = row1Top + rowHeight;
         drawRow1(canvas, row1Top);
@@ -251,8 +251,8 @@ public final class SearchBar implements KeyboardCard {
             return false;
         }
         float pad = dp(PAD_DP);
-        float rowHeight = dp(style.rowHeightDp());
-        float glyphW = dp(style.rowHeightDp() - 2);
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
+        float glyphW = dp(style.rowHeightDp() - 2) * style.fontScale();
         boolean inRow1 = y < poseY + pad + rowHeight;
         if (inRow1) {
             float right = poseX + cardW - dp(2);
@@ -497,8 +497,8 @@ public final class SearchBar implements KeyboardCard {
 
     /** La rangée de recherche : le rabat, la requête, le compte, les chevrons, la croix. */
     private void drawRow1(Canvas canvas, float rowTop) {
-        float glyphW = dp(style.rowHeightDp() - 2);
-        float rowHeight = dp(style.rowHeightDp());
+        float glyphW = dp(style.rowHeightDp() - 2) * style.fontScale();
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         float baseline = rowTop + rowHeight * 0.7f;
         // le rabat : deux chevrons tête-bêche
         float toggleCx = poseX + dp(2) + glyphW / 2;
@@ -550,8 +550,8 @@ public final class SearchBar implements KeyboardCard {
 
     /** La rangée du remplacement : le champ, remplacer, tout remplacer. */
     private void drawRow2(Canvas canvas, float rowTop) {
-        float glyphW = dp(style.rowHeightDp() - 2);
-        float rowHeight = dp(style.rowHeightDp());
+        float glyphW = dp(style.rowHeightDp() - 2) * style.fontScale();
+        float rowHeight = dp(style.rowHeightDp()) * style.fontScale();
         float baseline = rowTop + rowHeight * 0.7f;
         float textX = poseX + dp(10);
         float actionsX = poseX + cardW - dp(2) - 2 * glyphW;
