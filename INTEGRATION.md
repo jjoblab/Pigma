@@ -235,6 +235,44 @@ proprement. Sans serveur, l'éditeur vit déjà : complétion par
 mots-clés et symboles du document, diagnostics d'appariement des
 signes, plis, guides de blocs.
 
+### Plusieurs langages, un registre (l'IDE à une vue — chantier 144)
+
+Un IDE réel sert plusieurs langages et change d'onglet sans arrêter
+ses serveurs : le REGISTRE porte un serveur par langage, les
+onglets s'y partagent les liaisons.
+
+```java
+import jo.pigma.lsp.LspWorkspace;
+
+LspWorkspace espace = new LspWorkspace();
+espace.setWorkspaceRoot("file:///mon-projet");  // la racine du PROJET
+espace.setKeepAlive(true);                      // les serveurs survivent aux onglets
+espace.register("java", LspWorkspace.inProcess("forge java", () -> monServeurJava()));
+espace.register("kotlin", LspWorkspace.inProcess("forge kotlin", () -> monServeurKotlin()));
+
+LspEditor lsp = LspEditor.attach(editor);
+lsp.attachToWorkspace(espace, espace.registered("java"),
+        "file:///src/A.java", "java");
+
+// le passage d'onglet : la définition vient du CATALOGUE, le
+// serveur du langage ne repaie jamais la poignée de main
+lsp.switchDocument("file:///src/B.xml", "xml",
+        LspWorkspace.inProcess("forge xml", () -> monServeurXml()));
+lsp.switchDocument("file:///src/A.java", "java");   // le catalogue répond
+
+// la fermeture du projet (l'arrêt explicite seul ferme — la
+// politique keep-alive délègue tout ici) :
+espace.shutdownAll();
+```
+
+Le câblage du client en processus partagé reçoit le serveur TEL
+QUEL : `LanguageClientAware`, une méthode `connect(LanguageClient)`,
+un setter `setClient(LanguageClient)` — et le CLIENT RICHE (un
+setter qui attend une interface étendant `LanguageClient`, la
+piste de forge) passe en PROXY DYNAMIQUE : le protocole voyage,
+les notifications propres au serveur se taisent. Le registre
+ferme un serveur isolé par `espace.shutdown("kotlin")`.
+
 ## 6. L'IA (facultatif, trois lignes — VOTRE moteur)
 
 Pigma ne connaît AUCUNE intelligence artificielle : ni fournisseur,

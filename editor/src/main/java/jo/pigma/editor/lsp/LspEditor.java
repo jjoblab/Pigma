@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -743,6 +744,27 @@ public final class LspEditor {
     private volatile String completionAnchor;
 
     /**
+     * L'URI du document servi (le passage d'onglet l'avance, le
+     * débranchement la rend null — l'hôte n'a plus à suivre la
+     * façade par-devers elle).
+     *
+     * @return l'URI courante, null sans liaison
+     */
+    public String uri() {
+        return uri;
+    }
+
+    /**
+     * Le langage du document servi (le passage d'onglet l'avance).
+     *
+     * @return l'identifiant du langage au protocole, null sans
+     *         liaison
+     */
+    public String languageId() {
+        return languageId;
+    }
+
+    /**
      * Attache la façade à une vue : l'écouteur du tampon s'y pose (il
      * ne coûte rien sans liaison), les fournisseurs ne se posent
      * qu'au branchement.
@@ -789,12 +811,15 @@ public final class LspEditor {
         moveTo(ConnectionStatus.CONNECTING, null);
         // l'écouteur du document : les avis du registre ne valent
         // pour CE document (le fil du lecteur y appelle — le marshalling
-        // à la vue y suit)
+        // à la vue y suit). L'URI filtrée est L'URI COURANTE DE LA
+        // FAÇADE (le passage d'onglet l'avance — un écouteur figé à
+        // l'URI d'origine n'entendrait JAMAIS le document qui arrive)
         workspaceListener = new LspWorkspace.DocumentListener() {
             @Override
             public void onDiagnostics(String published,
                     List<LspDiagnostic> fresh) {
-                if (uri.equals(published)) {
+                String current = LspEditor.this.uri;
+                if (current != null && current.equals(published)) {
                     diagnostics = List.copyOf(fresh);
                     diagnosticsByUri.put(published, diagnostics);
                     // §3.3 : les plages du serveur se peignent en âmes
@@ -1166,6 +1191,16 @@ public final class LspEditor {
      * vues se rangent (surlignages, plis, jetons, indices — les
      * positions ne valent plus) et la pompe du document neuf repart.
      *
+     * <p>La voie du registre : le document qui ARRIVE s'attache
+     * AVANT que l'ancien s'en aille (le compte des éditeurs n'y
+     * tombe jamais à zéro — le serveur du langage ne repaie pas la
+     * poignée de main à chaque passage d'onglet) ; la définition du
+     * langage qui arrive vient du CATALOGUE du registre (posée par
+     * l'attache d'origine ou {@code register}) — l'hôte n'a rien à
+     * reporter au passage. Un langage sans serveur connu détache
+     * honnêtement : l'état le dit (« aucun serveur pour ce
+     * langage »).</p>
+     *
      * <p>La vue doit déjà porter le texte du document qui arrive :
      * l'hôte RESTAURE l'état du nouvel onglet AVANT d'appeler (le
      * {@code didOpen} y emporte le texte restauré). Sans liaison
@@ -1175,8 +1210,29 @@ public final class LspEditor {
      * @param newLanguageId le langage du document qui arrive
      */
     public void switchDocument(String newUri, String newLanguageId) {
-        if (session == null || newUri == null || newLanguageId == null
+        switchDocument(newUri, newLanguageId, null);
+    }
+
+    /**
+     * Le passage d'onglet EXPLICITE : la définition du langage qui
+     * arrive se pose en même temps (elle nourrit le catalogue du
+     * registre — les passages suivants n'auront plus à la reporter).
+     *
+     * @param newUri         l'URI du document qui arrive
+     * @param newLanguageId  le langage du document qui arrive
+     * @param newDefinition  la définition du serveur du langage qui
+     *                       arrive, ou null pour le catalogue du
+     *                       registre
+     */
+    public void switchDocument(String newUri, String newLanguageId,
+            LspWorkspace.ServerDefinition newDefinition) {
+        if (newUri == null || newLanguageId == null
                 || (newUri.equals(uri) && newLanguageId.equals(languageId))) {
+            return;
+        }
+        // sans liaison ET sans registre : rien ne se passe (une
+        // façade neuve y attend son attache — l'ancien droit)
+        if (session == null && workspace == null) {
             return;
         }
         // la pompe de l'ancien document s'arrête : son envoi différé ne
@@ -1208,23 +1264,37 @@ public final class LspEditor {
         resetProviders();
         String leavingUri = uri;
         String leavingLanguage = languageId;
-        if (workspace != null && definition != null) {
-            // LA VOIE DU REGISTRE : l'onglet qui s'en va se détache
-            // (son document s'y ferme), celui qui arrive s'y attache
-            // (un serveur du langage y vit déjà ou y monte)
+        if (workspace != null) {
+            // LA VOIE DU REGISTRE : le document qui ARRIVE s'attache
+            // D'ABORD (le compte des éditeurs n'y tombe jamais à
+            // zéro — le serveur du langage vit), l'ancien s'en va
+            // ENSUITE (son document se ferme au serveur)
             LspWorkspace.DocumentListener listener = workspaceListener;
+            LspSession shared = workspace.attach(newLanguageId,
+                    newDefinition, newUri,
+                    view.getBuffer().toString(), listener);
             if (listener != null && leavingUri != null
                     && leavingLanguage != null) {
                 workspace.detach(leavingLanguage, leavingUri, listener);
             }
-            uri = newUri;
-            languageId = newLanguageId;
-            LspSession shared = workspace.attach(languageId, definition, uri,
-                    view.getBuffer().toString(), listener);
             if (shared != null) {
+                uri = newUri;
+                languageId = newLanguageId;
                 session = shared;
                 capabilities = shared.capabilities();
                 documentOpened = true;
+            } else {
+                // AUCUN serveur connu pour le langage qui arrive :
+                // l'ancien est parti, la façade vit débranchée (le
+                // toast de l'hôte y dira « aucun serveur pour ce
+                // langage » — un passage vers un langage servi y
+                // remontra la liaison par le registre)
+                uri = newUri;
+                languageId = newLanguageId;
+                session = null;
+                documentOpened = false;
+                moveTo(ConnectionStatus.DISCONNECTED,
+                        "aucun serveur pour ce langage");
             }
         } else if (documentOpened
                 && connectionStatus == ConnectionStatus.CONNECTED) {
@@ -1671,21 +1741,24 @@ public final class LspEditor {
                     // usages se lisent d'un coup d'œil
                     view.setServerHighlights(rangesOf(places));
                     highlightGeneration.incrementAndGet();
-                    List<LspLocation> external = new ArrayList<>();
-                    String externalUri = null;
-                    for (LspLocation place : places) {
-                        if (place != null && !uri.equals(place.uri())) {
-                            if (externalUri == null) {
-                                externalUri = place.uri();
-                            }
-                            if (place.uri().equals(externalUri)) {
-                                external.add(place);
+                    // les places d'AUTRES documents partent à l'écouteur de
+                    // l'hôte — UNE annonce PAR URI externe (les usages
+                    // d'un 3e document ne se jettent plus : chaque fichier
+                    // touché se dit)
+                    if (navigationListener != null) {
+                        Map<String, List<LspLocation>> externalByUri =
+                                new java.util.LinkedHashMap<>();
+                        for (LspLocation place : places) {
+                            if (place != null && !uri.equals(place.uri())) {
+                                externalByUri.computeIfAbsent(place.uri(),
+                                        key -> new ArrayList<>()).add(place);
                             }
                         }
-                    }
-                    if (!external.isEmpty() && navigationListener != null) {
-                        navigationListener.onExternalPlaces(externalUri,
-                                List.copyOf(external));
+                        for (Map.Entry<String, List<LspLocation>> entry
+                                : externalByUri.entrySet()) {
+                            navigationListener.onExternalPlaces(entry.getKey(),
+                                    List.copyOf(entry.getValue()));
+                        }
                     }
                     answer.answer(usageRowsOf(places));
                 }));
@@ -2074,6 +2147,26 @@ public final class LspEditor {
     }
 
     /**
+     * Le genre d'un correctif d'import : LES CONVENTIONS RÉELLES y
+     * vivent — le genre standard {@code quickfix.import} (jdtls et
+     * les serveurs Eclipse), sa DESCENDANCE ({@code
+     * quickfix.import.fqn} des serveurs forge), tout genre qui
+     * s'y finit ({@code source.organizeImport.import}…).
+     *
+     * @param kind le genre du correctif au protocole (peut être null)
+     * @return vrai quand le correctif propose un import
+     */
+    private static boolean isImportKind(String kind) {
+        if (kind == null || kind.isEmpty()) {
+            return false;
+        }
+        return kind.endsWith("import")
+                || kind.endsWith(".import")
+                || kind.startsWith("quickfix.import.")
+                || kind.startsWith("source.organizeImport.");
+    }
+
+    /**
      * Les corrections rapides du serveur à une ligne : le cache par
      * ligne (la réponse arrive asynchrone — la première lecture rend
      * vide, l'arrivée rouvre la carte ouverte, la trame suivante y
@@ -2124,11 +2217,12 @@ public final class LspEditor {
                     for (LspCodeAction action : answer) {
                         // LA SUGGESTION D'IMPORT (la suggestion d'import — la bulle « Importer
                         // x.y.Z ? ») : les correctifs d'import du serveur
-                        // (le genre du protocole le dit : quickfix.import)
-                        // se détournent à LEUR bulle — la carte d'actions
-                        // garde les correctifs ordinaires
-                        if (action.kind() != null
-                                && action.kind().endsWith("import")) {
+                        // (les genres du protocole : quickfix.import de
+                        // jdtls, quickfix.import.fqn des serveurs forge,
+                        // tout genre qui s'y finit) se détournent à LEUR
+                        // bulle — la carte d'actions garde les correctifs
+                        // ordinaires
+                        if (isImportKind(action.kind())) {
                             imports.add(new ImportBubbleCard.Import(
                                     action.title(),
                                     () -> runCodeAction(action)));
