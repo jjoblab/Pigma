@@ -134,6 +134,8 @@ l'ampoule.
 | 125 | LA PUBLICATION CENTRAL PRÉPARÉE (le filet P2.9 de JoIDE) : le groupe et la version partagés (`gradle.properties` : `pigmaGroup=io.github.jjoblab`, `pigmaVersion` — six artefacts `pigma-core`…`pigma-editor`, JitPack remappe et demeure) ; les têtes de POM exigées par Central (le build racine les pose aux six) ; le dépôt d'ÉTAPE (`publishAllPublicationsToStagingRepository` — 180 fichiers : AAR, jar, sources, javadocs, sommes) ; la signature PGP branchée (elle ne vit que si les clefs sont posées au gradle.properties local) ; les jar de sources/javadoc exigés (la javadoc de l'éditeur branchée au JDK — le Dokka d'AGP ne lit pas les records) ; le guide complet `docs/PUBLICATION.md` ; trois références javadoc cassées réparées — LE COMPTE ET LA CLEF RESTENT AU PROPRIÉTAIRE | — | **fait** | `docs/chantiers/125.md` | à pousser |
 
 | 126 | LES LECTURES P3 DU FILET (JoIDE) : `diagnosticEntries()` (l'API complète au-delà du compteur — `DiagnosticEntry` : ligne, plage, message, l'ordre du document — le panneau « Problèmes » de l'hôte) ; `search(query, caseSensitive)` (la casse à la carte, le choix demeure aux re-cherches) ; `isComposing()` (la composition IME se lit publiquement — l'hôte la distingue du fantôme sans creuser) ; + le chantier 127 : `setOwnWords(…)` (la localisation des mots propres — « non déposé » du blame, « Avant », « Ajouté », « Restaurer » de la carte de retour ; lacune de preuve dédiée DITE au doc) | — | **fait** | `docs/chantiers/126.md` | à pousser |
+| 144 | L'HISTOIRE DES CLIENTS (la demande du propriétaire pour JoIDE) : LE CÂBLAGE DU CLIENT (`LspSession.wireClient` — `LanguageClientAware`, la méthode `connect`, le setter `setClient`, LE CLIENT RICHE en proxy dynamique : les notifications propres au serveur se taisent, le protocole voyage — forge-lsp s'y reçoit TEL QUEL, sans le modifier) ; LE REGISTRE DE L'IDÉ À UNE VUE (`setKeepAlive`/`shutdown`/`shutdownAll`, le catalogue `register`/`registered`, la racine du projet `setWorkspaceRoot`) ; LE PASSAGE D'ONGLET SANS MEURTRE (`switchDocument` attache le neuf AVANT de détacher l'ancien, la définition vient du catalogue, `uri()`/`languageId()`) ; l'écouteur du registre entend L'URI COURANTE (l'URI figée muait les diagnostics du document arrivant) ; la bulle d'import reconnaît les genres réels (`quickfix.import.fqn`) | — | **fait** | `docs/chantiers/144.md` | à pousser |
+
 ## Journal des mises à jour
 - 2026-12-03 (soir, suite) — chantiers 123 à 125 fermés : LES LEXEURS
   DÉDIÉS Python/JavaScript (triples, f-chaînes, regex contre division,
@@ -471,3 +473,26 @@ l'ampoule.
   « sticky line » : `folding/StickyLines` + le bandeau dans la
   vue, le tap d'un rang y ramène son en-tête,
   `setStickyLinesShown` le règle).
+
+- 2026-12-10 — chantier 144 fermé : L'HISTOIRE DES CLIENTS (la
+  demande du propriétaire pour JoIDE — « mettre à jour Pigma pour
+  supporter correctement les LSP, surtout cette histoire de
+  clients ») : LE CÂBLAGE DU CLIENT reçoit les serveurs TELS QU'ILS
+  SONT (`LspSession.wireClient` — `LanguageClientAware`, la
+  méthode `connect`, le setter `setClient`, et LE CLIENT RICHE en
+  proxy dynamique : ses notifications propres se taisent, le
+  protocole voyage, le serveur de forge y vit SANS modification) ;
+  LE REGISTRE DE L'IDÉ À UNE VUE (la politique `setKeepAlive`, le
+  catalogue `register`/`registered`, la racine
+  `setWorkspaceRoot`, les arrêts explicites `shutdown`/
+  `shutdownAll`) ; LE PASSAGE D'ONGLET SANS MEURTRE
+  (`LspEditor.switchDocument` attache le neuf AVANT de détacher
+  l'ancien, la définition vient du catalogue, la surcharge explicite
+  la pose, `uri()`/`languageId()` rendent la façade traçable) ;
+  l'écouteur du registre entend L'URI COURANTE (l'URI figée de
+  l'attache muait les diagnostics du document arrivant) ; la bulle
+  d'import reconnaît les genres réels (`quickfix.import.fqn` de
+  forge, pas seulement `…import` exact). Preuves :
+  `ClientWiringTest`, `WorkspaceKeepAliveTest` (module `:lsp`),
+  `WorkspaceTabsIT` (module `:sample` — JAVA→XML→Java sans perdre
+  un serveur, l'avis du retour atteint la façade).
