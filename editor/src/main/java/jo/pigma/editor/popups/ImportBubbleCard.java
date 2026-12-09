@@ -114,11 +114,14 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
         bulbPaint.setStrokeJoin(Paint.Join.ROUND);
         bulbPaint.setStrokeWidth(1.6f * density);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 3.0f) * density
+                * style.fontScale());
         countPaint.setColor(style.hintArgb());
-        countPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density);
+        countPaint.setTextSize((style.secondarySizeSp() - 1.0f) * density
+                * style.fontScale());
         rowPaint.setColor(style.textArgb());
-        rowPaint.setTextSize((style.textSizeSp() - 3.0f) * density);
+        rowPaint.setTextSize((style.textSizeSp() - 3.0f) * density
+                * style.fontScale());
         glyphPaint.setColor(style.accentArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
         glyphPaint.setStrokeWidth(1.5f * density);
@@ -174,6 +177,16 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
         return expanded;
     }
 
+    /** La hauteur de la bulle compacte (px) — elle suit l'échelle de police. */
+    private float bubbleH() {
+        return dp(BUBBLE_DP) * style.fontScale();
+    }
+
+    /** La hauteur d'une rangée ouverte (px) — elle suit l'échelle de police. */
+    private float rowH() {
+        return dp(ROW_DP) * style.fontScale();
+    }
+
     /**
      * Le doigt tombé sur la bulle lui appartient : la croix la range ;
      * la bulle COMPACTE s'arme (l'UP pose le candidat seul ou ouvre la
@@ -192,11 +205,11 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
         pressed = true;
         // la croix : la bulle se range
         float crossLeft = poseX + cardW - dp(30);
-        if (y < poseY + dp(BUBBLE_DP) && x >= crossLeft
+        if (y < poseY + bubbleH() && x >= crossLeft
                 && x <= poseX + cardW - dp(8)) {
             armedRow = -2;
-        } else if (expanded && y >= poseY + dp(BUBBLE_DP)) {
-            armedRow = (int) ((y - poseY - dp(BUBBLE_DP)) / dp(ROW_DP));
+        } else if (expanded && y >= poseY + bubbleH()) {
+            armedRow = (int) ((y - poseY - bubbleH()) / rowH());
             if (armedRow >= candidates.size()) {
                 armedRow = -1;
             }
@@ -272,9 +285,9 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
         // la bulle compacte : l'ampoule, la question, le compte
-        float baseline = poseY + dp(BUBBLE_DP) * 0.66f;
+        float baseline = poseY + bubbleH() * 0.66f;
         BulbIcon.draw(canvas, bulbPaint, poseX + dp(ICON_COL_DP) / 2.0f,
-                poseY + dp(BUBBLE_DP) / 2.0f, dp(ICON_DP));
+                poseY + bubbleH() / 2.0f, dp(ICON_DP));
         String question = strings.importQuestion(word);
         canvas.drawText(ellipsizeTail(question, textPaint,
                 cardW - dp(ICON_COL_DP) - dp(64)),
@@ -286,29 +299,29 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
                     baseline, countPaint);
         }
         drawCross(canvas, poseX + cardW - dp(24),
-                poseY + dp(BUBBLE_DP) / 2.0f, glyphPaint);
+                poseY + bubbleH() / 2.0f, glyphPaint);
         // la liste ouverte : le filet, une rangée par candidat
         if (expanded) {
-            canvas.drawLine(poseX + dp(12), poseY + dp(BUBBLE_DP) - dp(2),
-                    poseX + cardW - dp(12), poseY + dp(BUBBLE_DP) - dp(2),
+            canvas.drawLine(poseX + dp(12), poseY + bubbleH() - dp(2),
+                    poseX + cardW - dp(12), poseY + bubbleH() - dp(2),
                     rulePaint);
-            float cursor = poseY + dp(BUBBLE_DP);
+            float cursor = poseY + bubbleH();
             for (int at = 0; at < candidates.size(); at++) {
                 drawRow(canvas, candidates.get(at), cursor);
-                cursor += dp(ROW_DP);
+                cursor += rowH();
             }
         }
     }
 
     /** Une rangée de candidat : l'ampoule, le titre coupé. */
     private void drawRow(Canvas canvas, Import candidate, float top) {
-        float cy = top + dp(ROW_DP) / 2.0f;
+        float cy = top + rowH() / 2.0f;
         BulbIcon.draw(canvas, bulbPaint,
                 poseX + dp(ICON_COL_DP) / 2.0f, cy, dp(ICON_DP));
         canvas.drawText(ellipsizeTail(
                 candidate.title() == null ? "" : candidate.title(),
                 rowPaint, cardW - dp(ICON_COL_DP) - dp(16)),
-                poseX + dp(ICON_COL_DP), top + dp(ROW_DP) * 0.62f, rowPaint);
+                poseX + dp(ICON_COL_DP), top + rowH() * 0.62f, rowPaint);
     }
 
     /**
@@ -318,8 +331,8 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
     private void place(float anchorTop, float anchorBottom,
             PopupMetrics metrics) {
         float margin = dp(MARGIN_DP);
-        cardH = dp(BUBBLE_DP) + (expanded
-                ? candidates.size() * dp(ROW_DP) : 0.0f);
+        cardH = bubbleH() + (expanded
+                ? candidates.size() * rowH() : 0.0f);
         float widest = textPaint.measureText(
                 "Importer « " + word + " » ?") + dp(ICON_COL_DP) + dp(64);
         for (Import candidate : candidates) {
@@ -393,6 +406,6 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
         if (!expanded || index < 0 || index >= candidates.size()) {
             return -1.0f;
         }
-        return poseY + dp(BUBBLE_DP) + index * dp(ROW_DP) + dp(ROW_DP) / 2.0f;
+        return poseY + bubbleH() + index * rowH() + rowH() / 2.0f;
     }
 }

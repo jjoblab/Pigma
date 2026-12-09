@@ -166,7 +166,7 @@ public final class SelectionBar {
         chipPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x1F000000);
         chipHostPaint.setColor(0x1FE8710A);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
         glyphPaint.setColor(style.secondaryArgb());
         glyphPaint.setStyle(Paint.Style.STROKE);
@@ -175,12 +175,12 @@ public final class SelectionBar {
 
     /** La hauteur du contenu de la pilule : le style la porte. */
     private float pillHeight() {
-        return dp(style.rowHeightDp() - 12);
+        return dp(style.rowHeightDp() - 12) * style.fontScale();
     }
 
     /** La largeur d'une icône de la barre : le style la porte. */
     private float iconWidth() {
-        return dp(style.rowHeightDp() - 20);
+        return dp(style.rowHeightDp() - 20) * style.fontScale();
     }
 
     /**
@@ -496,7 +496,7 @@ public final class SelectionBar {
         glyphPaint.setStrokeWidth(1.1f * density);
         canvas.drawCircle(cx, cy, 8.0f * density, glyphPaint);
         float letterSize = textPaint.getTextSize();
-        textPaint.setTextSize(12.0f * density);
+        textPaint.setTextSize(12.0f * density * style.fontScale());
         canvas.drawText("i", cx - textPaint.measureText("i") / 2.0f,
                 cy + textPaint.measureText("i") * 0.35f, textPaint);
         textPaint.setTextSize(letterSize);

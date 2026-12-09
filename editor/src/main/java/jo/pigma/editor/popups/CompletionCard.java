@@ -249,13 +249,13 @@ public final class CompletionCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         accentPaint.setColor(style.accentArgb());
-        accentPaint.setTextSize((style.textSizeSp() - 2.0f) * density);
+        accentPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         detailPaint.setColor(style.hintArgb());
-        detailPaint.setTextSize(style.secondarySizeSp() * density);
+        detailPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
-        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density);
+        footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         selectionPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x33000000);
         accentBarPaint.setColor(style.accentArgb());
         scrollbarPaint.setColor((style.borderArgb() & 0x00FFFFFF) | 0x66000000);
@@ -263,7 +263,7 @@ public final class CompletionCard {
         docPane.setStyle(style);
         iconPaint.setStyle(Paint.Style.FILL);
         iconLetterPaint.setColor(0xFFFFFFFF);
-        iconLetterPaint.setTextSize((style.secondarySizeSp() - 3.0f) * density);
+        iconLetterPaint.setTextSize((style.secondarySizeSp() - 3.0f) * density * style.fontScale());
         iconLetterPaint.setFakeBoldText(true);
         // les icônes PLATES de la référence : le filet de 1,5 dp, la
         // lettre prend la COULEUR de sa nature (pas le blanc sur
@@ -802,8 +802,8 @@ public final class CompletionCard {
     }
 
     /** La hauteur d'une rangée : le style la porte, la carte y respire. */
-    private float rowHeight() {
-        return dp(style.rowHeightDp() - 8);
+    float rowHeight() {
+        return dp(style.rowHeightDp() - 8) * style.fontScale();
     }
 
     /**
