@@ -116,10 +116,21 @@ public final class StickyLines {
     /**
      * L'en-tête épinglé d'indice donné.
      *
+     * <p>La chaîne vide garde -1 (le rapport appareil du 2026-12-09 :
+     * `java.lang.IndexOutOfBoundsException: Index -1 out of bounds
+     * for length 0` — un doigt levé dans le bandeau SANS en-tête
+     * calculait l'indice -1, la vue plantait au `header(-1)` ; la
+     * lecture d'un indice hors bornes rend -1, jamais la vue ne
+     * jette — le contrat se durcit, l'appelant borné reste roi).</p>
+     *
      * @param row l'indice, 0 le plus externe
-     * @return l'indice de la ligne d'en-tête
+     * @return l'indice de la ligne d'en-tête, -1 si la chaîne est
+     *         vide ou l'indice hors bornes
      */
     public int header(int row) {
+        if (row < 0 || row >= headers.size()) {
+            return -1;
+        }
         return headers.get(row);
     }
 
