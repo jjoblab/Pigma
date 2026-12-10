@@ -142,6 +142,14 @@ public final class LspWorkspace {
         /** La cause de la mort (l'écouteur la dit). */
         volatile String deadReason;
 
+        /** La mort CONSUMÉE : la liaison s'est éteinte (onSessionDead y passe),
+         *  la prochaine attache du langage remonte une connexion NEUVE —
+         *  sans ce drapeau, {@code handshaken} seul confondait « poignée de
+         *  main en cours » (le montage d'une connexion fraîche) et « morte
+         *  pour de bon » (un document y restait en queue POUR TOUJOURS :
+         *  openQueued ne parle qu'à la poignée de main qui passe). */
+        volatile boolean dead;
+
         Connection(ServerDefinition definition) {
             this.definition = definition;
         }
@@ -346,7 +354,16 @@ public final class LspWorkspace {
             return null;
         }
         Connection connection = servers.get(languageId);
-        if (connection == null) {
+        if (connection == null || connection.dead) {
+            // Une connexion MORTE ne se rallume jamais (le rapport du
+            // terrain : la langue restait muette jusqu'au redémarrage de
+            // l'app — l'attache y raccrochait des documents sur une liaison
+            // éteinte, la queue n'attendait personne) : le remplacement
+            // repart de zéro, l'ancienne part au garbage (sa queue pendante
+            // avec elle).
+            if (connection != null) {
+                pending.remove(connection);
+            }
             connection = new Connection(known);
             servers.put(languageId, connection);
             final Connection mounting = connection;
@@ -566,6 +583,7 @@ public final class LspWorkspace {
             Connection connection = entry.getValue();
             if (connection.session == liaisonMorte) {
                 connection.handshaken = false;
+                connection.dead = true;
                 connection.deadReason = "le serveur s'est arrêté";
                 connection.openedUris.clear();
                 tellServer(connection.definition.name(), false,
@@ -620,6 +638,35 @@ public final class LspWorkspace {
             listener.onServerStateChanged(connection.definition.name(),
                     connection.handshaken, connection.deadReason);
         }
+    }
+
+    /**
+     * Un écouteur du cycle s'en va (la façade qui se rattache en pose
+     * un NEUF : l'ancien part — le rapport du terrain : chaque
+     * attache en ajoutait un SANS jamais le retirer, les événements
+     * y parlaient N fois à une façade qui n'en attendait qu'un).
+     *
+     * @param listener l'écouteur parti
+     */
+    public void removeServerListener(ServerListener listener) {
+        if (listener == null) {
+            return;
+        }
+        serverListeners.remove(listener);
+    }
+
+    /**
+     * La liaison d'un langage vit-elle (la poignée de main PASSÉE) ?
+     * La façade y lit l'état d'un serveur déjà vivant qu'elle raccroche :
+     * aucun événement ne reviendra lui dire « branché » (sa naissance
+     * est partie bien avant son écouteur).
+     *
+     * @param languageId le langage demandé
+     * @return vrai quand le serveur du langage vit et a passé sa poignée de main
+     */
+    public synchronized boolean isAlive(String languageId) {
+        Connection connection = servers.get(languageId);
+        return connection != null && connection.handshaken;
     }
 
     /**

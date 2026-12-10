@@ -697,6 +697,14 @@ public final class LspEditor {
     /** L'écouteur du document au registre (le détachement le retire). */
     private LspWorkspace.DocumentListener workspaceListener;
 
+    /** L'écouteur du CYCLE du serveur au registre (un seul par façade — le
+     *  rattache le remplace, le débranchement l'emporte : le rapport
+     *  du terrain — chaque attache en posait un SANS le retirer,
+     *  et le premier posé rejouait l'état « pas encore branché » d'un serveur
+     *  dont la poignée de main venait de PARTIR : la façade disait « coupé »
+     *  PUIS « branché », la pilule de l'hôte clignotait à chaque ouverture). */
+    private LspWorkspace.ServerListener workspaceCycleListener;
+
     /** L'écouteur du cycle de la connexion (l'hôte). */
     private volatile ConnectionListener connectionListener;
 
@@ -868,6 +876,10 @@ public final class LspEditor {
         if (shared == null) {
             // la fabrique a échoué : la façade reste débranchée (le
             // toast de l'hôte y dira « la liaison ne monte pas »)
+            if (workspaceCycleListener != null) {
+                registry.removeServerListener(workspaceCycleListener);
+                workspaceCycleListener = null;
+            }
             workspace = null;
             workspaceListener = null;
             this.uri = null;
@@ -875,18 +887,43 @@ public final class LspEditor {
             throw new java.io.IOException("la fabrique du serveur a échoué");
         }
         this.session = shared;
-        // l'état du registre se transpose (le serveur déjà vivant y
-        // rend CONNECTED direct — l'attente du handshake sinon)
-        registry.addServerListener((serverName, connected, reason) -> {
+        // LE CYCLE DU SERVEUR, posé APRÈS l'attache et AVANT tout
+        // événement : l'écouteur du registre est posé une fois par
+        // attache (l'ancien part — le champ en garde UN seul), il ne
+        // parle QUE pour LE serveur de la définition (le registre
+        // partagé parle pour TOUS : sans le filtre du nom, l'état d'un
+        // serveur voindre éteignait la façade du sien). Le rejeu de
+        // l'état courant ne dit plus « coupé » pendant la poignée de
+        // main : l'événement de MORT seul abat la liaison.
+        if (workspaceCycleListener != null) {
+            registry.removeServerListener(workspaceCycleListener);
+        }
+        workspaceCycleListener = (serverName, connected, reason) -> {
+            LspWorkspace.ServerDefinition current = LspEditor.this.definition;
+            if (current == null || !current.name().equals(serverName)) {
+                return;     // le registre parle pour TOUS — la façade écoute LE SIEN
+            }
             if (connected) {
-                capabilities = shared.capabilities();
-                documentOpened = true;
+                LspSession alive = LspEditor.this.session;
+                if (alive != null) {
+                    capabilities = alive.capabilities();
+                    documentOpened = true;
+                }
                 moveTo(ConnectionStatus.CONNECTED, null);
             } else {
                 documentOpened = false;
                 moveTo(ConnectionStatus.DISCONNECTED, reason);
             }
-        });
+        };
+        registry.addServerListener(workspaceCycleListener);
+        // le serveur déjà vivant (keep-alive) : sa naissance est partie
+        // bien avant cet écouteur — l'état s'y lit directement, aucun
+        // événement ne reviendra la dire
+        if (registry.isAlive(languageId)) {
+            capabilities = shared.capabilities();
+            documentOpened = true;
+            moveTo(ConnectionStatus.CONNECTED, null);
+        }
         attachProviders();
         view.setServerQuickActionProvider(this::serverQuickActionsAt);
         view.post(view::invalidate);
@@ -1126,6 +1163,7 @@ public final class LspEditor {
         if (workspace != null) {
             LspWorkspace registry = workspace;
             LspWorkspace.DocumentListener listener = workspaceListener;
+            LspWorkspace.ServerListener cycleListener = workspaceCycleListener;
             String language = languageId;
             String documentUri = uri;
             view.removeCallbacks(documentSync);
@@ -1148,12 +1186,19 @@ public final class LspEditor {
             capabilities = LspCapabilities.NONE;
             workspace = null;
             workspaceListener = null;
+            // le cycle du serveur part AVEC la façade (le rapport
+            // du terrain : un écouteur qui survit au
+            // débranchement parlait encore à une façade morte)
+            workspaceCycleListener = null;
             languageId = null;
             session = null;
             uri = null;
             moveTo(ConnectionStatus.DISCONNECTED, null);
             if (listener != null) {
                 registry.detach(language, documentUri, listener);
+            }
+            if (cycleListener != null) {
+                registry.removeServerListener(cycleListener);
             }
             view.post(view::invalidate);
             return;
@@ -1302,6 +1347,15 @@ public final class LspEditor {
                 uri = newUri;
                 languageId = newLanguageId;
                 session = shared;
+                // la définition courante suit le langage qui arrive (le
+                // catalogue la rend quand le passage n'en portait pas) :
+                // l'écouteur du cycle filtre par SON nom — une définition
+                // périmée y éteignait la façade du langage qui arrive
+                LspWorkspace.ServerDefinition used = newDefinition != null
+                        ? newDefinition : workspace.registered(newLanguageId);
+                if (used != null) {
+                    definition = used;
+                }
                 capabilities = shared.capabilities();
                 documentOpened = true;
             } else {
