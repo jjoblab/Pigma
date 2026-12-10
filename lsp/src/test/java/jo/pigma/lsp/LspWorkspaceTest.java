@@ -1,6 +1,7 @@
 package jo.pigma.lsp;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -331,6 +332,56 @@ public class LspWorkspaceTest {
         assertNotNull("le compte rendu remonte", second);
         assertEquals("essai-index|jeton-demo|report|null|12 sur 40 fichiers|30",
                 second);
+        workspace.shutdownAll();
+    }
+
+    /**
+     * Le MONTAGE SANS DOCUMENT — la préchauffe du JoIDE (le terrain :
+     * « l'indexation ne partait qu'à l'ouverture d'un FICHIER », le
+     * serveur ne montait qu'à la première attache) : {@code mount}
+     * monte la connexion du CATALOGUE, la poignée de main y passe
+     * sans AUCUN document — l'attache qui suit se RACCROCHE (aucune
+     * poignée de main de plus, son didOpen part au serveur vivant).
+     */
+    @Test
+    public void mountWarmsTheServerWithoutAnyDocument() throws Exception {
+        MultiDocServer.handshakes.set(0);
+        LspWorkspace workspace = new LspWorkspace();
+        workspace.setKeepAlive(true);
+        workspace.setWorkspaceRoot("file:///projet");
+        workspace.register("java",
+                LspWorkspace.inProcess("prechauffe", MultiDocServer::new));
+
+        // le montage : une connexion, une poignée de main, ZÉRO document
+        assertTrue("la connexion se monte", workspace.mount("java"));
+        for (int wait = 0; wait < 100 && workspace.liveServers() == 0; wait++) {
+            Thread.sleep(20L);
+        }
+        assertEquals(1, workspace.liveServers());
+        assertEquals(0, workspace.sharedDocuments());
+        assertEquals("une seule poignée de main", 1,
+                MultiDocServer.handshakes.get());
+
+        // un second montage ne repaie rien (la connexion vit déjà)
+        assertTrue("la connexion vivante ne se remonte pas",
+                workspace.mount("java"));
+        assertEquals(1, MultiDocServer.handshakes.get());
+
+        // l'attache qui suit se RACCROCHE : la même connexion, le
+        // document part au serveur vivant (didOpen, pas de queue)
+        LspSession session = workspace.attach("java", null,
+                "file:///projet/a.java", "int a() { return 1; }\n",
+                (uri, diagnostics) -> { });
+        assertNotNull(session);
+        for (int wait = 0; wait < 100 && workspace.sharedDocuments() < 1; wait++) {
+            Thread.sleep(20L);
+        }
+        assertEquals(1, workspace.sharedDocuments());
+        assertEquals("l'attache ne repaie pas la poignée de main", 1,
+                MultiDocServer.handshakes.get());
+
+        // un langage inconnu du catalogue rend faux — l'honnêteté
+        assertFalse("le langage inconnu ne monte pas", workspace.mount("kotlin"));
         workspace.shutdownAll();
     }
 }

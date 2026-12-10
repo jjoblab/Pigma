@@ -315,6 +315,49 @@ public final class LspWorkspace {
     }
 
     /**
+     * MONTE le serveur d'un langage SANS document — la préchauffe de
+     * l'espace : la connexion naît et la poignée de main y court AVANT
+     * le premier éditeur (le terrain du JoIDE : « l'indexation ne
+     * partait qu'à l'ouverture d'un FICHIER » — le serveur ne montait
+     * qu'à la première attache, son indexation attendait l'éditeur).
+     * La définition vient du CATALOGUE (un {@link #register} l'y a
+     * posée) ; sans définition connue, l'honnêteté rend faux.
+     *
+     * <p>Une connexion vivante ne se remonte pas (aucune poignée de
+     * main de plus) ; une morte part au garbage — le montage repart
+     * de zéro, la règle de l'attache. Le document viendra ensuite :
+     * l'{@link #attach} d'un éditeur se RACCROCHE à la connexion
+     * montée ici, son {@code didOpen} part au serveur vivant après
+     * la poignée de main, comme toujours.</p>
+     *
+     * @param languageId le langage du serveur à monter, jamais
+     *                   {@code null}
+     * @return vrai quand la connexion vit ou se monte (la fabrique a
+     *         passé), faux si le langage est inconnu du catalogue ou
+     *         la fabrique a échoué
+     */
+    public synchronized boolean mount(String languageId) {
+        Objects.requireNonNull(languageId);
+        ServerDefinition known = catalog.get(languageId);
+        if (known == null) {
+            // aucun serveur connu : l'honnêteté rend faux (l'hôte
+            // dira sa langue muette)
+            return false;
+        }
+        Connection connection = servers.get(languageId);
+        if (connection != null && !connection.dead) {
+            // déjà montée (une attache, un montage précédent) : rien à repayer
+            return true;
+        }
+        if (connection != null) {
+            // la morte part avec sa queue pendante (la règle de l'attache)
+            pending.remove(connection);
+        }
+        return openConnection(languageId, known,
+                workspaceRoot != null ? workspaceRoot : "file:///") != null;
+    }
+
+    /**
      * Un éditeur s'attache au serveur de son langage : la connexion
      * existante s'y raccroche (le document part par {@code didOpen}
      * au serveur vivant), la première attache la MONTE (la poignée
@@ -364,84 +407,14 @@ public final class LspWorkspace {
             if (connection != null) {
                 pending.remove(connection);
             }
-            connection = new Connection(known);
-            servers.put(languageId, connection);
-            final Connection mounting = connection;
-            // le nom du serveur tel que l'écouteur de progression le
-            // dira (la définition capturée doit être FINALE — known
-            // se réassigne au-dessus)
-            final ServerDefinition serverDef = known;
-            try {
-                connection.session = known.openSession(
-                        new LspSession.Listener() {
-                            @Override
-                            public void onDiagnostics(String published,
-                                    List<LspDiagnostic> fresh) {
-                                publish(published, fresh);
-                            }
-
-                            @Override
-                            public CompletableFuture<Boolean> onApplyEdit(
-                                    String label,
-                                    Map<String, List<LspTextEdit>> edits) {
-                                return dispatchApplyEdit(label, edits);
-                            }
-
-                            @Override
-                            public void onProgress(String token,
-                                    LspProgress progress) {
-                                // l'indexation du serveur remonte avec SON
-                                // NOM (la carte des travaux de l'hôte dit
-                                // QUI parle — « Indexation des sources »
-                                // sans nom ne dit rien à l'atelier)
-                                dispatchProgress(serverDef.name(), token, progress);
-                            }
-
-                            @Override
-                            public boolean wantsProgress() {
-                                // QUALIFIÉ : sans le qualificatif, la
-                                // méthode se rappellerait ELLE-MÊME (la
-                                // classe anonyme la surcharge) — la
-                                // volonté de l'ESPACE se demande à l'espace
-                                return LspWorkspace.this.wantsProgress();
-                            }
-                        },
-                        died -> onSessionDead(mounting.session));
-            } catch (IOException noPipe) {
+            connection = openConnection(languageId, known,
+                    workspaceRoot != null ? workspaceRoot : rootOf(uri));
+            if (connection == null) {
                 // la fabrique a échoué : le serveur n'existe pas (le
                 // langage n'y garde aucune trace — un nouvel essai y
                 // repartira propre)
-                servers.remove(languageId);
                 return null;
             }
-            // la connexion naît : la poignée de main y court (les
-            // documents des attacheurs suivants partiront APRÈS
-            final Connection mounted = connection;
-            mounted.session.setRootUri(
-                    workspaceRoot != null ? workspaceRoot : rootOf(uri));
-            CompletableFuture<InitializeResult> handshake =
-                    mounted.session.initialize("pigma");
-            mounted.handshaken = false;
-            handshake.whenComplete((result, failure) -> {
-                final Connection died = mounted;
-                if (failure != null || result == null) {
-                    // la négociation a échoué : la connexion meurt au
-                    // départ — les attacheurs y l'apprendront
-                    died.deadReason = failure != null
-                            ? failure.getMessage() : "aucune réponse";
-                    died.session.shutdown();
-                    tellServer(died.definition.name(), false,
-                            died.deadReason);
-                    return;
-                }
-                died.handshaken = true;
-                tellServer(died.definition.name(), true, null);
-                // les documents des attenteurs partent (la poignée
-                // de main complète les y autorise — la leçon du
-                // branchement : un didOpen pendant l'initialize, le
-                // serveur réel le rejette)
-                openQueued(died);
-            });
         }
         connection.attachedEditors++;
         listenersFor(uri).add(listener);
@@ -457,6 +430,105 @@ public final class LspWorkspace {
             }
         }
         return connection.session;
+    }
+
+    /**
+     * LE BLOC DE MONTAGE PARTAGÉ — la connexion neuve d'un langage : la
+     * fabrique y ouvre la liaison (les publications partent au dispatch,
+     * la mort du canal ferme la connexion partagée, la progression porte
+     * le NOM du serveur), la racine s'y pose, la poignée de main y court
+     * (les documents des attacheurs suivants partiront APRÈS — la leçon
+     * du branchement : un didOpen pendant l'initialize, le serveur réel
+     * le rejette). L'{@link #attach} y passe à sa première attache, le
+     * {@link #mount} à la préchauffe de l'espace.
+     *
+     * @param languageId le langage de la connexion, jamais {@code null}
+     * @param known      la définition du serveur, jamais {@code null}
+     * @param rootUri    la racine de l'espace (le dossier du projet)
+     * @return la connexion montée (poignée de main en cours), ou
+     *         {@code null} si la fabrique a échoué (la connexion part,
+     *         le langage n'y garde aucune trace — un nouvel essai y
+     *         repartira propre)
+     */
+    private Connection openConnection(String languageId,
+            ServerDefinition known, String rootUri) {
+        Connection connection = new Connection(known);
+        servers.put(languageId, connection);
+        final Connection mounting = connection;
+        // le nom du serveur tel que l'écouteur de progression le
+        // dira (la définition capturée doit être FINALE)
+        final ServerDefinition serverDef = known;
+        try {
+            connection.session = known.openSession(
+                    new LspSession.Listener() {
+                        @Override
+                        public void onDiagnostics(String published,
+                                List<LspDiagnostic> fresh) {
+                            publish(published, fresh);
+                        }
+
+                        @Override
+                        public CompletableFuture<Boolean> onApplyEdit(
+                                String label,
+                                Map<String, List<LspTextEdit>> edits) {
+                            return dispatchApplyEdit(label, edits);
+                        }
+
+                        @Override
+                        public void onProgress(String token,
+                                LspProgress progress) {
+                            // l'indexation du serveur remonte avec SON
+                            // NOM (la carte des travaux de l'hôte dit
+                            // QUI parle — « Indexation des sources »
+                            // sans nom ne dit rien à l'atelier)
+                            dispatchProgress(serverDef.name(), token, progress);
+                        }
+
+                        @Override
+                        public boolean wantsProgress() {
+                            // QUALIFIÉ : sans le qualificatif, la
+                            // méthode se rappellerait ELLE-MÊME (la
+                            // classe anonyme la surcharge) — la
+                            // volonté de l'ESPACE se demande à l'espace
+                            return LspWorkspace.this.wantsProgress();
+                        }
+                    },
+                    died -> onSessionDead(mounting.session));
+        } catch (IOException noPipe) {
+            // la fabrique a échoué : le serveur n'existe pas (le
+            // langage n'y garde aucune trace — un nouvel essai y
+            // repartira propre)
+            servers.remove(languageId);
+            return null;
+        }
+        // la connexion naît : la poignée de main y court (les
+        // documents des attacheurs suivants partiront APRÈS)
+        final Connection mounted = connection;
+        mounted.session.setRootUri(rootUri);
+        CompletableFuture<InitializeResult> handshake =
+                mounted.session.initialize("pigma");
+        mounted.handshaken = false;
+        handshake.whenComplete((result, failure) -> {
+            final Connection died = mounted;
+            if (failure != null || result == null) {
+                // la négociation a échoué : la connexion meurt au
+                // départ — les attacheurs y l'apprendront
+                died.deadReason = failure != null
+                        ? failure.getMessage() : "aucune réponse";
+                died.session.shutdown();
+                tellServer(died.definition.name(), false,
+                        died.deadReason);
+                return;
+            }
+            died.handshaken = true;
+            tellServer(died.definition.name(), true, null);
+            // les documents des attenteurs partent (la poignée de
+            // main complète les y autorise — la leçon du
+            // branchement : un didOpen pendant l'initialize, le
+            // serveur réel le rejette)
+            openQueued(died);
+        });
+        return connection;
     }
 
     /**
