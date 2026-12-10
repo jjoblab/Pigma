@@ -170,6 +170,34 @@ public final class LspSession {
          */
         default void onShowMessage(String message, int severity) {
         }
+
+        /**
+         * La progression d'un travail du serveur ({@code $/progress}
+         * — l'indexation du serveur de langage en tête) : chaque phase
+         * y remonte, la naissance ({@code begin}) porte le titre, les
+         * comptes rendus ({@code report}) le message et le pourcentage,
+         * la fin ({@code end}) referme le travail. L'hôte y lit l'état
+         * de ses serveurs EN DIRECT (la carte d'indexation de l'atelier).
+         *
+         * @param token    le jeton du travail (le serveur le crée par
+         *                 {@code window/workDoneProgress/create})
+         * @param progress la phase décodée, jamais null
+         */
+        default void onProgress(String token, LspProgress progress) {
+        }
+
+        /**
+         * L'écouteur VEUT-IL la progression ? La capacité client
+         * {@code window.workDoneProgress} ne se déclare QUE sur son
+         * verdict (la discipline du dépôt demeure : rien ne se
+         * déclare sans gestionnaire) — un écouteur qui ne surcharge
+         * pas cette méthode ne reçoit rien et le serveur se tait.
+         *
+         * @return vrai quand l'hôte branché lit la progression
+         */
+        default boolean wantsProgress() {
+            return false;
+        }
     }
 
     /** Le lanceur du client : le proxy du serveur y vit, la lecture y tourne. */
@@ -228,10 +256,12 @@ public final class LspSession {
     private volatile boolean running;
 
     private LspSession(Launcher<LanguageServer> launcher, List<AutoCloseable> toClose,
-            java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics) {
+            java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics,
+            Listener listener) {
         this.rawDiagnostics = rawDiagnostics;
         this.launcher = launcher;
         this.toClose = toClose;
+        this.listener = listener;
         this.running = true;
     }
 
@@ -264,7 +294,7 @@ public final class LspSession {
         serverSide.startListening();
         wireClient(server, serverSide.getRemoteProxy());
         LspSession session = new LspSession(clientSide, new ArrayList<>(),
-                endpoint.rawDiagnostics);
+                endpoint.rawDiagnostics, endpoint.listener);
         // la mort du canal se voit AUSSI en processus partagé (le
         // harnais y ferme les canaux sous la façade : l'état y
         // apprend la liaison morte — le même droit que le hors
@@ -487,7 +517,7 @@ public final class LspSession {
                 endpoint, input, output);
         java.util.concurrent.Future<Void> listening = launcher.startListening();
         LspSession session = new LspSession(launcher, new ArrayList<>(),
-                endpoint.rawDiagnostics);
+                endpoint.rawDiagnostics, endpoint.listener);
         // la mort du canal se voit : le lecteur lsp4j finit quand le
         // flux d'entrée se ferme (le processus meurt, le tube casse)
         // — l'écouteur y apprend la liaison morte, la façade y
@@ -519,7 +549,7 @@ public final class LspSession {
     public CompletableFuture<InitializeResult> initialize(String clientName) {
         InitializeParams params = new InitializeParams();
         params.setClientInfo(new ClientInfo(clientName));
-        params.setCapabilities(realClientCapabilities());
+        params.setCapabilities(realClientCapabilities(listener));
         // la racine de l'espace de travail et son dossier (la
         // leçon de la référence : EmmyLua s'y oriente — le serveur
         // sans racine ne sait où lire ses ressources). L'URI du
@@ -552,11 +582,16 @@ public final class LspSession {
      * formatage, les inlays et les actions de code — PLUS les
      * symboles du document, les plis et les jetons sémantiques que
      * la façade consomme (L2). Rien ne se déclare sans gestionnaire
-     * (L3) : applyEdit et la progression de travail n'y vivent pas.
+     * (L3) : applyEdit n'y vit pas ; la progression de travail
+     * ({@code window.workDoneProgress}) s'y déclare dès que
+     * l'écouteur la veut ({@link Listener#wantsProgress}) — elle a
+     * désormais un canal ({@link Listener#onProgress}).
      *
+     * @param listener l'écouteur de la liaison (sa volonté y déclare
+     *                 ou non la progression)
      * @return les capacités déclarées, jamais {@code null}
      */
-    private static ClientCapabilities realClientCapabilities() {
+    private static ClientCapabilities realClientCapabilities(Listener listener) {
         java.util.List<String> markups = java.util.List.of("markdown", "plaintext");
         org.eclipse.lsp4j.TextDocumentClientCapabilities text =
                 new org.eclipse.lsp4j.TextDocumentClientCapabilities();
@@ -618,8 +653,13 @@ public final class LspSession {
                 new org.eclipse.lsp4j.ExecuteCommandCapabilities(false));
         org.eclipse.lsp4j.WindowClientCapabilities window =
                 new org.eclipse.lsp4j.WindowClientCapabilities();
-        // L3 (ibid.) : workDoneProgress se RETIRE — les notifications
-        // de progression du serveur ne s'affichent nulle part
+        // L3 (ibid.) TENU : la progression de travail ne se déclare
+        // QUE si l'écouteur la veut — la notification {@code $/progress}
+        // a désormais un canal (Listener.onProgress), la capacité suit
+        // la volonté de l'hôte
+        if (listener != null && listener.wantsProgress()) {
+            window.setWorkDoneProgress(Boolean.TRUE);
+        }
         return new ClientCapabilities(workspace, text, window, null);
     }
 
@@ -1003,6 +1043,9 @@ public final class LspSession {
 
     /** Les diagnostics d'origine du dernier avis du serveur, par document. */
     private final java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics;
+
+    /** L'écouteur de la liaison (la progression s'y déclare sur sa volonté). */
+    private final Listener listener;
 
     /**
      * Demande les corrections rapides d'une plage : le contexte porte
@@ -1592,6 +1635,58 @@ public final class LspSession {
             if (messageParams != null && messageParams.getMessage() != null) {
                 listener.onLogMessage(messageParams.getMessage());
             }
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<Void> createProgress(
+                org.eclipse.lsp4j.WorkDoneProgressCreateParams params) {
+            // le serveur crée un JETON de travail (window/workDoneProgress/
+            // create) : accepté sans réserve — les notifications $/progress
+            // qui suivent partent à l'écouteur (la capacité n'a été déclarée
+            // que si l'hôte la voulait, le serveur ne demande jamais pour
+            // rien)
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void notifyProgress(org.eclipse.lsp4j.ProgressParams params) {
+            // $/progress : le compte rendu d'un travail du serveur
+            // (l'indexation du serveur de langage en tête) — les trois
+            // formes du protocole s'y décodent (begin porte le titre,
+            // report le message et le pourcentage, end referme),
+            // l'écouteur y lit l'état de ses serveurs EN DIRECT
+            if (params == null || params.getValue() == null
+                    || !params.getValue().isLeft()
+                    || params.getValue().getLeft() == null) {
+                return;
+            }
+            // le jeton du protocole vit dans un Either (chaîne ou
+            // entier) — les DEUX formes se déballent, la chaîne à
+            // gauche d'abord, l'entier à droite se dit en lettres
+            String token = "";
+            if (params.getToken() != null) {
+                token = params.getToken().isLeft()
+                        ? params.getToken().getLeft()
+                        : String.valueOf(params.getToken().getRight());
+            }
+            org.eclipse.lsp4j.WorkDoneProgressNotification step =
+                    params.getValue().getLeft();
+            LspProgress progress;
+            if (step instanceof org.eclipse.lsp4j.WorkDoneProgressBegin begin) {
+                progress = new LspProgress(LspProgress.PHASE_BEGIN,
+                        begin.getTitle(), begin.getMessage(),
+                        begin.getPercentage(), begin.getCancellable());
+            } else if (step instanceof org.eclipse.lsp4j.WorkDoneProgressReport report) {
+                progress = new LspProgress(LspProgress.PHASE_REPORT,
+                        null, report.getMessage(),
+                        report.getPercentage(), null);
+            } else if (step instanceof org.eclipse.lsp4j.WorkDoneProgressEnd end) {
+                progress = new LspProgress(LspProgress.PHASE_END,
+                        null, end.getMessage(), null, null);
+            } else {
+                return;
+            }
+            listener.onProgress(token, progress);
         }
     }
 }

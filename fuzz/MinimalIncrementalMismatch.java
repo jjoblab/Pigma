@@ -1,6 +1,8 @@
 import jo.pigma.core.*;
 import jo.pigma.syntax.*;
 import java.util.*;
+
+/** Reproducteur du désaccord incrémental du lexeur (l'édition contre la relecture). */
 public class MinimalIncrementalMismatch {
     static String dump(SyntaxDocument d, int lines) {
         StringBuilder sb = new StringBuilder();

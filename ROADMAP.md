@@ -135,8 +135,24 @@ l'ampoule.
 
 | 126 | LES LECTURES P3 DU FILET (JoIDE) : `diagnosticEntries()` (l'API complète au-delà du compteur — `DiagnosticEntry` : ligne, plage, message, l'ordre du document — le panneau « Problèmes » de l'hôte) ; `search(query, caseSensitive)` (la casse à la carte, le choix demeure aux re-cherches) ; `isComposing()` (la composition IME se lit publiquement — l'hôte la distingue du fantôme sans creuser) ; + le chantier 127 : `setOwnWords(…)` (la localisation des mots propres — « non déposé » du blame, « Avant », « Ajouté », « Restaurer » de la carte de retour ; lacune de preuve dédiée DITE au doc) | — | **fait** | `docs/chantiers/126.md` | à pousser |
 | 144 | L'HISTOIRE DES CLIENTS (la demande du propriétaire pour JoIDE) : LE CÂBLAGE DU CLIENT (`LspSession.wireClient` — `LanguageClientAware`, la méthode `connect`, le setter `setClient`, LE CLIENT RICHE en proxy dynamique : les notifications propres au serveur se taisent, le protocole voyage — forge-lsp s'y reçoit TEL QUEL, sans le modifier) ; LE REGISTRE DE L'IDÉ À UNE VUE (`setKeepAlive`/`shutdown`/`shutdownAll`, le catalogue `register`/`registered`, la racine du projet `setWorkspaceRoot`) ; LE PASSAGE D'ONGLET SANS MEURTRE (`switchDocument` attache le neuf AVANT de détacher l'ancien, la définition vient du catalogue, `uri()`/`languageId()`) ; l'écouteur du registre entend L'URI COURANTE (l'URI figée muait les diagnostics du document arrivant) ; la bulle d'import reconnaît les genres réels (`quickfix.import.fqn`) | — | **fait** | `docs/chantiers/144.md` | à pousser |
+| 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-10 — chantier 146 fermé : LA PROGRESSION EN DIRECT ET LE
+  COLIS MANQUANT (le retour du terrain JoIDE sur l'intégration
+  forge-lsp 0.1.2) : l'indexation des serveurs se VOIT désormais
+  (`$/progress` décodé en `LspProgress`, la capacité
+  `window.workDoneProgress` déclarée dès que l'hôte pose son écouteur
+  — la discipline du 135 demeure, un écouteur muet ne déclare rien
+  —, le registre y met le NOM du serveur) ; le genre
+  `quickfix.dependency` ROUTE vers l'hôte (`LspCodeAction.data`
+  voyage, `LspEditor.setDependencyFixListener`, le glyphe du COLIS à
+  l'ampoule et à la carte de diagnostic — sans écouteur le correctif
+  ne s'affiche pas) ; la façade pose son écouteur de sélection PAR
+  AJOUT (l'hôte branché avant l'attache n'est plus mueté) ; la
+  POLITIQUE DE CODE redevient verte (31 violations préexistantes
+  corrigées, le fuzz documenté, la course du test de fenêtre rendue
+  déterministe). Version 1.4.0.
 - 2026-12-03 (soir, suite) — chantiers 123 à 125 fermés : LES LEXEURS
   DÉDIÉS Python/JavaScript (triples, f-chaînes, regex contre division,
   gabarits imbriqués — la CI passe à JDK 21, le canon des tables DFA),

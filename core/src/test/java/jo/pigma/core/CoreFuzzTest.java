@@ -13,8 +13,8 @@ import static org.junit.Assert.assertTrue;
  * LE BANC DU NOYAU : des éditions aléatoires aux frontières des
  * paires « \r\n » (graines fixes, reproductibles) — le texte, la
  * table des débuts de ligne, l'annulation et le rétablissement se
- * comparent à un modèle de référence à CHAQUE étape. Le noyau y est
- * sain (4000 graines de l'audit initial) ; le banc permanent veille
+ * comparent à un modèle de référence À CHAQUE FRAPPE. Le noyau y est
+ * sain (les 4000 graines du balayage initial) ; le banc permanent veille
  * sur la régression des frontières CRLF.
  */
 public class CoreFuzzTest {

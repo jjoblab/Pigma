@@ -1,5 +1,7 @@
 import jo.pigma.core.*;
 import jo.pigma.syntax.*;
+
+/** Reproducteur du plantage CRLF du lexeur (la transaction aux frontières de paires). */
 public class ReproCrlfCrash {
     public static void main(String[] a) {
         TextBuffer buf = TextBuffer.create("a\r\nb\r\nc");

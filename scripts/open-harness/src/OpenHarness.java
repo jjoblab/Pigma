@@ -1807,7 +1807,7 @@ public final class OpenHarness {
 
     /**
      * La barre de sélection : les pastilles (Copier, Coller au
-     * presse-papiers près, Tout copier), l'icône « i » de la
+     * presse-papiers près, Tout sélectionner), l'icône « i » de la
      * documentation, la puce « ⋯ » de débordement et ses actions
      * repliées.
      */
@@ -1822,9 +1822,9 @@ public final class OpenHarness {
                 editor.selectionBar().isShown());
         check("sans presse-papiers, la pastille Coller ne vit pas",
                 !editor.selectionBar().hasChip("Coller"));
-        check("les pastilles Copier et Tout copier vivent",
+        check("les pastilles Copier et Tout sélectionner vivent",
                 editor.selectionBar().hasChip("Copier")
-                        && editor.selectionBar().hasChip("Tout copier"));
+                        && editor.selectionBar().hasChip("Tout sélectionner"));
         int selLine = editor.getBuffer().lineOfOffset(editor.selectionStart());
         check("la barre flotte au-dessus de la ligne sélectionnée, dans les murs",
                 editor.selectionBar().poseY() + editor.selectionBar().height()
@@ -1943,24 +1943,34 @@ public final class OpenHarness {
                 + " caret=" + editor.caretOffset());
         check("Quitter la sélection rend le curseur seul",
                 !editor.hasSelection() && !editor.selectionBar().isShown());
-        // Tout copier : le document entier au presse-papiers
+        // Tout sélectionner puis Copier : le document entier au
+        // presse-papiers
         android.content.Context.harnessClipboard().setPrimaryClip(null);
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().chipCenterX("Tout copier"),
+        tap(editor.selectionBar().chipCenterX("Tout sélectionner"),
+                editor.selectionBar().centerY());
+        frame();
+        tap(editor.selectionBar().chipCenterX("Copier"),
                 editor.selectionBar().centerY());
         frame();
         CharSequence tout = android.content.Context.harnessClipboard()
                 .getPrimaryClip().getItemAt(0).getText();
-        check("Tout copier porte le document entier au presse-papiers",
+        check("Tout sélectionner puis Copier portent le document entier au presse-papiers",
                 tout != null && tout.length() == editor.getBuffer().length());
         check("la pastille Coller vit après tout copier",
                 editor.selectionBar().hasChip("Coller"));
-        // la frappe remplace la sélection : la barre ne prend jamais le focus
+        // la frappe remplace la sélection : le mot seul se remplace (la
+        // barre ne prend jamais le focus) — le mot se re-sélectionne
+        // d'abord, le « Tout sélectionner » d'avant tenait tout le
+        // document et la frappe y eût remplacé bien plus qu'un mot
+        doubleTapOfWord("graine");
+        frame();
+        int apresTout = countOccurrences(editor.getBuffer().toString(), "graine");
         connection.commitText("P", 1);
         frame();
         check("la frappe remplace la sélection, la barre se range",
-                countOccurrences(editor.getBuffer().toString(), "graine") == avant - 1
+                countOccurrences(editor.getBuffer().toString(), "graine") == apresTout - 1
                         && !editor.selectionBar().isShown());
         click("Annuler");
         // le doigt hors de la barre poursuit sa vie : le curseur y va,

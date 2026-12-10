@@ -273,6 +273,54 @@ piste de forge) passe en PROXY DYNAMIQUE : le protocole voyage,
 les notifications propres au serveur se taisent. Le registre
 ferme un serveur isolé par `espace.shutdown("kotlin")`.
 
+### La progression des serveurs en direct (l'indexation — chantier 146)
+
+Un serveur de langage qui indexe le raconte désormais : la
+notification `$/progress` du protocole remonte à VOTRE écouteur,
+avec le NOM du serveur qui parle (la pastille « Indexation 42 % »
+de l'atelier, la carte des travaux en cours). La capacité client
+`window.workDoneProgress` ne se déclare qu'à la pose de
+l'écouteur — rien ne change pour un hôte qui n'en veut pas.
+
+```java
+espace.addProgressListener((serveur, jeton, phase) -> {
+    // phase.phase() : "begin" (phase.title() dit le travail),
+    //                  "report" (phase.message(), phase.percentage()),
+    //                  "end" (le travail se referme)
+    barreDEtat.afficher(serveur, phase.percentage()); // « forge-lsp-java : 42 % »
+});
+```
+
+L'écouteur se pose AVANT l'attache des serveurs (la capacité se
+déclare à la poignée de main) ; posé après, les serveurs déjà
+vivants ne l'ont pas déclarée — leurs travaux futurs partiront dès
+qu'une nouvelle liaison la déclarera.
+
+### Le colis manquant : la dépendance qui s'ajoute (chantier 146)
+
+Un correctif du serveur peut dire « c'est la DÉPENDANCE qui
+manque, pas l'import » (le genre `quickfix.dependency` —
+l'import ne résout dans AUCUN candidat du classpath) : le serveur
+ne SAIT PAS télécharger, c'est L'HÔTE qui tient le build. Pigma
+route ce correctif vers VOTRE écouteur — l'atelier y écrit la
+dépendance dans le build, la télécharge, réindexe, et le
+diagnostic meurt de lui-même.
+
+```java
+lsp.setDependencyFixListener(action -> {
+    String fqcn = String.valueOf(action.data().get("fqcn"));
+    // « retrofit2.Response » → chercher l'artefact, l'ajouter au
+    // build.gradle, relancer la résolution : le serveur se
+    // re-nourrit du modèle rafraîchi
+    atelier.ajouterDependanceDepuisFqcn(fqcn);
+});
+```
+
+Sans écouteur, ces correctifs ne s'affichent même pas (honnête —
+l'hôte qui ne les gère pas ne les voit pas) ; avec lui, ils
+paraissent à l'ampoule ET à la carte de diagnostic, au glyphe du
+COLIS (la flèche basse qui dit le téléchargement).
+
 ## 6. L'IA (facultatif, trois lignes — VOTRE moteur)
 
 Pigma ne connaît AUCUNE intelligence artificielle : ni fournisseur,

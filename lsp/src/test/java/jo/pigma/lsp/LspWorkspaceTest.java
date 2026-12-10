@@ -52,6 +52,13 @@ public class LspWorkspaceTest {
         /** Le compte des poignées de main (UN par serveur, jamais deux). */
         static final AtomicInteger handshakes = new AtomicInteger();
 
+        /** La dernière instance montée (le test y rejoint son client). */
+        static volatile MultiDocServer last;
+
+        MultiDocServer() {
+            last = this;
+        }
+
         /** Le journal des textes reçus par URI (le diagnostic s'y lit). */
         static final java.util.List<String> journal =
                 java.util.Collections.synchronizedList(new java.util.ArrayList<>());
@@ -270,5 +277,60 @@ public class LspWorkspaceTest {
         Thread.sleep(400L);
         assertEquals(0, workspace.liveServers());
         assertEquals(0, workspace.sharedDocuments());
+    }
+
+    /**
+     * La progression d'un serveur remonte à l'écouteur de l'espace AVEC
+     * LE NOM du serveur qui parle : l'hôte y lit QUI indexe et OÙ ça
+     * en est — la pastille d'indexation de l'atelier. La capacité
+     * client se déclare à la pose de l'écouteur (la discipline du
+     * dépôt : rien sans gestionnaire).
+     */
+    @Test
+    public void serverProgressFlowsToTheWorkspaceListener() throws Exception {
+        MultiDocServer.handshakes.set(0);
+        LspWorkspace workspace = new LspWorkspace();
+        BlockingQueue<String> heard = new ArrayBlockingQueue<>(8);
+        workspace.addProgressListener((serverName, token, progress) ->
+                heard.add(serverName + "|" + token + "|" + progress.phase()
+                        + "|" + progress.title() + "|" + progress.message()
+                        + "|" + progress.percentage()));
+        LspSession session = workspace.attach("java",
+                LspWorkspace.inProcess("essai-index", MultiDocServer::new),
+                "file:///a.java", "int a() { return 1; }\n",
+                (uri, diagnostics) -> { });
+        assertNotNull(session);
+        for (int wait = 0; wait < 100 && workspace.liveServers() == 0; wait++) {
+            Thread.sleep(20L);
+        }
+        assertEquals(1, workspace.liveServers());
+        MultiDocServer server = MultiDocServer.last;
+        assertNotNull("le serveur monté vit", server);
+        assertNotNull("la poignée de main lui a passé son client", server.client);
+        // le serveur raconte son indexation : la naissance puis un compte
+        // rendu — le NOM du serveur part AVEC (c'est lui que l'hôte affiche)
+        org.eclipse.lsp4j.WorkDoneProgressBegin begin =
+                new org.eclipse.lsp4j.WorkDoneProgressBegin();
+        begin.setTitle("Indexation des sources");
+        server.client.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft("jeton-demo"),
+                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(begin)));
+        org.eclipse.lsp4j.WorkDoneProgressReport report =
+                new org.eclipse.lsp4j.WorkDoneProgressReport();
+        report.setMessage("12 sur 40 fichiers");
+        report.setPercentage(30);
+        server.client.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft("jeton-demo"),
+                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(report)));
+        String first = heard.poll(5, TimeUnit.SECONDS);
+        assertNotNull("la naissance du travail remonte avec le nom du serveur",
+                first);
+        assertEquals("essai-index|jeton-demo|begin|Indexation des sources|null|null",
+                first);
+        String second = heard.poll(5, TimeUnit.SECONDS);
+        assertNotNull("le compte rendu remonte", second);
+        assertEquals("essai-index|jeton-demo|report|null|12 sur 40 fichiers|30",
+                second);
+        workspace.shutdownAll();
     }
 }

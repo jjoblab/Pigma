@@ -39,7 +39,7 @@ public final class SelectionState {
     private int anchor = -1;
 
     /**
-     * Les écouteurs du mouvement (le chantier 145 : la façade et
+     * Les écouteurs du mouvement (la façade et
      * l'hôte y vivrent ENSEMBLE — le slot unique muait l'hôte quand
      * la façade s'attachait, le porteur était privé d'avis).
      */
@@ -100,7 +100,7 @@ public final class SelectionState {
 
     /**
      * Branche un écouteur des mouvements (la façade du serveur et
-     * l'hôte y vivrent ensemble — le chantier 145 : la vue ne
+     * l'hôte y vivrent ensemble — la vue ne
      * choisit plus qui parle).
      *
      * @param listener l'écouteur, jamais null
@@ -122,7 +122,7 @@ public final class SelectionState {
 
     /**
      * Branche L'écouteur des mouvements à l'ancienne (compatibilité
-     * du chantier 143 et d'avant) : les écouteurs branchés partent,
+     * des versions d'avant) : les écouteurs branchés partent,
      * le nouveau seul reste.
      *
      * @param listener l'écouteur, null pour tous les ranger

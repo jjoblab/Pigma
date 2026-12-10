@@ -93,6 +93,34 @@ public final class LspWorkspace {
         void onServerStateChanged(String serverName, boolean connected, String reason);
     }
 
+    /**
+     * L'écouteur de la progression des travaux des serveurs de
+     * l'espace ({@code $/progress} — l'indexation d'un serveur de
+     * langage en tête) : chaque phase de chaque serveur y remonte
+     * avec le NOM du serveur qui parle. L'hôte y lit l'état de ses
+     * serveurs EN DIRECT (la pastille d'indexation de l'atelier, la
+     * carte des travaux en cours).
+     *
+     * <p>La capacité client {@code window.workDoneProgress} ne se
+     * déclare qu'à la pose de cet écouteur (la discipline du dépôt :
+     * rien ne se déclare sans gestionnaire) — sans écouteur,
+     * les serveurs se taisent et rien ne change pour eux.</p>
+     */
+    public interface ProgressListener {
+
+        /**
+         * Une phase de la progression d'un travail du serveur.
+         *
+         * @param serverName le nom du serveur qui parle, jamais null
+         * @param token      le jeton du travail côté serveur
+         * @param progress   la phase décodée (begin, report, end)
+         */
+        void onServerProgress(String serverName, String token, LspProgress progress);
+    }
+
+    /** Les écouteurs de progression de l'espace (l'indexation y remonte). */
+    private final List<ProgressListener> progressListeners = new ArrayList<>();
+
     /** L'état d'un serveur de l'espace : la connexion partagée. */
     private static final class Connection {
 
@@ -322,6 +350,10 @@ public final class LspWorkspace {
             connection = new Connection(known);
             servers.put(languageId, connection);
             final Connection mounting = connection;
+            // le nom du serveur tel que l'écouteur de progression le
+            // dira (la définition capturée doit être FINALE — known
+            // se réassigne au-dessus)
+            final ServerDefinition serverDef = known;
             try {
                 connection.session = known.openSession(
                         new LspSession.Listener() {
@@ -336,6 +368,25 @@ public final class LspWorkspace {
                                     String label,
                                     Map<String, List<LspTextEdit>> edits) {
                                 return dispatchApplyEdit(label, edits);
+                            }
+
+                            @Override
+                            public void onProgress(String token,
+                                    LspProgress progress) {
+                                // l'indexation du serveur remonte avec SON
+                                // NOM (la carte des travaux de l'hôte dit
+                                // QUI parle — « Indexation des sources »
+                                // sans nom ne dit rien à l'atelier)
+                                dispatchProgress(serverDef.name(), token, progress);
+                            }
+
+                            @Override
+                            public boolean wantsProgress() {
+                                // QUALIFIÉ : sans le qualificatif, la
+                                // méthode se rappellerait ELLE-MÊME (la
+                                // classe anonyme la surcharge) — la
+                                // volonté de l'ESPACE se demande à l'espace
+                                return LspWorkspace.this.wantsProgress();
                             }
                         },
                         died -> onSessionDead(mounting.session));
@@ -571,6 +622,42 @@ public final class LspWorkspace {
         }
     }
 
+    /**
+     * Un écouteur de la progression des travaux se pose : chaque phase
+     * de chaque serveur de l'espace y remonte (le nom du serveur en
+     * tête). La capacité client {@code window.workDoneProgress} suit
+     * la pose — les serveurs déjà vivants ne l'ont pas déclarée à
+     * leur poignée de main : leurs travaux futurs partiront à
+     * l'écouteur dès qu'une nouvelle liaison la déclarera.
+     *
+     * @param listener l'écouteur, jamais {@code null}
+     */
+    public void addProgressListener(ProgressListener listener) {
+        progressListeners.add(listener);
+    }
+
+    /**
+     * L'espace veut-il la progression ? (la capacité client se déclare
+     * sur ce verdict — la discipline du dépôt : rien sans
+     * gestionnaire)
+     *
+     * @return vrai quand au moins un écouteur écoute
+     */
+    private boolean wantsProgress() {
+        return !progressListeners.isEmpty();
+    }
+
+    /**
+     * La progression d'un serveur part aux écouteurs de l'espace (le
+     * nom du serveur en tête — c'est LUI que l'hôte affiche).
+     */
+    private void dispatchProgress(String serverName, String token,
+            LspProgress progress) {
+        for (ProgressListener listener : progressListeners) {
+            listener.onServerProgress(serverName, token, progress);
+        }
+    }
+
     /** Le compte des serveurs vivants (le harnais y lit l'état). */
     public synchronized int liveServers() {
         int alive = 0;
@@ -691,7 +778,9 @@ public final class LspWorkspace {
     /**
      * Le pont des fabriques : les publications du serveur partent au
      * dispatch, la mort du canal à la connexion partagée (les deux
-     * ensemble — la fabrique n'en porte qu'une).
+     * ensemble — la fabrique n'en porte qu'une). La progression
+     * traverse ({@code $/progress} — la fabrique ne la connaît pas,
+     * l'écouteur de l'espace la veut).
      */
     private static LspSession.Listener bridging(
             LspSession.Listener publications,
@@ -716,6 +805,18 @@ public final class LspWorkspace {
                 return publications == null
                         ? CompletableFuture.completedFuture(Boolean.FALSE)
                         : publications.onApplyEdit(label, edits);
+            }
+
+            @Override
+            public void onProgress(String token, LspProgress progress) {
+                if (publications != null) {
+                    publications.onProgress(token, progress);
+                }
+            }
+
+            @Override
+            public boolean wantsProgress() {
+                return publications != null && publications.wantsProgress();
             }
         };
     }

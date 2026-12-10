@@ -236,6 +236,17 @@ public final class ActionGlyphs {
                 canvas.drawLine(cx, cy - 3 * u, cx, cy + 1 * u, ink);
                 canvas.drawPoint(cx, cy + 4 * u, ink);
             }
+            case PACKAGE -> {
+                // le colis à la flèche basse : la dépendance manquante
+                // qui se télécharge (le correctif quickfix.dependency —
+                // l'hôte ajoute l'artefact au build)
+                canvas.drawRoundRect(cx - 7 * u, cy - 1 * u, cx + 7 * u,
+                        cy + 9 * u, 2 * u, 2 * u, ink);
+                canvas.drawLine(cx - 7 * u, cy + 2.5f * u, cx + 7 * u, cy + 2.5f * u, ink);
+                canvas.drawLine(cx, cy - 9 * u, cx, cy - 4 * u, ink);
+                canvas.drawLine(cx - 3.5f * u, cy - 6.5f * u, cx, cy - 4 * u, ink);
+                canvas.drawLine(cx, cy - 4 * u, cx + 3.5f * u, cy - 6.5f * u, ink);
+            }
             default -> drawBoltStroke(canvas, ink, cx, cy, u);
         }
     }

@@ -280,4 +280,35 @@ public class Paint {
     public float measureText(String text) {
         return 0.60f * textSize * text.length();
     }
+
+    /**
+     * Le nombre de caractères qui tiennent dans une largeur (la
+     * coupure de l'ellipsize des cartes) : espacement fixe, la
+     * division dit le compte ; le tableau des largeurs reçoit la
+     * largeur de la portion retenue quand il existe (l'appelant
+     * peut le lire, null le passe).
+     *
+     * @param text        le texte à couper
+     * @param measureForwards vrai pour compter depuis le début
+     * @param maxWidth    la largeur disponible en pixels
+     * @param measuredWidth le réceptacle de la largeur retenue (peut
+     *                     être null)
+     * @return le nombre de caractères qui tiennent
+     */
+    public int breakText(String text, boolean measureForwards,
+            float maxWidth, float[] measuredWidth) {
+        if (text == null || text.isEmpty()) {
+            if (measuredWidth != null && measuredWidth.length > 0) {
+                measuredWidth[0] = 0.0f;
+            }
+            return 0;
+        }
+        float column = 0.60f * textSize;
+        int count = Math.min(text.length(),
+                Math.max(0, (int) (maxWidth / column)));
+        if (measuredWidth != null && measuredWidth.length > 0) {
+            measuredWidth[0] = column * count;
+        }
+        return count;
+    }
 }

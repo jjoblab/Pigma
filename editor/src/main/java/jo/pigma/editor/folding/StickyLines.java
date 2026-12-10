@@ -116,7 +116,7 @@ public final class StickyLines {
     /**
      * L'en-tête épinglé d'indice donné.
      *
-     * <p>La chaîne vide garde -1 (le rapport appareil du 2026-12-09 :
+     * <p>La chaîne vide garde -1 (le retour d'appareil :
      * `java.lang.IndexOutOfBoundsException: Index -1 out of bounds
      * for length 0` — un doigt levé dans le bandeau SANS en-tête
      * calculait l'indice -1, la vue plantait au `header(-1)` ; la
