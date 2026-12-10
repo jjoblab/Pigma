@@ -23,17 +23,34 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either;
  * document, l'hôte qui tient plusieurs documents y lit l'action du
  * protocole lui-même.
  *
+ * <p>Les DONNÉES LIBRES du serveur ({@code data}) voyagent aussi :
+ * l'action sans remplacement ni commande les porte (le genre
+ * {@code quickfix.dependency} y cache le nom qualifié de la classe
+ * manquante — l'hôte y lit sa recherche d'artefact), l'action
+ * résolue les rend au serveur ({@code codeAction/resolve}).</p>
+ *
  * @param title le titre montré à l'ampoule
  * @param kind  le genre du protocole (vide : la correction rapide
  *              ordinaire)
  * @param edits les remplacements du document courant
+ * @param command la commande à exécuter chez le serveur (null : aucune)
+ * @param commandArguments les arguments de la commande, jamais null
+ * @param data  les données libres du serveur, jamais null (vide :
+ *              le serveur n'en porte pas)
  */
 public record LspCodeAction(String title, String kind, List<LspTextEdit> edits,
-        String command, List<Object> commandArguments) {
+        String command, List<Object> commandArguments,
+        java.util.Map<String, Object> data) {
 
     /** L'action à remplacements seuls (sans commande). */
     public LspCodeAction(String title, String kind, List<LspTextEdit> edits) {
         this(title, kind, edits, null, List.of());
+    }
+
+    /** L'action à remplacements et commande, sans données libres. */
+    public LspCodeAction(String title, String kind, List<LspTextEdit> edits,
+            String command, List<Object> commandArguments) {
+        this(title, kind, edits, command, commandArguments, java.util.Map.of());
     }
 
     /** L'action porte-t-elle une commande à exécuter chez le serveur ? */
@@ -75,7 +92,29 @@ public record LspCodeAction(String title, String kind, List<LspTextEdit> edits,
                 rich.getKind() == null ? "" : rich.getKind(),
                 editsOf(rich.getEdit(), uri),
                 attached == null ? null : attached.getCommand(),
-                attached == null ? List.of() : argumentsOf(attached));
+                attached == null ? List.of() : argumentsOf(attached),
+                dataOf(rich.getData()));
+    }
+
+    /**
+     * Les données libres du serveur se normalisent en carte (gson y
+     * rend une carte chaîne-valeur quand le serveur envoie un objet
+     * JSON — le reste se tait honnêtement, une carte vide).
+     *
+     * @param data la valeur brute du protocole (peut être null)
+     * @return la carte lue, jamais null (vide : rien de lisible)
+     */
+    private static java.util.Map<String, Object> dataOf(Object data) {
+        if (data instanceof java.util.Map<?, ?> map) {
+            java.util.Map<String, Object> read = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() instanceof String key) {
+                    read.put(key, entry.getValue());
+                }
+            }
+            return java.util.Collections.unmodifiableMap(read);
+        }
+        return java.util.Map.of();
     }
 
     /**

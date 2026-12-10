@@ -2,6 +2,7 @@ import jo.pigma.core.*;
 import jo.pigma.syntax.*;
 import java.util.*;
 
+/** Fuzz incrémental du lexeur (les fragments aléatoires contre la relecture intégrale). */
 public class SyntaxIncrementalFuzz {
     static final String[] PIECES = {
         "/*", "*/", "//", "\"", "'", "\"\"\"", "\n", "\n", "\r\n", " ", "class A {", "}", "{", "int x = 1;", "foo(", ")",

@@ -1802,7 +1802,7 @@ public final class EditorView extends View {
      * façade du serveur de langage y suit le curseur (le surlignage
      * des occurrences s'y redemande — la leçon de la référence : les
      * fonctions du protocole vivent sur la vue, l'hôte n'y touche
-     * pas). Les écouteurs y vivrent ENSEMBLE depuis le chantier 145
+     * pas). Les écouteurs y vivrent ENSEMBLE
      * ({@link #addSelectionListener} en ajoute un sans ranger les
      * autres).
      *
@@ -1814,7 +1814,7 @@ public final class EditorView extends View {
 
     /**
      * Branche UN écouteur des mouvements du curseur SANS ranger les
-     * autres (le chantier 145 : la façade du serveur de langage vit à
+     * autres (la façade du serveur de langage vit à
      * côté de l'hôte — le chemin de symboles, le fil d'Ariane y
      * suivent le curseur sans se marcher dessus).
      *
@@ -5268,7 +5268,7 @@ public final class EditorView extends View {
                 // défile, le bloc s'y rouvre à l'écran (le lecteur
                 // suit son bloc). La chaîne VIDE n'a pas de bandeau :
                 // le doigt levé dans le haut de la vue retombe au
-                // corps (le rapport appareil du 2026-12-09 : sans la
+                // corps (le retour d'appareil : sans la
                 // garde, `Math.min(count - 1, …)` fabriquait l'indice
                 // -1, le `header(-1)` jetait IndexOutOfBounds).
                 int row = Math.min(sticky.count() - 1,

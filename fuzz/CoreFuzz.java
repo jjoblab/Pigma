@@ -1,6 +1,7 @@
 import jo.pigma.core.*;
 import java.util.*;
 
+/** Reproducteur fuzz du noyau (le tampon texte contre un modèle de référence). */
 public class CoreFuzz {
     static List<Integer> ref(String t) {
         List<Integer> starts = new ArrayList<>();

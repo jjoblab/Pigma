@@ -136,7 +136,7 @@ public class StickyLinesTest {
         assertEquals(0, sticky.header(0));
     }
 
-    /** La chaîne VIDE garde -1 (rapport appareil du 2026-12-09 :
+    /** La chaîne VIDE garde -1 (le retour d'appareil :
      *  `IndexOutOfBoundsException: Index -1 out of bounds for
      *  length 0` — le doigt levé dans le bandeau SANS en-tête
      *  fabriquait l'indice -1 ; le header() hors bornes rend -1,

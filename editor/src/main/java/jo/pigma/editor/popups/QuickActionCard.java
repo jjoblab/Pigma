@@ -131,7 +131,9 @@ public final class QuickActionCard {
         /** L'horloge (l'historique — le débordement). */
         HISTORY,
         /** Le triangle pointé (la liste des problèmes — le débordement). */
-        PROBLEM
+        PROBLEM,
+        /** Le colis à la flèche basse (ajouter la dépendance manquante). */
+        PACKAGE
     }
 
     /** Les actions vivantes de la ligne ancrée (vide : la carte se range). */

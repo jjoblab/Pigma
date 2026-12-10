@@ -209,6 +209,22 @@ public final class LspEditor {
     }
 
     /**
+     * Un correctif de DÉPENDANCE se joue chez l'HÔTE : le serveur a
+     * dit quoi il manque (le nom qualifié dans les données), c'est
+     * l'écouteur qui agit — écrire la dépendance dans le build,
+     * télécharger, réindexer (le serveur se re-nourrit du modèle
+     * rafraîchi, le diagnostic meurt de lui-même). Le champ
+     * d'application y reste ouvert : le retour de l'hôte dit ce
+     * qu'il a fait, la carte se ferme pareillement.
+     */
+    private void runDependencyFix(LspCodeAction action) {
+        DependencyFixListener listener = dependencyFixListener;
+        if (listener != null) {
+            listener.onDependencyFix(action);
+        }
+    }
+
+    /**
      * LE SERVEUR MODIFIE LES DOCUMENTS (workspace/applyEdit) : le
      * document courant se pose ici (une unité d'annulation), les
      * autres partent à l'hôte ; vrai quand TOUT est posé.
@@ -610,6 +626,9 @@ public final class LspEditor {
     /** L'écouteur des places d'ailleurs (null : elles se laissent). */
     private volatile NavigationListener navigationListener;
 
+    /** L'écouteur des correctifs de DÉPENDANCE (l'hôte ajoute l'artefact manquant). */
+    private volatile DependencyFixListener dependencyFixListener;
+
     /** Ce que le serveur a déclaré savoir (NONE sans initialisation). */
     private volatile LspCapabilities capabilities = LspCapabilities.NONE;
 
@@ -886,8 +905,10 @@ public final class LspEditor {
         view.setServerQuickActionProvider(this::serverQuickActionsAt);
         // le curseur se suit : le surlignage des occurrences s'y
         // redemande (amorti — le curseur qui glisse ne questionne
-        // qu'à la pose)
-        view.setSelectionListener(this::onSelectionMoved);
+        // qu'à la pose) ; par AJOUT — l'ancienne pose remplaçante
+        // tuait l'écouteur que l'hôte avait posé AVANT l'attache
+        // (la façade vit À CÔTÉ de l'hôte, jamais À SA PLACE)
+        view.addSelectionListener(this::onSelectionMoved);
     }
 
     /**
@@ -1452,6 +1473,40 @@ public final class LspEditor {
      */
     public void setNavigationListener(NavigationListener listener) {
         navigationListener = listener;
+    }
+
+    /**
+     * L'écouteur des correctifs de DÉPENDANCE se pose : le serveur
+     * qui propose d'AJOUTER L'ARTEFACT MANQUANT (le genre
+     * {@code quickfix.dependency} — l'import résolu par AUCUN candidat
+     * du classpath, le nom qualifié dans les données) y passe la main
+     * — c'est L'HÔTE qui tient le build (écrire la dépendance,
+     * télécharger, réindexer : le serveur ne le peut pas). Sans
+     * écouteur, ces correctifs ne s'affichent même pas (honnête —
+     * l'hôte qui n'en veut pas ne les voit pas).
+     *
+     * @param listener l'écouteur, null pour retirer
+     */
+    public void setDependencyFixListener(DependencyFixListener listener) {
+        dependencyFixListener = listener;
+    }
+
+    /**
+     * L'écouteur d'un correctif de dépendance : l'hôte y ajoute
+     * l'artefact au build et relance la résolution (le téléchargement
+     * et l'indexation suivent — le serveur se re-nourrit du modèle
+     * rafraîchi, le diagnostic meurt de lui-même).
+     */
+    public interface DependencyFixListener {
+
+        /**
+         * Un correctif de dépendance se joue : les données du serveur
+         * portent le nom qualifié de la référence manquante (la clef
+         * {@code fqcn} — le package racine y devine l'artefact).
+         *
+         * @param action l'action du serveur (titre, données), jamais null
+         */
+        void onDependencyFix(jo.pigma.lsp.LspCodeAction action);
     }
 
     /**
@@ -2167,6 +2222,26 @@ public final class LspEditor {
     }
 
     /**
+     * Le genre d'un correctif de DÉPENDANCE : le serveur propose
+     * d'AJOUTER L'ARTEFACT MANQUANT ({@code quickfix.dependency} —
+     * l'import ne résout dans AUCUN candidat du classpath, c'est la
+     * DÉPENDANCE qui manque, pas l'import). La convention forge
+     * ({@code quickfix.dependency}) et sa descendance y vivrent —
+     * l'action porte le nom qualifié dans ses données, l'HÔTE la
+     * joue (écrire la dépendance, télécharger, réindexer).
+     *
+     * @param kind le genre du correctif au protocole (peut être null)
+     * @return vrai quand le correctif propose une dépendance
+     */
+    private static boolean isDependencyKind(String kind) {
+        if (kind == null || kind.isEmpty()) {
+            return false;
+        }
+        return kind.equals("quickfix.dependency")
+                || kind.startsWith("quickfix.dependency.");
+    }
+
+    /**
      * Les corrections rapides du serveur à une ligne : le cache par
      * ligne (la réponse arrive asynchrone — la première lecture rend
      * vide, l'arrivée rouvre la carte ouverte, la trame suivante y
@@ -2226,6 +2301,16 @@ public final class LspEditor {
                             imports.add(new ImportBubbleCard.Import(
                                     action.title(),
                                     () -> runCodeAction(action)));
+                        } else if (isDependencyKind(action.kind())
+                                && dependencyFixListener != null) {
+                            // LE COLIS MANQUANT (quickfix.dependency) : le
+                            // serveur ne SAIT PAS l'ajouter — c'est l'hôte
+                            // qui tient le build ; sans écouteur posé le
+                            // correctif ne s'affiche même pas (honnête)
+                            codeActionsCache.add(new QuickActionCard.Entry(
+                                    view.popupStrings().fixTitle(action.title()),
+                                    () -> runDependencyFix(action),
+                                    QuickActionCard.Glyph.PACKAGE));
                         } else {
                             codeActionsCache.add(new QuickActionCard.Entry(
                                     view.popupStrings().fixTitle(action.title()),
@@ -2836,6 +2921,16 @@ public final class LspEditor {
                             imports.add(new ImportBubbleCard.Import(
                                     action.title(),
                                     () -> runCodeAction(action)));
+                        } else if (isDependencyKind(action.kind())
+                                && dependencyFixListener != null) {
+                            // LE COLIS MANQUANT dans LA CARTE DE DIAGNOSTIC
+                            // aussi : l'hôte qui tient le build y ajoute
+                            // l'artefact (le serveur ne le peut pas) ; sans
+                            // écouteur le correctif ne s'affiche pas
+                            fixes.add(new DiagnosticCard.Fix(
+                                    view.popupStrings().fixTitle(action.title()),
+                                    () -> runDependencyFix(action),
+                                    QuickActionCard.Glyph.PACKAGE));
                         } else {
                             fixes.add(new DiagnosticCard.Fix(
                                     view.popupStrings().fixTitle(

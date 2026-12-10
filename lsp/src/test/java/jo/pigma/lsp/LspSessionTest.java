@@ -642,8 +642,12 @@ public class LspSessionTest {
                 new LspSession.Listener() {
                     @Override
                     public void onShowMessage(String message, int severity) {
-                        shown.add(message);
+                        // la sévérité se pose AVANT le message : le
+                        // consommateur qui sort le message de la file
+                        // lit une sévérité déjà là (la machine lente y
+                        // perdait la course autrement)
                         severitySeen.set(severity);
+                        shown.add(message);
                     }
                 });
         session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
@@ -703,6 +707,113 @@ public class LspSessionTest {
                 Boolean.TRUE.equals(received.getWorkspace().getApplyEdit()));
         assertFalse("la progression de travail ne se déclare pas (L3)",
                 Boolean.TRUE.equals(received.getWindow().getWorkDoneProgress()));
+        session.shutdown();
+    }
+
+    /**
+     * La progression de travail se déclare et SEULEMENT quand l'hôte
+     * la veut : l'écouteur qui surcharge
+     * {@code wantsProgress} déclare la capacité
+     * {@code window.workDoneProgress}, le serveur crée son jeton puis
+     * raconte son travail — les trois phases du protocole
+     * ({@code begin}, {@code report}, {@code end}) remontent DÉCODÉES
+     * à l'écouteur (le titre, le message, le pourcentage).
+     */
+    @Test
+    public void workDoneProgressFlowsWhenTheHostWantsIt() throws Exception {
+        BlockingQueue<LspProgress> received = new ArrayBlockingQueue<>(8);
+        BlockingQueue<String> tokens = new ArrayBlockingQueue<>(8);
+        LspSession.Listener listener = new LspSession.Listener() {
+            @Override
+            public void onProgress(String token, LspProgress progress) {
+                tokens.add(token);
+                received.add(progress);
+            }
+
+            @Override
+            public boolean wantsProgress() {
+                return true;
+            }
+        };
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server, listener);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        assertTrue("la progression de travail se déclare (l'écouteur la veut)",
+                Boolean.TRUE.equals(server.receivedClientCapabilities
+                        .getWindow().getWorkDoneProgress()));
+        // le serveur crée son jeton puis raconte son indexation
+        server.client.createProgress(
+                new org.eclipse.lsp4j.WorkDoneProgressCreateParams(
+                        Either.forLeft("indexation-demo")))
+                .get(5, TimeUnit.SECONDS);
+        org.eclipse.lsp4j.WorkDoneProgressBegin begin =
+                new org.eclipse.lsp4j.WorkDoneProgressBegin();
+        begin.setTitle("Indexation des sources");
+        begin.setCancellable(Boolean.FALSE);
+        server.client.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                Either.forLeft("indexation-demo"), Either.forLeft(begin)));
+        org.eclipse.lsp4j.WorkDoneProgressReport report =
+                new org.eclipse.lsp4j.WorkDoneProgressReport();
+        report.setMessage("12 sur 40 fichiers");
+        report.setPercentage(30);
+        server.client.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                Either.forLeft("indexation-demo"), Either.forLeft(report)));
+        org.eclipse.lsp4j.WorkDoneProgressEnd end =
+                new org.eclipse.lsp4j.WorkDoneProgressEnd();
+        server.client.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                Either.forLeft("indexation-demo"), Either.forLeft(end)));
+        LspProgress first = received.poll(5, TimeUnit.SECONDS);
+        assertNotNull("la naissance du travail remonte", first);
+        assertEquals("le titre de la naissance voyage",
+                "Indexation des sources", first.title());
+        assertEquals("la phase de naissance se dit",
+                LspProgress.PHASE_BEGIN, first.phase());
+        LspProgress second = received.poll(5, TimeUnit.SECONDS);
+        assertNotNull("le compte rendu remonte", second);
+        assertEquals("le message du compte rendu voyage",
+                "12 sur 40 fichiers", second.message());
+        assertEquals("le pourcentage voyage", Integer.valueOf(30),
+                second.percentage());
+        assertEquals(LspProgress.PHASE_REPORT, second.phase());
+        LspProgress third = received.poll(5, TimeUnit.SECONDS);
+        assertNotNull("la fin remonte", third);
+        assertEquals(LspProgress.PHASE_END, third.phase());
+        assertEquals("le jeton voyage à chaque étape",
+                "indexation-demo", tokens.poll(5, TimeUnit.SECONDS));
+        session.shutdown();
+    }
+
+    /**
+     * Un serveur qui raconte sa progression SANS passer par la création
+     * de jeton reste consommable : la notification se traite telle
+     * quelle (le protocole tolère un jeton non créé — le compte rendu
+     * remonte pareillement, l'écouteur décide).
+     */
+    @Test
+    public void progressWithoutTokenCreationStillFlows() throws Exception {
+        BlockingQueue<LspProgress> received = new ArrayBlockingQueue<>(4);
+        LspSession.Listener listener = new LspSession.Listener() {
+            @Override
+            public void onProgress(String token, LspProgress progress) {
+                received.add(progress);
+            }
+
+            @Override
+            public boolean wantsProgress() {
+                return true;
+            }
+        };
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server, listener);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        org.eclipse.lsp4j.WorkDoneProgressReport report =
+                new org.eclipse.lsp4j.WorkDoneProgressReport();
+        report.setMessage("à mi-chemin");
+        server.client.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
+                Either.forLeft("sans-creation"), Either.forLeft(report)));
+        LspProgress step = received.poll(5, TimeUnit.SECONDS);
+        assertNotNull("le compte rendu remonte sans création de jeton", step);
+        assertEquals("à mi-chemin", step.message());
         session.shutdown();
     }
 

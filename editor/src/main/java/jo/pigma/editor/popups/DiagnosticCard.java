@@ -100,8 +100,23 @@ public final class DiagnosticCard extends ListCard {
         }
     }
 
-    /** Un correctif du diagnostic : son titre et son exécution. */
-    public record Fix(String title, Runnable action) {
+    /**
+     * Un correctif du diagnostic : son titre, son exécution et son
+     * glyphe éventuel (l'ampoule par défaut — le COLIS du correctif
+     * de dépendance s'y distingue : la flèche basse qui dit le
+     * téléchargement).
+     *
+     * @param title  le libellé du correctif
+     * @param action l'exécution au toucher
+     * @param glyph  le glyphe du correctif ({@code null} : l'ampoule)
+     */
+    public record Fix(String title, Runnable action,
+            QuickActionCard.Glyph glyph) {
+
+        /** Un correctif à l'ampoule (la forme courte). */
+        public Fix(String title, Runnable action) {
+            this(title, action, null);
+        }
     }
 
     /** Les diagnostics vivants de la ligne ancrée (vide : la carte se range). */
@@ -363,8 +378,14 @@ public final class DiagnosticCard extends ListCard {
         float side = dp(ICON_DP) * 0.72f;
         // l'ampoule au trait (le glyphe partagé — la pastille du tap
         // porte LA MÊME au-dessus du mot, le retour du terrain) : le
-        // corps en cercle, le culot en deux barres
-        BulbIcon.draw(canvas, fixPaint, ix, cy, side);
+        // corps en cercle, le culot en deux barres ; le COLIS du
+        // correctif de dépendance la remplace (la flèche basse dit
+        // le téléchargement de l'artefact manquant)
+        if (fix.glyph() == null) {
+            BulbIcon.draw(canvas, fixPaint, ix, cy, side);
+        } else {
+            ActionGlyphs.draw(canvas, fix.glyph(), fixPaint, ix, cy, side);
+        }
         // le titre du correctif RESTE DANS LE CADRE (le retour du
         // terrain : il y débordait) : la largeur disponible se mesure
         // au pinceau du correctif, l'ellipsize coupe à l'excédent,
