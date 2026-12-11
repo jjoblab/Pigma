@@ -1166,6 +1166,20 @@ public final class EditorView extends View {
 
     private long frameCount;
 
+    /**
+     * LE MOUVEMENT DU CURSEUR EST UN ÉVÉNEMENT (la migration événementielle — P0-4 :
+     * la complétion ne vit plus dans la trame de dessin) — mais un
+     * geste vit PLUSIEURS poses : la sélection d'un mot y pose le
+     * curseur PUIS l'ancre PUIS le curseur encore (des états
+     * INTERMÉDIAIRES que la trame d'avant ne voyait jamais — elle ne
+     * lisait que l'état final). Le re-filtrage part donc APRÈS LE
+     * GESTE (un post : le fil de la vue le porte quand la main
+     * revient) — l'état final seul y parle, les armements EXPPLICITES
+     * (la saisie, le tap, la réponse du serveur) restent directs.
+     */
+    private final SelectionState.Listener selectionSuggestListener =
+            (caret, anchor) -> post(() -> updateSuggestions(false));
+
     private final TextListener modelListener = new TextListener() {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
@@ -1210,6 +1224,12 @@ public final class EditorView extends View {
             if (revertCard.isShown()) {
                 revertCard.close();
             }
+            // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : le texte muté est UN ÉVÉNEMENT — mais
+            // l'édition vit PLUSIEURS mutations (la transaction, PUIS la
+            // pose du curseur) : le re-filtrage part APRÈS LE GESTE (un
+            // post — l'état final seul y parle, comme la trame d'avant
+            // ne lisait que lui)
+            post(() -> updateSuggestions(false));
             invalidate();
         }
     };
@@ -1545,6 +1565,11 @@ public final class EditorView extends View {
         inputContract = createInputContract();
         trackedLineCount = buffer.getLineCount();
         buffer.addListener(modelListener);
+        // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : le mouvement du curseur est UN ÉVÉNEMENT
+        // — la carte s'y re-filtre à SA survenue, sans attendre une
+        // trame de dessin (le tap, les flèches, la fin d'une édition :
+        // tout passe par la pose du curseur).
+        selection.addListener(selectionSuggestListener);
         // la gouttière resserrée (le retour du terrain : 78 dp y
         // volaient trop de l'écran) : la colonne des marqueurs
         // (erreur, avertissement, ampoule — 0 à 22), les numéros
@@ -4566,8 +4591,12 @@ public final class EditorView extends View {
         codeNavigator = navigator;
     }
 
-    /** Les caractères qui font naître la complétion sans mot tapé (membre, paquet, portée). */
-    private static final String SUGGESTION_TRIGGERS = ".";
+    /**
+     * Les caractères qui font naître la complétion sans mot tapé (membre,
+     * paquet, portée, annotation — le « @ » y ouvre l'ensemble des
+     * annotations, le déclencheur @ du plan de l'atelier).
+     */
+    private static final String SUGGESTION_TRIGGERS = ".@";
 
     /**
      * Le GARDIEN DE L'ACCEPTATION d'un candidat : la façade du serveur
@@ -5175,12 +5204,15 @@ public final class EditorView extends View {
                 }
                 dismissInfoPopup();
                 requestFocus();
-                caretViewport.caretTo(caretViewport.offsetNearest(event.getX(), event.getY()));
-                clearComposing();
                 // T1 : le tap pose le curseur — la saisie d'avant
                 // n'y arme plus la complétion (le tap au milieu
-                // d'un mot n'interroge pas le serveur)
+                // d'un mot n'interroge pas le serveur). LA MIGRATION ÉVÉNEMENTIELLE
+                // (P0-4) : le désarmement PRÉCÈDE la pose — le mouvement
+                // du curseur est un événement qui re-filtre la carte,
+                // armée, il l'y re-ferait naître.
                 suggestionsArmed = false;
+                caretViewport.caretTo(caretViewport.offsetNearest(event.getX(), event.getY()));
+                clearComposing();
                 touch.rememberTap(event.getX(), event.getY());
                 downOnInfo = false;
                 invalidate();
@@ -6063,18 +6095,15 @@ public final class EditorView extends View {
     private void drawAnalysisAndCards(Canvas canvas, int first, int last,
             int count) {
         drawLoupe(canvas);
-        // les candidats AVANT leur dessin (un déplacement de curseur
-        // rend ses candidats dans la même trame), les soulignés de
-        // diagnostic par-dessus le texte, le bandeau par-dessus tout,
-        // la popup d'info par-dessus le bandeau — P0-4 du rapport :
-        // ces mises à jour devraient partir des événements, pas de la
-        // trame ; l'essai d'un masque de saleté les rendait
-        // conditionnelles mais les états EXTERNES (presse-papiers,
-        // réponses du serveur) vieillissent hors de nos événements —
-        // la migration se refera un dérivé à la fois, éprouve à
-        // l'appui
+        // les soulignés de diagnostic par-dessus le texte, le bandeau
+        // par-dessus tout, la popup d'info par-dessus le bandeau — P0-4
+        // du rapport : les mises à jour partent des ÉVÉNEMENTS, pas de
+        // la trame. La complétion y a migré la première (la migration événementielle :
+        // le texte muté [modelListener], le curseur déplacé
+        // [selectionSuggestListener], la réponse du serveur arrivée
+        // [refreshSuggestions] — les autres dérivés suivront, un à la
+        // fois, éprouve à l'appui)
         refreshAnalysis();
-        updateSuggestions();
         updateSignature();
         updateSelectionBar();
         updateQuickActions();
@@ -7509,11 +7538,37 @@ public final class EditorView extends View {
     /** Insère le candidat de complétion (le préfixe tapé se remplace). */
     public void insertCompletion(String candidate) {
         editCommands.insertCompletion(candidate);
+        consumeCompletionCard();
     }
 
     /** Insère le candidat sur sa plage (le remplacement du protocole prime). */
     public void insertCompletion(String candidate, int start, int end) {
         editCommands.insertCompletion(candidate, start, end);
+        consumeCompletionCard();
+    }
+
+    /**
+     * L'ACCEPTATION CONSOMME LA CARTE (la migration événementielle — P0-4) : la trame
+     * d'avant la re-fusionnait au préfixe d'après (vide — elle y
+     * mourait) ; sans trame, l'acceptation la ferme ELLE-MÊME (une
+     * carte morte qui flotte mange les gestes — le retour du harnais
+     * : le tap de la gouttière ne passait plus). L'ARMEMENT reste —
+     * la carte de SIGNATURE le partage (T1 : une vraie saisie y ouvre
+     * aussi, la frappe d'avant vaut encore).
+     */
+    public void consumeCompletionCard() {
+        completionCard.set(List.of(), "");
+        suggestionWordStart = -1;
+    }
+
+    /**
+     * LA NAVIGATION DE LA CARTE EST UN ÉVÉNEMENT (la migration événementielle) : le
+     * candidat CHOISI y bouge — sa documentation se demande à SA
+     * survenue (le résolveur du protocole), sans attendre la fusion
+     * d'une trame.
+     */
+    public void cardChosenDocumentation() {
+        askChosenDocumentation();
     }
 
     /** Pose un texte au curseur (la sélection vivante se remplace). */
@@ -7809,6 +7864,11 @@ public final class EditorView extends View {
         @Override
         public void armSuggestions() {
             suggestionsArmed = true;
+            // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : l'armement de la saisie est UN
+            // ÉVÉNEMENT — la carte s'y re-filtre à SA survenue (la
+            // mutation a PRÉCÉDÉ l'armement : ses événements ont
+            // re-filtré DÉSARMÉS, la re-naissance armée se fait ici)
+            updateSuggestions();
         }
     }
 
@@ -8959,7 +9019,34 @@ public final class EditorView extends View {
         }
     }
 
+    /**
+     * L'ARRIVÉE D'UNE RÉPONSE DU SERVEUR EST UN ÉVÉNEMENT (la migration événementielle
+     * — P0-4 : la complétion ne vit plus dans la trame de dessin) : la
+     * façade du serveur de langage l'appelle quand sa réponse atterrit
+     * — les candidats neufs remplissent la carte SANS attendre une
+     * trame de dessin.
+     */
+    public void refreshSuggestions() {
+        updateSuggestions();
+    }
+
     private void updateSuggestions() {
+        updateSuggestions(true);
+    }
+
+    /**
+     * La VARIANTE SILENCIEUSE des événements différés : le
+     * re-filtrage d'un geste terminé (un post — la sélection d'un
+     * mot vit PLUSIEURS poses) ne RÉVEILLE PAS l'inactivité — ce
+     * n'est pas une interaction de l'utilisateur, c'est le rattrapage
+     * de son geste (le réveiller repousserait la fermeture à chaque
+     * pompage du looper, la carte ne mourrait jamais).
+     *
+     * @param wakeIdle vrai : le re-filtrage réveille l'inactivité
+     * (les événements DIRECTS — la saisie, le tap, la réponse du
+     * serveur) ; faux : silencieux (les posts de rattrapage)
+     */
+    private void updateSuggestions(boolean wakeIdle) {
         if (touch.isHandleDragging() || touch.isTextDragging()) {
             completionCard.set(List.of(), "");
             suggestionWordStart = -1;
@@ -9034,8 +9121,10 @@ public final class EditorView extends View {
         // LA NAISSANCE RÉVEILLE LA MINUTERIE (§9) : le tap arme,
         // la carte naît à la trame — la minuterie ne pouvait pas se
         // poser avant (la carte n'existait pas encore) ; elle se
-        // pose ici, à chaque naissance, l'origine porte la durée
-        if (completionCard.isShown()) {
+        // pose ici, à chaque naissance, l'origine porte la durée —
+        // SAUF pour le rattrapage silencieux (un geste différé
+        // n'est pas une interaction)
+        if (completionCard.isShown() && wakeIdle) {
             wakeCompletionIdle();
         }
     }
@@ -11209,24 +11298,33 @@ public final class EditorView extends View {
 
     private void placeCaretAt(float x, float y) {
         int offset = caretViewport.offsetNearest(x, y);
+        // LE VERDICT DU TAP SE PREND AVANT LA POSE (la migration événementielle —
+        // P0-4 : le mouvement du curseur est UN ÉVÉNEMENT qui
+        // re-filtre la carte à SA survenue — armé d'un tap d'avant,
+        // la pose y re-ferait naître une carte que le verdict du
+        // §9 devait tenir muette). LE TAP DANS UN MOT Y OUVRE LA
+        // COMPLÉTION (§9 du rapport) : la carte y naît à l'origine
+        // TOUCHER — elle vivra quelques secondes (le temps de
+        // lire), le doigt qui défile ou repose ailleurs la range.
+        // La frappe reprend ses droits au caractère suivant
+        // (l'origine redevient FRAPPE).
+        int wordStart = caretViewport.wordStartAt(offset);
+        boolean tapOpensCompletion = tapCompletionEnabled
+                && wordStart >= 0
+                && offset > wordStart
+                && offset < buffer.length()
+                && CaretAndViewport.isWordChar(buffer.charAt(offset));
+        suggestionsArmed = tapOpensCompletion;
         selection.setCaret(offset);
         // un tap pose le curseur : la sélection se range
         selection.setAnchor(-1);
-        // LE TAP DANS UN MOT Y OUVRE LA COMPLÉTION (§9 du rapport) :
-        // la carte y naît à l'origine TOUCHER — elle vivra quelques
-        // secondes (le temps de lire), le doigt qui défile ou repose
-        // ailleurs la range. La frappe reprend ses droits au
-        // caractère suivant (l'origine redevient FRAPPE).
-        int wordStart = caretViewport.wordStartAt(offset);
-        if (tapCompletionEnabled && wordStart >= 0
-                && offset > wordStart
-                && offset < buffer.length()
-                && CaretAndViewport.isWordChar(buffer.charAt(offset))) {
+        if (tapOpensCompletion) {
             completionOrigin = COMPLETION_ORIGIN_TAP;
-            suggestionsArmed = true;
             wakeCompletionIdle();
-        } else {
-            suggestionsArmed = false;
+            // l'origine du TOUCHER porte sa durée : la minuterie se
+            // pose APRÈS la pose du curseur (les événements de la
+            // pose ont re-filtré à l'origine d'avant)
+            updateSuggestions();
         }
         invalidate();
     }

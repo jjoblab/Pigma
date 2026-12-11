@@ -485,6 +485,12 @@ public final class CompletionCard {
         highlighted = target;
         chosen = true;
         keepCurrentVisible();
+        // le CHOISI a bougé : sa documentation se demande À SA survenue
+        // (la migration événementielle — P0-4 : plus de trame qui re-fusionne pour le
+        // demander)
+        if (editor != null) {
+            editor.cardChosenDocumentation();
+        }
         return true;
     }
 
@@ -1215,6 +1221,10 @@ public final class CompletionCard {
             return;
         }
         if (editor.acceptCompletion(entry)) {
+            // le gardien a posé le remplacement lui-même : la carte
+            // se consomme là aussi (la migration événementielle — une carte morte qui
+            // flotte mange les gestes)
+            editor.consumeCompletionCard();
             return;
         }
         String text = !entry.insertText().isEmpty() ? entry.insertText()

@@ -99,6 +99,65 @@ import org.eclipse.lsp4j.services.WorkspaceService;
 final class DemoLanguageServer implements LanguageServer, TextDocumentService,
         LanguageClientAware {
 
+    /**
+     * LE PARC DE LA COMPLÉTION (harnais du popup — le
+     * plan de parité de l'atelier) : quand le parc vit, chaque
+     * requête de complétion Y DEMEURE jusqu'à la relâche du harnais —
+     * les tests y observent les requêtes EN VOL, l'anti-rebond du
+     * client et l'annulation {@code $/cancelRequest} qui traverse le
+     * protocole jusqu'au futur du serveur.
+     */
+    private volatile boolean completionParked;
+
+    /** Le compte des requêtes de complétion reçues (harnais). */
+    private final java.util.concurrent.atomic.AtomicInteger completionRequests =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Le compte des requêtes de complétion ANNULÉES (harnais — {@code $/cancelRequest}). */
+    private final java.util.concurrent.atomic.AtomicInteger completionCancellations =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * Les réponses parquées (harnais) : chaque relâche rend LA PLUS
+     * ANCIENNE — les candidats y sont posés par le test.
+     */
+    private final java.util.concurrent.ConcurrentLinkedDeque<CompletableFuture<
+            Either<List<CompletionItem>, CompletionList>>> parkedCompletions =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    /**
+     * LE PARC S'ARME (harnais) : les requêtes de complétion qui viennent
+     * y demeureront jusqu'à leur relâche.
+     */
+    void parkCompletions() {
+        completionParked = true;
+    }
+
+    /**
+     * LA REQUÊTE LA PLUS ANCIENNE SE RELÂCHE (harnais) : le candidat
+     * du test s'y pose (il poursuit le préfixe tapé — le filtre
+     * CÔTÉ CLIENT de l'éditeur n'y perd rien).
+     *
+     * @param label le libellé du candidat servi
+     */
+    void releaseOldestCompletion(String label) {
+        CompletableFuture<Either<List<CompletionItem>, CompletionList>> oldest =
+                parkedCompletions.pollFirst();
+        if (oldest != null && !oldest.isCancelled()) {
+            oldest.complete(Either.forLeft(List.of(new CompletionItem(label))));
+        }
+    }
+
+    /** Le compte des requêtes reçues (harnais). */
+    int completionRequestCount() {
+        return completionRequests.get();
+    }
+
+    /** Le compte des requêtes annulées (harnais — {@code $/cancelRequest}). */
+    int completionCancellationCount() {
+        return completionCancellations.get();
+    }
+
     /** Les mots-clés que le serveur décrit (le survol s'y éprouve). */
     private static final String[][] KEYWORDS = {
             {"class", "déclare un type : les instances en partent"},
@@ -367,6 +426,21 @@ final class DemoLanguageServer implements LanguageServer, TextDocumentService,
     @Override
     public CompletableFuture<Either<List<CompletionItem>, CompletionList>> completion(
             CompletionParams params) {
+        completionRequests.incrementAndGet();
+        if (completionParked) {
+            // LA REQUÊTE DEMEURE EN VOL : le futur se rend au test —
+            // une annulation du client ($/cancelRequest) y traverse le
+            // protocole et s'y COMPTE
+            CompletableFuture<Either<List<CompletionItem>, CompletionList>> parked =
+                    new CompletableFuture<>();
+            parkedCompletions.addLast(parked);
+            parked.whenComplete((answer, failure) -> {
+                if (parked.isCancelled()) {
+                    completionCancellations.incrementAndGet();
+                }
+            });
+            return parked;
+        }
         String current = texts.getOrDefault(
                 params.getTextDocument().getUri(), "");
         String prefix = prefixAt(params.getPosition().getLine(),

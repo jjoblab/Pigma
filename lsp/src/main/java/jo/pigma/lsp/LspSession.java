@@ -937,6 +937,70 @@ public final class LspSession {
     }
 
     /**
+     * Une complétion ANNULABLE : le futur des candidats ET le futur
+     * BRUT du protocole — l'annulation du brut part au serveur
+     * ({@code $/cancelRequest} — lsp4j l'envoie à l'annulation du
+     * futur de la REQUÊTE), l'annulation d'un futur DÉRIVÉ n'y irait
+     * jamais (un {@code thenApply} n'annule pas sa source).
+     */
+    public static final class CompletionRequest {
+
+        private final java.util.concurrent.CompletableFuture<
+                Either<List<CompletionItem>, CompletionList>> wire;
+        private final java.util.concurrent.CompletableFuture<
+                List<LspCompletionItem>> items;
+
+        private CompletionRequest(
+                java.util.concurrent.CompletableFuture<
+                        Either<List<CompletionItem>, CompletionList>> wire,
+                java.util.concurrent.CompletableFuture<
+                        List<LspCompletionItem>> items) {
+            this.wire = wire;
+            this.items = items;
+        }
+
+        /** Le futur des candidats (la réponse y arrive). */
+        public java.util.concurrent.CompletableFuture<
+                List<LspCompletionItem>> items() {
+            return items;
+        }
+
+        /**
+         * RETIRE la requête : {@code $/cancelRequest} part au serveur
+         * (le futur des candidats s'annule avec).
+         *
+         * @return vrai si la requête vivait encore
+         */
+        public boolean cancel() {
+            boolean cancelled = wire.cancel(true);
+            items.cancel(true);
+            return cancelled;
+        }
+    }
+
+    /**
+     * Demande les complétions ANNULABLES à une position (le plan de parité
+     * du popup — l'anti-rebond et la coalescence de l'éditeur y
+     * retirent la requête qui ne vaut plus) : la réponse porte les
+     * candidats ENTIERS du serveur, comme
+     * {@link #completion(String, LspPosition)}.
+     *
+     * @param uri      le document interrogé
+     * @param position la position du curseur
+     * @return la requête annulable, jamais null
+     */
+    public CompletionRequest completionCancellable(
+            String uri, LspPosition position) {
+        CompletionParams params = new CompletionParams(
+                new TextDocumentIdentifier(uri), position.toLsp());
+        java.util.concurrent.CompletableFuture<
+                Either<List<CompletionItem>, CompletionList>> raw = launcher
+                .getRemoteProxy().getTextDocumentService().completion(params);
+        return new CompletionRequest(raw,
+                raw.thenApply(LspSession::completionItems));
+    }
+
+    /**
      * Demande l'aide aux paramètres à une position : la réponse porte
      * la signature active et son paramètre actif (le serveur peut
      * proposer plusieurs signatures — les surcharges — l'active seule
