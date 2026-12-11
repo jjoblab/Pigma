@@ -771,6 +771,26 @@ public final class LspEditor {
     private volatile String completionAnchor;
 
     /**
+     * LA REQUÊTE DE COMPLÉTION EN VOL (l'anti-rebond du popup — null : aucune) :
+     * son annulation part au serveur (lsp4j envoie {@code $/cancelRequest}
+     * à l'annulation du futur) — UNE requête en vol, jamais deux.
+     */
+    private volatile LspSession.CompletionRequest completionInFlight;
+
+    /** L'ancre du mot de la requête en vol (ligne:colonne de son début). */
+    private volatile String inFlightAnchor;
+
+    /** Le minuteur d'anti-rebond de la complétion (null : rien d'armé — l'anti-rebond du popup). */
+    private Runnable completionTimer;
+
+    /**
+     * L'ANTI-REBOND de la complétion automatique (l'anti-rebond du popup — la
+     * requête part APRÈS la frappe, pas PENDANT : une rafale ne fait
+     * qu'UNE requête).
+     */
+    private static final long COMPLETION_DEBOUNCE_MS = 110L;
+
+    /**
      * L'URI du document servi (le passage d'onglet l'avance, le
      * débranchement la rend null — l'hôte n'a plus à suivre la
      * façade par-devers elle).
@@ -2691,10 +2711,14 @@ public final class LspEditor {
             }
             TextBuffer text = view.getBuffer();
             int startColumn = column - prefix.length();
-            // LE PRÉFIXE VIDE ne questionne qu'APRÈS UN POINT (membre,
-            // paquet d'un import) — ailleurs, rien à compléter
-            boolean afterTrigger = prefix.isEmpty() && startColumn > 0
-                    && text.charAt(text.getLineStart(line) + startColumn - 1) == '.';
+            // LE PRÉFIXE VIDE ne questionne qu'APRÈS UN DÉCLENCHEUR
+            // (membre, paquet d'un import, ANNOTATION — le « @ » y
+            // ouvre l'ensemble des annotations, le déclencheur @ du plan de
+            // l'atelier) — ailleurs, rien à compléter
+            char before = startColumn > 0
+                    ? text.charAt(text.getLineStart(line) + startColumn - 1)
+                    : ' ';
+            boolean afterTrigger = prefix.isEmpty() && (before == '.' || before == '@');
             if (prefix.isEmpty() && !afterTrigger) {
                 return List.of();
             }
@@ -2703,8 +2727,6 @@ public final class LspEditor {
             String anchor = line + ":" + startColumn;
             boolean sameWord = anchor.equals(completionAnchor);
             if (!sameWord || !prefix.equals(completionPrefix)) {
-                final String asked = prefix;
-                final String askedAnchor = anchor;
                 // le préfixe EXTEND le dernier reçu, sur le MÊME mot ? Le
                 // cache reste UNE BONNE INDICATION (la leçon de l'index
                 // local : un index périmé vaut mieux qu'une carte vide) —
@@ -2716,19 +2738,23 @@ public final class LspEditor {
                         && prefix.startsWith(completionPrefix);
                 completionPrefix = prefix;
                 completionAnchor = anchor;
-                flushPendingDocument();
-                session.completion(uri, new LspPosition(line, column))
-                        .whenComplete((candidates, failure) -> {
-                            if (asked.equals(completionPrefix)
-                                    && askedAnchor.equals(completionAnchor)
-                                    && candidates != null) {
-                                completionCache.clear();
-                                completionCache.addAll(candidates);
-                                view.post(view::invalidate);
-                            }
-                        });
-                if (!extendsCache) {
-                    return List.of();
+                // LA COALESCENCE (l'anti-rebond du popup — la leçon de l'éditeur
+                // de référence) : une frappe qui ÉTEND le même mot
+                // pendant que SA requête vole ne RE-QUESTIONNE PAS — le
+                // client rétrécit, la réponse (l'ensemble complet du
+                // mot) le rafraîchira. TOUT AUTRE changement de préfixe
+                // RETIRE la requête en vol ($/cancelRequest part au
+                // serveur) et en arme une neuve À L'ANTI-REBOND.
+                boolean flyingSameWord = completionInFlight != null
+                        && anchor.equals(inFlightAnchor);
+                if (completionInFlight != null && !flyingSameWord) {
+                    LspSession.CompletionRequest flying = completionInFlight;
+                    completionInFlight = null;
+                    inFlightAnchor = null;
+                    flying.cancel();
+                }
+                if (!extendsCache || !flyingSameWord) {
+                    armCompletionRequest();
                 }
             }
             // le filtrage CÔTÉ CLIENT : le texte de filtrage du serveur,
@@ -3138,10 +3164,81 @@ public final class LspEditor {
         view.postDelayed(documentSync, DOCUMENT_SYNC_MS);
     }
 
+    /**
+     * LA REQUÊTE DE COMPLÉTION S'ARME À L'ANTI-REBOND (l'anti-rebond du popup) :
+     * la requête auto part APRÈS la frappe (110 ms), pas PENDANT —
+     * une rafale ne fait qu'UNE requête. Au départ : la requête en vol
+     * d'avant se RETIRE ($/cancelRequest part au serveur — lsp4j
+     * l'envoie à l'annulation du futur), la position du curseur se
+     * relit AU MOMENT DU PART (la frappe a pu croître pendant
+     * l'anti-rebond — le texte est DÉJÀ synchronisé, la réponse vaut
+     * le mot ENTIER). L'ARRIVÉE DE LA RÉPONSE EST UN ÉVÉNEMENT
+     * (la migration événementielle — P0-4 : la complétion ne vit plus dans la trame
+     * de dessin) : les candidats neufs remplissent la carte SANS
+     * attendre une trame.
+     */
+    private void armCompletionRequest() {
+        if (completionTimer != null) {
+            view.removeCallbacks(completionTimer);
+        }
+        completionTimer = () -> {
+            completionTimer = null;
+            LspSession alive = session;
+            if (alive == null || !completionEnabled) {
+                return;
+            }
+            // la requête en vol d'avant se retire : UNE requête en
+            // vol, jamais deux (une rafale n'empile rien)
+            LspSession.CompletionRequest flying = completionInFlight;
+            if (flying != null) {
+                completionInFlight = null;
+                inFlightAnchor = null;
+                flying.cancel();
+            }
+            flushPendingDocument();
+            TextBuffer text = view.getBuffer();
+            int caret = Math.min(view.getCaretOffset(), text.length());
+            int line = text.lineOfOffset(caret);
+            int column = caret - text.getLineStart(line);
+            final String askedAnchor = completionAnchor;
+            LspSession.CompletionRequest request =
+                    alive.completionCancellable(uri, new LspPosition(line, column));
+            completionInFlight = request;
+            inFlightAnchor = askedAnchor;
+            request.items().whenComplete((candidates, failure) -> {
+                if (completionInFlight == request) {
+                    completionInFlight = null;
+                    inFlightAnchor = null;
+                }
+                if (candidates != null && askedAnchor != null
+                        && askedAnchor.equals(completionAnchor)) {
+                    completionCache.clear();
+                    completionCache.addAll(candidates);
+                    view.post(view::refreshSuggestions);
+                } else if (failure == null) {
+                    view.post(view::invalidate);
+                }
+            });
+        };
+        view.postDelayed(completionTimer, COMPLETION_DEBOUNCE_MS);
+    }
+
     /** Les caches et les avis en vol se rangent (le document a changé, la réponse d'avant ne vaut plus). */
     private void resetProviders() {
         completionPrefix = null;
         completionAnchor = null;
+        // L'ANTI-REBOND DU POPUP : le minuteur se retire, la
+        // requête en vol se retire ($/cancelRequest part au serveur)
+        if (completionTimer != null) {
+            view.removeCallbacks(completionTimer);
+            completionTimer = null;
+        }
+        LspSession.CompletionRequest flying = completionInFlight;
+        if (flying != null) {
+            completionInFlight = null;
+            inFlightAnchor = null;
+            flying.cancel();
+        }
         completionCache.clear();
         signatureGeneration.incrementAndGet();
         signatureCaret = -1;
