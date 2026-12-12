@@ -348,20 +348,36 @@ public final class EditCommands {
      * @param text  le texte posé, jamais null
      */
     public void applyEdit(int start, int end, CharSequence text) {
+        // LES BORNES SE CALLENT (le terrain du 2026-12-12 : « même quand
+        // j'appuie sur delete » — une composition IME résiduelle ou une
+        // plage d'analyse périmée pouvait sortir du tampon, getText y
+        // levait IndexOutOfBounds et l'atelier mourait) : le clamp est la
+        // police du chemin de pose — toute plage y rentre
+        int length = host.buffer().length();
+        int from = Math.max(0, Math.min(start, length));
+        int to = Math.max(from, Math.min(end, length));
         // LA VERSION D'HISTORIQUE (B7) : le texte d'avant se garde,
         // la plage porte la région OCCUPÉE APRÈS le geste (le texte
         // posé y vit) — la restauration remettra la plage exacte à son
         // état d'avant (une insertion s'y retire entière)
-        String before = host.buffer().getText(start, end).toString();
-        int line = host.buffer().lineOfOffset(Math.min(start, host.buffer().length()));
-        int occupiedStart = Math.min(start, host.buffer().length());
-        int occupiedEnd = Math.min(start + text.length(), host.buffer().length());
+        String before = host.buffer().getText(from, to).toString();
+        int line = host.buffer().lineOfOffset(from);
+        int occupiedStart = from;
+        int occupiedEnd = Math.min(from + text.length(), host.buffer().length());
         try (TextTransaction transaction = host.undoStack().newTransaction()) {
-            transaction.replace(start, end, text);
+            try {
+                transaction.replace(from, to, text);
+            } catch (RuntimeException failure) {
+                // LA POLICE DU GESTE : le tampon revient à son état
+                // d'avant (rollback), l'exception remonte — l'atelier
+                // ne meurt plus d'une transaction à moitié posée
+                transaction.rollback();
+                throw failure;
+            }
         }
         host.localHistory().record(System.currentTimeMillis(), host.pendingEditLabel(),
                 line, occupiedStart, occupiedEnd, before);
-        host.setCaret(Math.min(start + text.length(), host.buffer().length()));
+        host.setCaret(Math.min(from + text.length(), host.buffer().length()));
         // toute édition directe réduit la sélection (le curseur porte
         // la fin, l'ancre ne survit pas à ce qu'elle désignait)
         host.setAnchor(-1);
@@ -406,8 +422,11 @@ public final class EditCommands {
             applyEdit(host.selectionStart(), host.selectionEnd(), "");
             return;
         }
-        int start = Math.max(0, host.caret() - leftLength);
-        int end = Math.min(host.buffer().length(), host.caret() + rightLength);
+        // le curseur se calle aussi (un état de course peut le porter
+        // au-delà du tampon — le clamp de applyEdit y veillera)
+        int caret = Math.min(host.caret(), host.buffer().length());
+        int start = Math.max(0, caret - leftLength);
+        int end = Math.min(host.buffer().length(), caret + rightLength);
         if (end > start) {
             applyEdit(start, end, "");
         }
