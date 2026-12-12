@@ -10404,8 +10404,11 @@ public final class EditorView extends View {
         editCommands.applyEdit(start, end, version.before());
     }
 
-    /** Coupe la sélection : copie puis remplace par le vide. */
-    private void cutSelection() {
+    /**
+     * Coupe la sélection : copie puis remplace par le vide (la barre
+     * de sélection y porte sa pastille).
+     */
+    public void cutSelection() {
         if (!hasSelection()) {
             return;
         }

@@ -138,6 +138,14 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 — chantier 157 fermé : LA BARRE DE SÉLECTION REFONDUE À LA
+  FACTURE DE CODEASSIST (le terrain de JoIDE : « toolbar de sélection
+  identique à celui de CodeAssist ») : les pastilles PLAINES sur la
+  pilule opaque cerclée (respirations 11/4/1 dp de la référence), la
+  pastille ARMÉE se teinte (fond d'accent, libellé à l'accent), l'ENTRÉE
+  EN POP (échelle 0,96→1, fondu 160 ms, ombre douce) puis la CASCADE
+  par pastille (30 ms d'écart, montée 5 dp), et COUPER rejoint COPIER
+  (`cutSelection` devient public).
 - 2026-12-12 — chantier 156 fermé : LA CARTE DE SIGNATURE REFONDUE À LA
   FACTURE DE CODEASSIST (le terrain de JoIDE : « refait le design du
   popupview aide signature… identique à celui de CodeAssist ») : le

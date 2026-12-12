@@ -2,6 +2,7 @@ package jo.pigma.editor.popups;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.os.SystemClock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,31 +10,35 @@ import java.util.List;
 import jo.pigma.editor.EditorView;
 
 /**
- * La barre de sélection, DESSINÉE DANS LA VUE : les actions de la
- * sélection en pastilles — Copier, Coller (seulement quand le
+ * La barre de sélection, DESSINÉE DANS LA VUE, à la facture de
+ * l'éditeur de référence : les actions de la sélection en pastilles
+ * PLAINES sur la pilule — Copier, Couper, Coller (seulement quand le
  * presse-papiers porte du texte : l'action inutile ne se promène
- * jamais sur la pilule), Tout sélectionner, puis LES ACTIONS DE L'HÔTE
- * (l'application porteuse pose les siennes : elles vivent en
- * pastilles tant que la pilule tient, le trop débordant se replie à
- * la carte de débordement) — puis un filet, l'icône « i » (la
+ * jamais sur la pilule), Tout sélectionner, puis LES ACTIONS DE
+ * L'HÔTE (l'application porteuse pose les siennes — le trop se replie
+ * à la carte de débordement) — puis un filet, l'icône « i » (la
  * documentation rapide du mot sélectionné) et la puce « ⋯ » de
  * débordement (les étages y vivent). Elle se pose AU-DESSUS de la
  * sélection, centrée sur elle, bornée aux murs ; la pose se
  * recalcule à chaque dessin — la sélection bouge, la barre suit.
  *
- * <p>La barre ne prend jamais le focus : la frappe remplace la
- * sélection (l'éditeur reçoit le clavier, la barre se range quand la
- * sélection meurt) ; le doigt sur une pastille l'exécute, le reste
- * de la barre consomme sans agir, hors d'elle le geste poursuit sa
- * vie vers l'éditeur.</p>
+ * <p>LA FACTURE DE LA RÉFÉRENCE : la pilule OPAQUE cerclée, une OMBRE
+ * douce sous elle, l'ENTRÉE EN POP (échelle 0,96 → 1, fondu) puis la
+ * CASCADE par pastille (30 ms d'écart, 160 ms chacune, montée 5 dp),
+ * et la PASTILLE ARMÉE se teinte (fond d'accent, libellé à l'accent —
+ * le retour du doigt se voit). La barre ne prend jamais le focus :
+ * la frappe remplace la sélection (l'éditeur reçoit le clavier, la
+ * barre se range quand la sélection meurt) ; la pastille s'ARME au
+ * DOWN et se JOUE à l'UP — le reste de la barre consomme sans agir,
+ * hors d'elle le geste poursuit sa vie vers l'éditeur.</p>
  */
 public final class SelectionBar {
 
     /** La respiration horizontale d'un libellé (dp). */
-    private static final int PAD_X_DP = 12;
+    private static final int PAD_X_DP = 11;
 
-    /** L'écart entre deux pastilles (dp). */
-    private static final int GAP_DP = 3;
+    /** L'écart entre deux pastilles (dp) — celui de la référence. */
+    private static final int GAP_DP = 1;
 
     /** Le budget du filet séparateur (dp). */
     private static final int RULE_DP = 6;
@@ -41,11 +46,26 @@ public final class SelectionBar {
     /** La respiration verticale de la carte autour de la pilule (dp). */
     private static final int PAD_Y_DP = 3;
 
+    /** La respiration horizontale de la pilule (dp). */
+    private static final int PAD_INNER_DP = 4;
+
     /** Le budget de largeur au-delà duquel l'hôte débordé se replie (dp). */
     private static final int HOST_BUDGET_DP = 420;
 
+    /** La durée de l'entrée de la pilule (ms) — le pop de la référence. */
+    private static final int ENTRANCE_MS = 160;
+
+    /** Le décalage de cascade entre pastilles (ms) — celui de la référence. */
+    private static final int ITEM_STAGGER_MS = 30;
+
+    /** La montée de cascade d'une pastille (dp). */
+    private static final int ITEM_RISE_DP = 5;
+
     /** L'identifiant d'action de la pastille Copier. */
     private static final int ACT_COPY = 0;
+
+    /** L'identifiant d'action de la pastille Couper. */
+    private static final int ACT_CUT = 4;
 
     /** L'identifiant d'action de la pastille Coller. */
     private static final int ACT_PASTE = 1;
@@ -112,11 +132,14 @@ public final class SelectionBar {
 
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint chipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint chipHostPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** L'heure de naissance de l'entrée courante (0 : née). */
+    private long entranceStartMs;
 
     /**
      * Le libellé de la pastille « Tout sélectionner » (la localisation
@@ -163,8 +186,12 @@ public final class SelectionBar {
         borderPaint.setColor(style.borderArgb());
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
-        chipPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x1F000000);
-        chipHostPaint.setColor(0x1FE8710A);
+        // L'OMBRE DOUCE de la référence : un voile d'encre noire sous la
+        // pilule (le cerne du bord porte la définition)
+        shadowPaint.setColor(0x2E000000);
+        // LA PASTILLE ARMÉE : le fond d'accent de la référence (le
+        // retour du doigt se voit — le libellé y passe à l'accent)
+        pressPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x33000000);
         textPaint.setColor(style.textArgb());
         textPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
         rulePaint.setColor(style.borderArgb());
@@ -205,6 +232,12 @@ public final class SelectionBar {
     public void show(boolean pastePossible, List<HostAction> hosts) {
         canPaste = pastePossible;
         hostActions = List.copyOf(hosts);
+        // L'ENTRÉE ne repart qu'à L'APPARITION (la trame rappelle show()
+        // tant que la sélection vit — le pop ne rejouerait jamais) :
+        // le pop + la cascade de la référence naissent de la cache
+        if (!shown) {
+            entranceStartMs = SystemClock.uptimeMillis();
+        }
         shown = true;
     }
 
@@ -213,6 +246,7 @@ public final class SelectionBar {
         shown = false;
         hostActions = List.of();
         hostOverflow = List.of();
+        armedHit = NO_HIT;
     }
 
     /** La barre vit-elle ? */
@@ -292,7 +326,7 @@ public final class SelectionBar {
      * que le dessin : l'écart du dernier libellé, puis le filet.
      */
     private float iconStart() {
-        float cursor = poseX;
+        float cursor = poseX + dp(PAD_INNER_DP);
         for (int[] entry : entries) {
             cursor += 2.0f * dp(PAD_X_DP)
                     + textPaint.measureText(labelOf(entry[0],
@@ -376,6 +410,9 @@ public final class SelectionBar {
             case ACT_COPY:
                 editor.copySelection();
                 break;
+            case ACT_CUT:
+                editor.cutSelection();
+                break;
             case ACT_PASTE:
                 editor.pasteFromClipboard();
                 break;
@@ -428,6 +465,30 @@ public final class SelectionBar {
                 Math.min(centerX - contentW / 2.0f,
                         metrics.viewWidth() - contentW - margin));
         float radius = barH / 2.0f;
+        // L'ENTRÉE EN POP de la référence : l'échelle part de 0,96, le
+        // fondu suit ; la CASCADE par pastille vit dessous (30 ms
+        // d'écart, 160 ms chacune, montée 5 dp) — la vue se réveil
+        // tant que l'entrée vit
+        long now = SystemClock.uptimeMillis();
+        float enter = entranceAt(now, 0);
+        boolean entering = now - entranceStartMs
+                < ENTRANCE_MS + entries.size() * ITEM_STAGGER_MS;
+        int saveBar = canvas.save();
+        float scale = 0.96f + 0.04f * enter;
+        canvas.scale(scale, scale, poseX + contentW / 2.0f, poseY + barH / 2.0f);
+        // L'OMBRE DOUCE (le voile d'encre sous la pilule — la référence
+        // y pose 12 dp d'élévation)
+        if (enter > 0.0f) {
+            int shadowAlpha = shadowPaint.getAlpha();
+            shadowPaint.setAlpha((int) (shadowAlpha * enter));
+            canvas.drawRoundRect(poseX, poseY + dp(2), poseX + contentW,
+                    poseY + barH + dp(2), radius, radius, shadowPaint);
+            shadowPaint.setAlpha(shadowAlpha);
+        }
+        int alpha = (int) (255.0f * enter);
+        canvas.saveLayerAlpha(poseX - dp(2), poseY - dp(2),
+                poseX + contentW + dp(2), poseY + barH + dp(2),
+                Math.max(0, Math.min(255, alpha)));
         canvas.drawRoundRect(poseX, poseY, poseX + contentW, poseY + barH,
                 radius, radius, cardPaint);
         canvas.drawRoundRect(poseX, poseY, poseX + contentW, poseY + barH,
@@ -435,9 +496,9 @@ public final class SelectionBar {
         float top = poseY + dp(PAD_Y_DP);
         float cy = top + pillHeight() / 2.0f;
         float baseline = top + pillHeight() * 0.68f;
-        float cursor = poseX;
+        float cursor = poseX + dp(PAD_INNER_DP);
         for (int at = 0; at < entries.size(); at++) {
-            cursor = drawChip(canvas, entries.get(at), cursor, top, baseline, cy);
+            cursor = drawChip(canvas, entries.get(at), at, cursor, top, baseline, cy);
         }
         if (!entries.isEmpty()) {
             // le filet séparateur du groupe texte et du groupe icônes
@@ -449,6 +510,24 @@ public final class SelectionBar {
             cursor += iconWidth();
             drawOverflowPuce(canvas, cursor, cy);
         }
+        canvas.restore();
+        canvas.restore();
+        if (entering && editor != null) {
+            editor.postInvalidateOnAnimation();
+        }
+    }
+
+    /** Le facteur d'entrée d'une pastille (0 → 1, l'easing cubique doux de la référence). */
+    private float entranceAt(long now, int index) {
+        long elapsed = now - entranceStartMs - index * ITEM_STAGGER_MS;
+        if (elapsed <= 0) {
+            return 0.0f;
+        }
+        if (elapsed >= ENTRANCE_MS) {
+            return 1.0f;
+        }
+        float t = elapsed / (float) ENTRANCE_MS;
+        return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
     }
 
     /**
@@ -459,6 +538,9 @@ public final class SelectionBar {
     private void buildEntries(PopupMetrics metrics) {
         entries.clear();
         entries.add(new int[] {ACT_COPY, 0, -1});
+        // COUPER vit près de COPIER (la facture de la référence : la
+        // sélection peut partir)
+        entries.add(new int[] {ACT_CUT, 0, -1});
         if (canPaste) {
             entries.add(new int[] {ACT_PASTE, 0, -1});
         }
@@ -488,6 +570,8 @@ public final class SelectionBar {
         switch (action) {
             case ACT_COPY:
                 return "Copier";
+            case ACT_CUT:
+                return "Couper";
             case ACT_PASTE:
                 return "Coller";
             case ACT_SELECT_ALL:
@@ -498,42 +582,84 @@ public final class SelectionBar {
         }
     }
 
-    /** Une pastille : son libellé au centre de sa respiration. */
-    private float drawChip(Canvas canvas, int[] entry, float left,
+    /** Une pastille PLAINE (celle de la référence) : son libellé au centre de sa
+     * respiration — ARMÉE, elle se teinte (fond d'accent, libellé à
+     * l'accent) ; la CASCADE d'entrée y monte (fondu + 5 dp). */
+    private float drawChip(Canvas canvas, int[] entry, int index, float left,
             float top, float baseline, float cy) {
         int hostIndex = entry.length > 2 ? entry[2] : -1;
         String label = labelOf(entry[0], hostIndex);
         float labelW = textPaint.measureText(label);
         float chipW = 2.0f * dp(PAD_X_DP) + labelW;
         float pillH = pillHeight();
-        canvas.drawRoundRect(left + dp(GAP_DP) / 2.0f, top + dp(2),
-                left + chipW - dp(GAP_DP) / 2.0f, top + pillH - dp(2),
-                pillH / 2.0f, pillH / 2.0f,
-                entry[0] == ACT_HOST ? chipHostPaint : chipPaint);
+        int hit = entry[0] == ACT_HOST
+                ? ACT_HOST_BASE + (entry.length > 2 ? entry[2] : 0) : entry[0];
+        float enter = entranceAt(SystemClock.uptimeMillis(), index);
+        if (enter <= 0.0f) {
+            return left + chipW + dp(GAP_DP);
+        }
+        int save = canvas.save();
+        if (enter < 1.0f) {
+            // LA CASCADE : la pastille naît en dessous et remonte (5 dp)
+            canvas.translate(0.0f, (1.0f - enter) * dp(ITEM_RISE_DP));
+            int alpha = (int) (255.0f * enter);
+            canvas.saveLayerAlpha(left, top, left + chipW + dp(GAP_DP),
+                    top + pillH, Math.max(0, Math.min(255, alpha)));
+        }
+        if (hit != NO_HIT && hit == armedHit) {
+            // LA PASTILLE ARMÉE (le retour du doigt se voit — la référence
+            // y pose son primaryContainer)
+            canvas.drawRoundRect(left, top, left + chipW, top + pillH,
+                    pillH / 2.0f, pillH / 2.0f, pressPaint);
+        }
+        int ink = textPaint.getColor();
+        if (hit != NO_HIT && hit == armedHit) {
+            textPaint.setColor(style.accentArgb());
+        }
         canvas.drawText(label, left + (chipW - labelW) / 2.0f, baseline, textPaint);
+        textPaint.setColor(ink);
+        if (enter < 1.0f) {
+            canvas.restore();
+        }
+        canvas.restore();
         return left + chipW + dp(GAP_DP);
     }
 
-    /** L'icône « i » de documentation : le cercle cerclé, la lettre au centre. */
+    /** L'icône « i » de documentation : le cercle cerclé, la lettre au centre — ARMÉE, à l'accent. */
     private void drawDocsIcon(Canvas canvas, float left, float cy) {
         float cx = left + iconWidth() / 2.0f;
+        int stroke = glyphPaint.getAlpha();
+        if (armedHit == ICON_DOCS) {
+            glyphPaint.setColor(style.accentArgb());
+        }
         glyphPaint.setStrokeWidth(1.1f * density);
         canvas.drawCircle(cx, cy, 8.0f * density, glyphPaint);
         float letterSize = textPaint.getTextSize();
+        int ink = textPaint.getColor();
+        if (armedHit == ICON_DOCS) {
+            textPaint.setColor(style.accentArgb());
+        }
         textPaint.setTextSize(12.0f * density * style.fontScale());
         canvas.drawText("i", cx - textPaint.measureText("i") / 2.0f,
                 cy + textPaint.measureText("i") * 0.35f, textPaint);
         textPaint.setTextSize(letterSize);
+        textPaint.setColor(ink);
+        glyphPaint.setColor(style.secondaryArgb());
+        glyphPaint.setAlpha(stroke);
         glyphPaint.setStrokeWidth(1.4f * density);
     }
 
-    /** La puce « ⋯ » de débordement : trois points à l'encre atténuée. */
+    /** La puce « ⋯ » de débordement : trois points à l'encre atténuée — ARMÉS, à l'accent. */
     private void drawOverflowPuce(Canvas canvas, float left, float cy) {
         float cx = left + iconWidth() / 2.0f;
+        if (armedHit == ICON_OVERFLOW) {
+            glyphPaint.setColor(style.accentArgb());
+        }
         for (int dot = 0; dot < 3; dot++) {
             float dotY = cy + (dot - 1) * 4.0f * density;
             canvas.drawCircle(cx, dotY, 1.8f * density, glyphPaint);
         }
+        glyphPaint.setColor(style.secondaryArgb());
     }
 
     /**
@@ -541,7 +667,7 @@ public final class SelectionBar {
      * filet, les deux icônes.
      */
     private float measuredWidth() {
-        float width = 0.0f;
+        float width = 2.0f * dp(PAD_INNER_DP);
         for (int[] entry : entries) {
             width += 2.0f * dp(PAD_X_DP)
                     + textPaint.measureText(labelOf(entry[0],
@@ -556,7 +682,7 @@ public final class SelectionBar {
      * de débordement, -1 si le doigt tombe hors des zones.
      */
     private int areaAt(float x) {
-        float cursor = poseX;
+        float cursor = poseX + dp(PAD_INNER_DP);
         for (int[] entry : entries) {
             int hostIndex = entry.length > 2 ? entry[2] : -1;
             float chipW = 2.0f * dp(PAD_X_DP)
@@ -581,7 +707,7 @@ public final class SelectionBar {
 
     /** L'abscisse du centre d'une pastille. */
     private float chipCenterX(int[] entry) {
-        float cursor = poseX;
+        float cursor = poseX + dp(PAD_INNER_DP);
         for (int[] other : entries) {
             float chipW = 2.0f * dp(PAD_X_DP)
                     + textPaint.measureText(labelOf(other[0],
