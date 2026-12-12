@@ -124,6 +124,13 @@ public class LspSessionTest {
         /** Vrai : l'initialisation déclare toutes les fonctions (l'essai des capacités). */
         volatile boolean declareAll;
 
+        /**
+         * Les déclencheurs de complétion annoncés à l'initialisation
+         * (null : le jeu de l'atelier, « . » et « @ » — les serveurs
+         * forge-lsp y annoncent aussi {@code < / : =} en XML).
+         */
+        volatile java.util.List<String> declaredTriggers;
+
         /** Vrai : l'aller-à la définition rend des liens (la seconde forme du protocole). */
         volatile boolean definitionByLink;
 
@@ -161,6 +168,9 @@ public class LspSessionTest {
             if (declareAll) {
                 CompletionOptions completion = new CompletionOptions();
                 completion.setResolveProvider(Boolean.TRUE);
+                completion.setTriggerCharacters(
+                        declaredTriggers != null ? declaredTriggers
+                                : List.of(".", "@"));
                 capabilities.setCompletionProvider(completion);
                 capabilities.setSignatureHelpProvider(
                         new org.eclipse.lsp4j.SignatureHelpOptions());
@@ -623,6 +633,45 @@ public class LspSessionTest {
         }
         assertEquals("la sauvegarde porte le texte exact",
                 document + "// sauvé\n", server.lastSavedText);
+        session.shutdown();
+    }
+
+    /**
+     * LES DÉCLENCHEURS ANNONCÉS ATTEIGNENT LES CAPACITÉS (le chantier
+     * des plans de parité XML/Java de l'atelier : le constat « le
+     * consommateur ne lit pas les triggerCharacters » y vivait depuis
+     * le plan Kotlin §3.3). Le serveur parle, la façade écoute :
+     * l'ordre d'annonce y survit (une intention du serveur), les
+     * doublons s'y éliminent, et un serveur sans annonce vaut la
+     * liste VIDE — l'éditeur retombe sur ses déclencheurs de repli.
+     */
+    @Test
+    public void announcedTriggersReachTheCapabilities() throws Exception {
+        TrialServer server = new TrialServer();
+        server.declareAll = true;
+        server.declaredTriggers =
+                java.util.List.of("<", "/", ":", "=", "@", ".", "@", "<");
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+
+        assertEquals("les déclencheurs annoncés, dans l'ordre du serveur",
+                java.util.List.of("<", "/", ":", "=", "@", "."),
+                session.capabilities().completionTriggers());
+        session.shutdown();
+    }
+
+    /**
+     * SANS ANNONCE : la liste est VIDE (le serveur n'a rien dit —
+     * l'éditeur garde alors son repli natif, la carte ne meurt pas
+     * au premier serveur muet).
+     */
+    @Test
+    public void silentServerAnnouncesNoTrigger() throws Exception {
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        assertTrue("le serveur muet n'annonce rien",
+                session.capabilities().completionTriggers().isEmpty());
         session.shutdown();
     }
 
