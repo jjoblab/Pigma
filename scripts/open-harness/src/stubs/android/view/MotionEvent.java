@@ -45,6 +45,9 @@ public final class MotionEvent {
     /** L'action de l'événement (le doigt seul porte son indice). */
     private final int action;
 
+    /** Le temps de l'événement (ms depuis l'origine du bac — la vélocité s'y calcule). */
+    private final long eventTime = System.currentTimeMillis();
+
     private MotionEvent(int action, float[] xs, float[] ys) {
         this.action = action;
         this.xs = xs;
@@ -81,6 +84,11 @@ public final class MotionEvent {
     /** L'action brute (l'indice du doigt y vit pour POINTER_DOWN/UP). */
     public int getAction() {
         return action;
+    }
+
+    /** Le temps de l'événement (ms — la vélocité du geste s'y calcule). */
+    public long getEventTime() {
+        return eventTime;
     }
 
     /** L'action masquée (sans l'indice du doigt). */

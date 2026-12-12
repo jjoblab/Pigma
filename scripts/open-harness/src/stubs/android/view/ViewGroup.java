@@ -118,6 +118,21 @@ public class ViewGroup extends View {
     }
 
     /**
+     * Ajoute un enfant à l'indice dit, avec ses paramètres (la
+     * feuille et le menu s'y remplacent À LEUR PLACE d'hôte — les
+     * essais de caractérisation y voient le même arbre).
+     *
+     * @param child l'enfant
+     * @param index l'indice d'insertion
+     * @param params paramètres de disposition
+     */
+    public void addView(View child, int index, LayoutParams params) {
+        children.add(Math.max(0, Math.min(children.size(), index)), child);
+        child.harnessSetParent(this);
+        child.setLayoutParams(params);
+    }
+
+    /**
      * Retire tous les enfants (le parent des enfants part aussi).
      */
     public void removeAllViews() {
@@ -136,6 +151,17 @@ public class ViewGroup extends View {
         if (index >= 0 && index < children.size()) {
             children.remove(index).harnessSetParent(null);
         }
+    }
+
+    /**
+     * L'indice d'un enfant direct (−1 : absent — la feuille et le
+     * tiroir s'y remplacent à leur place d'hôte).
+     *
+     * @param child l'enfant cherché
+     * @return son indice, ou −1
+     */
+    public int indexOfChild(View child) {
+        return children.indexOf(child);
     }
 
     /** Le nombre d'enfants. */

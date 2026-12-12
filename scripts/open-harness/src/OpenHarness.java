@@ -93,7 +93,13 @@ public final class OpenHarness {
      */
     public static void main(String[] args) throws Exception {
         System.out.println("harnais d'ouverture — Pigma");
+        // l'application d'abord (le cadre la construit avant l'écran
+        // — le graphe y vit, le journal des plantages s'y pose) :
+        // le harnais tient le rôle du cadre applicatif
+        App application = new App();
+        application.harnessCreate();
         activity = new MainActivity();
+        activity.harnessApplication(application);
         activity.harnessCreate();
         editor = findEditor(activity.harnessRootView());
         editor.harnessLayout(VIEW_WIDTH, VIEW_HEIGHT);
@@ -266,7 +272,7 @@ public final class OpenHarness {
         // AUCUN serveur ne vit (le scénario repart de l'écran nu) :
         // le bandeau ne vit que du langage et de l'index local
         check("aucun serveur branché",
-                !activity.harnessLsp().isConnected());
+                !activity.editorHost().lsp().isConnected());
         editor.caretTo(editor.getBuffer().length());
         frame();
         // Java : le préfixe « thr » y porte « throw » et « throws »
@@ -290,7 +296,7 @@ public final class OpenHarness {
         // le Lua y vit pareil : « loc » y porte « local » (la
         // complétion de base suit le langage ouvert — l'onglet y
         // porte le document Lua)
-        activity.harnessSelectTab(6);
+        activity.selectTab(6);
         frame();
         View.harnessDrain(1_000L);
         editor.awaitBackgroundFill(10_000L);
@@ -311,7 +317,7 @@ public final class OpenHarness {
         click("Annuler");
         frame();
         // le retour à l'onglet Java range le scénario suivant
-        activity.harnessSelectTab(0);
+        activity.selectTab(0);
         frame();
         View.harnessDrain(1_000L);
         editor.awaitBackgroundFill(10_000L);
@@ -410,7 +416,17 @@ public final class OpenHarness {
         for (int line = 0; line < buffer.getLineCount(); line++) {
             editor.caretTo(buffer.getLineStart(line));
             pressKey(KeyEvent.KEYCODE_ENTER);
-            pressKey(KeyEvent.KEYCODE_DEL);
+            // L'ENTRÉE S'INDENTE (la recette de la référence : au début
+            // d'une ligne indentée, le saut pose SA CONTINUATION — le
+            // couple « Entrée + Suppr » retire LE POSE ENTIER, caractère
+            // après caractère : la longueur REVIENT TOUJOURS, les bords
+            // et l'intérieur se croisent — la borne y garde le scénario
+            // fini même si une régression déborde
+            int borne = 32;
+            while (editor.getBuffer().length() > original.length()
+                    && borne-- > 0) {
+                pressKey(KeyEvent.KEYCODE_DEL);
+            }
         }
         check("le texte revient identique après " + buffer.getLineCount()
                 + " couples Entrée + Suppr", buffer.toString().equals(original));
@@ -2598,7 +2614,7 @@ public final class OpenHarness {
      */
     private static void lspEditorFacade() throws Exception {
         begin("façade LspEditor : l'hôte ne câble plus rien");
-        LspEditor facade = activity.harnessLsp();
+        LspEditor facade = activity.editorHost().lsp();
         check("la façade vit attachée, débranchée",
                 facade != null && !facade.isConnected());
         click("LSP");
@@ -2726,7 +2742,7 @@ public final class OpenHarness {
      */
     private static void lspProtocolFunctions() throws Exception {
         begin("protocole étendu : capacités, surlignage, aller-à, renommage, correctif, formatage");
-        LspEditor facade = activity.harnessLsp();
+        LspEditor facade = activity.editorHost().lsp();
         click("LSP");
         check("les diagnostics du serveur arrivent", awaitText("LSP :", 8000L));
         // les capacités se négocient (la réponse d'initialisation y
@@ -3069,7 +3085,7 @@ public final class OpenHarness {
      */
     private static void lspDocumentCoverage() throws Exception {
         begin("fonctions du document : symboles, indices, plis du serveur, jetons sémantiques");
-        LspEditor facade = activity.harnessLsp();
+        LspEditor facade = activity.editorHost().lsp();
         click("LSP");
         check("les diagnostics du serveur arrivent", awaitText("LSP :", 8000L));
         // les quatre capacités du document se négocient (la réponse
@@ -3250,7 +3266,7 @@ public final class OpenHarness {
      */
     private static void popupsStepFiveOfTheServer() throws Exception {
         begin("popups P2 du serveur : aller au symbole, définition en aperçu, bulle d'import");
-        LspEditor facade = activity.harnessLsp();
+        LspEditor facade = activity.editorHost().lsp();
         click("LSP");
         check("les diagnostics du serveur arrivent", awaitText("LSP :", 8000L));
         // la capacité de l'espace de travail se négocie (la réponse
@@ -3492,29 +3508,29 @@ public final class OpenHarness {
     private static void workspaceSharedRegistry() throws Exception {
         begin("registre partagé : deux éditeurs, un serveur");
         check("le mode duo part éteint",
-                activity.harnessDuo() == null);
+                activity.editorHost().duo() == null);
         click("Duo");
         // le branchement : les deux façades montent, le registre vit
         for (int wait = 0; wait < 100
-                && activity.harnessDuo() == null; wait++) {
+                && activity.editorHost().duo() == null; wait++) {
             Thread.sleep(20L);
             View.harnessDrain(50L);
         }
         check("le second éditeur vit branché",
-                activity.harnessDuo() != null
-                        && activity.harnessDuo().isConnected());
+                activity.editorHost().duo() != null
+                        && activity.editorHost().duo().isConnected());
         check("la façade principale vit raccrochée aussi",
-                activity.harnessLsp().isConnected());
+                activity.editorHost().lsp().isConnected());
         check("UN seul serveur vit au registre (le partagé)",
-                activity.harnessWorkspace() != null
-                        && activity.harnessWorkspace().liveServers() == 1);
+                activity.editorHost().workspace() != null
+                        && activity.editorHost().workspace().liveServers() == 1);
         check("les deux documents vivent ouverts au serveur",
-                activity.harnessWorkspace().sharedDocuments() == 2);
+                activity.editorHost().workspace().sharedDocuments() == 2);
         // le dispatch par URI : la parenthèse non fermée du document
         // XML porte l'avis au second éditeur SEUL — l'avis se lit sur
         // la ligne du caret (la DERNIÈRE ligne du document, pas la
         // première : le serveur y pointe l'erreur)
-        EditorView pair = activity.harnessDuoEditor();
+        EditorView pair = activity.editorHost().duoEditor();
         pair.caretTo(pair.getBuffer().length());
         frame();
         pair.onCreateInputConnection(new EditorInfo()).commitText(")", 1);
@@ -3539,15 +3555,15 @@ public final class OpenHarness {
         // ferme le serveur — la durée de vie suit les documents)
         click("Duo ✔");
         for (int wait = 0; wait < 50
-                && activity.harnessDuo() != null; wait++) {
+                && activity.editorHost().duo() != null; wait++) {
             Thread.sleep(20L);
             View.harnessDrain(50L);
         }
         check("le mode duo se détache",
-                activity.harnessDuo() == null
-                        && activity.harnessWorkspace() == null);
+                activity.editorHost().duo() == null
+                        && activity.editorHost().workspace() == null);
         check("la façade principale revient débranchée",
-                !activity.harnessLsp().isConnected());
+                !activity.editorHost().lsp().isConnected());
     }
 
     private static void twoAxisScroll() throws InterruptedException {
@@ -3843,11 +3859,11 @@ public final class OpenHarness {
 
     private static void screenRestyle() {
         begin("refonte de l'écran : onglets, drawer, feuille basse");
-        TabLayout tabs = activity.harnessTabLayout();
+        TabLayout tabs = activity.tabLayout();
         androidx.drawerlayout.widget.DrawerLayout drawer =
-                activity.harnessDrawer();
+                activity.drawer();
         com.google.android.material.bottomsheet.BottomSheetBehavior<?> sheet =
-                activity.harnessSheetBehavior();
+                activity.sheetBehavior();
         // la barre vit au complet : douze onglets (Java, XML, HTML,
         // CSS, JSON, Kotlin, Lua, Python, JavaScript, TypeScript,
         // SQL, tests — le compte suit TAB_LABELS du sample)
@@ -3858,7 +3874,7 @@ public final class OpenHarness {
                         && "Java".contentEquals(tabs.getTabAt(0).getText()));
         // le choix d'onglet ouvre le document correspondant : le XML
         // y change le langage et le texte du tampon
-        activity.harnessSelectTab(1);
+        activity.selectTab(1);
         frame();
         View.harnessDrain(1_000L);
         check("l'onglet XML ouvre le document XML",
@@ -3881,16 +3897,16 @@ public final class OpenHarness {
         // tiroir du cadre y répond), le menu porte le thème et les
         // hors normes
         check("le drawer part fermé",
-                !drawer.isDrawerOpen(activity.harnessDrawerMenu()));
-        activity.harnessOpenDrawer();
+                !drawer.isDrawerOpen(activity.drawerMenu()));
+        activity.toggleDrawer();
         check("la barre du menu ouvre le drawer",
-                drawer.isDrawerOpen(activity.harnessDrawerMenu()));
+                drawer.isDrawerOpen(activity.drawerMenu()));
         check("le menu du drawer porte les boutons du menu",
                 findButton(activity.harnessRootView(), "Clair") != null
                         && findButton(activity.harnessRootView(), "50k ⨯") != null);
-        drawer.closeDrawer(activity.harnessDrawerMenu());
+        drawer.closeDrawer(activity.drawerMenu());
         check("le drawer se referme",
-                !drawer.isDrawerOpen(activity.harnessDrawerMenu()));
+                !drawer.isDrawerOpen(activity.drawerMenu()));
         // la feuille basse : part demi-pliée (les mesures se lisent de
         // plain-pied), les états du cadre montent et descendent, les
         // mesures y vivent toujours
@@ -3913,7 +3929,7 @@ public final class OpenHarness {
         click("Sombre");
         click("Clair");
         // le retour à l'onglet Java : le document de démo y revient
-        activity.harnessSelectTab(0);
+        activity.selectTab(0);
         frame();
         View.harnessDrain(1_000L);
         check("l'onglet Java revient au document de démo",
@@ -3961,7 +3977,7 @@ public final class OpenHarness {
      */
     private static void connectionCycle() throws InterruptedException {
         begin("cycle de connexion : naît, vit, meurt — l'état y dit tout");
-        LspEditor facade = activity.harnessLsp();
+        LspEditor facade = activity.editorHost().lsp();
         java.util.List<String> events = java.util.Collections.synchronizedList(
                 new java.util.ArrayList<String>());
         facade.setConnectionListener((status, reason) ->
@@ -3987,7 +4003,7 @@ public final class OpenHarness {
         // LE SERVEUR MEURT : le canal se ferme sous la façade —
         // l'état meurt DISCONNECTED, l'écouteur le dit (le toast de
         // l'app en naît : « serveur déconnecté »)
-        activity.harnessKillServer();
+        activity.editorHost().killServer();
         for (int wait = 0; wait < 100
                 && facade.connectionStatus() != ConnectionStatus.DISCONNECTED
                 && events.size() < 3; wait++) {
@@ -4030,7 +4046,7 @@ public final class OpenHarness {
      */
     private static void serverPositionsHostile() throws InterruptedException {
         begin("positions hostiles : serveur mort, surlignage hors texte");
-        LspEditor facade = activity.harnessLsp();
+        LspEditor facade = activity.editorHost().lsp();
         // la liaison au serveur de démo : le scénario des correctifs
         // y passe (la carte d'actions y demande askCodeActions)
         click("LSP");
@@ -4038,7 +4054,7 @@ public final class OpenHarness {
         // LE SERVEUR MEURT : la liaison se coupe sous la façade (la
         // future de correctifs échouera « flux fermé », la réponse
         // arrivera null — le plantage de l'appareil reproduit)
-        activity.harnessKillServer();
+        activity.editorHost().killServer();
         // la carte d'actions s'ouvre : askCodeActions part, sa
         // future échoue — la réponse nulle ne doit PLUS lever au fil
         // principal (le correctif du crash de l'appareil)
@@ -4242,9 +4258,9 @@ public final class OpenHarness {
         };
         if (at >= 0) {
             if (activity.selectedTabIndex() == at) {
-                activity.harnessReopenCurrent();
+                activity.reopenCurrentTab();
             } else {
-                activity.harnessSelectTab(at);
+                activity.selectTab(at);
             }
         }
         if (label.contentEquals("Gros") || label.contentEquals("50k l.")

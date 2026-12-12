@@ -311,4 +311,22 @@ public class Paint {
         }
         return count;
     }
+
+    /**
+     * L'opacité du pinceau (le fantôme du tiroir y joue — la
+     * transparence du cadre).
+     *
+     * @param alpha l'opacité (0 à 255)
+     */
+    public void setAlpha(int alpha) {
+        this.alpha = Math.max(0, Math.min(255, alpha));
+    }
+
+    /** L'opacité du pinceau (255 : opaque). */
+    public int getAlpha() {
+        return alpha;
+    }
+
+    /** L'opacité du pinceau (255 : opaque). */
+    private int alpha = 255;
 }

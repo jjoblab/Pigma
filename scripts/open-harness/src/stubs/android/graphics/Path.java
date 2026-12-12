@@ -64,4 +64,37 @@ public final class Path {
     public void reset() {
         ops = 0;
     }
+
+    /**
+     * Pose un rectangle aux coins ronds (la rangée de complétion y
+     * trace son fond).
+     *
+     * @param rect  le rectangle
+     * @param radii les rayons des huit coins (paires [x, y] par coin)
+     * @param dir   le sens du tracé
+     */
+    public void addRoundRect(RectF rect, float[] radii, Direction dir) {
+        ops++;
+    }
+
+    /**
+     * Pose un rectangle aux coins ronds (le rayon unique).
+     *
+     * @param rect  le rectangle
+     * @param radius le rayon des quatre coins
+     * @param dir   le sens du tracé
+     */
+    public void addRoundRect(RectF rect, float radius, Direction dir) {
+        ops++;
+    }
+
+    /** Le sens du tracé (l'énumération du cadre). */
+    public enum Direction {
+
+        /** Le sens des aiguilles d'une montre. */
+        CW,
+
+        /** Le sens inverse. */
+        CCW
+    }
 }
