@@ -27,7 +27,7 @@ public final class App extends Application {
         // venait de l'activité avant la refonte, la voilà AVANT les
         // écrans)
         CrashJournal.install(getFilesDir());
-        graph = new DemoGraph();
+        graph = new DemoGraph(this);
     }
 
     /**
@@ -39,7 +39,7 @@ public final class App extends Application {
      */
     public DemoGraph graph() {
         if (graph == null) {
-            graph = new DemoGraph();
+            graph = new DemoGraph(this);
         }
         return graph;
     }

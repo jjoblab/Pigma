@@ -126,6 +126,54 @@ public final class LanguageRegistry {
         }
     }
 
+    /**
+     * Le LANGAGE d'un nom de fichier (phase 2 : un document externe
+     * — un dossier SAF — porte son langage à son extension).
+     *
+     * @param fileName le nom du fichier (Java.java, script.lua…)
+     * @return le langage du fichier, JAVA par défaut
+     */
+    public LanguageSyntax languageOfFileName(String fileName) {
+        int dot = fileName.lastIndexOf('.');
+        String extension = dot < 0 ? "" : fileName.substring(dot + 1);
+        return languageOf(tabNameOfExtension(extension));
+    }
+
+    /**
+     * Le nom d'onglet d'une extension (l'inverse du nom de fichier —
+     * les dossiers SAF s'y ouvrent).
+     *
+     * @param extension l'extension du fichier
+     * @return le nom d'onglet du langage, Java par défaut
+     */
+    public String tabNameOfExtension(String extension) {
+        return switch (extension.toLowerCase(java.util.Locale.ROOT)) {
+            case "xml" -> "XML";
+            case "html" -> "HTML";
+            case "css" -> "CSS";
+            case "json" -> "JSON";
+            case "kt" -> "Kotlin";
+            case "lua" -> "Lua";
+            case "py" -> "Python";
+            case "js" -> "JavaScript";
+            case "ts" -> "TypeScript";
+            case "sql" -> "SQL";
+            default -> "Java";
+        };
+    }
+
+    /**
+     * Le NOM DE FICHIER du document d'un onglet (phase 2 : le
+     * document devient un vrai fichier de l'espace privé — le nom
+     * lisible porte l'extension du langage).
+     *
+     * @param name le nom du document
+     * @return le nom de fichier (Java.java, XML.xml…)
+     */
+    public String fileNameOf(String name) {
+        return name + "." + extensionOf(name);
+    }
+
     /** L'extension de fichier du langage d'un nom de document. */
     private String extensionOf(String name) {
         return switch (name) {

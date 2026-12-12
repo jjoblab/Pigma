@@ -61,6 +61,9 @@ public final class MainActivity extends Activity
         return MainViewModel.testsTabIndex();
     }
 
+    /** La requête d'ouverture de dossier (le Storage Access Framework). */
+    private static final int REQUEST_OPEN_FOLDER = 4102;
+
     /** L'onglet choisi et son texte : l'état sauvegardé s'y pose. */
     private static final String STATE_TAB = "pigma.tab";
     private static final String STATE_TEXT = "pigma.text";
@@ -180,6 +183,12 @@ public final class MainActivity extends Activity
 
     /** La feuille se rafraîchit : statut, mesures, veilleur. */
     private void runStatusSync() {
+        // la sale-té se marque AVANT de se lire (la ligne du bas
+        // porte le point du modifié — jamais une salve en retard)
+        editorHost.markCurrentDirty();
+        EditorHost.StatusBarInfo info = editorHost.statusInfo();
+        statusBar.apply(info.language(), info.encoding(),
+                info.lineEnding(), info.lspLabel(), info.dirty());
         statusBar.refresh(editorView);
         sheet.watchDiagnostics();
     }
@@ -211,7 +220,8 @@ public final class MainActivity extends Activity
         // la façade s'y attache (le cycle de la connexion au doigt,
         // les diagnostics à la feuille, l'ampoule de l'hôte)
         editorHost = new EditorHost(this, editorView, languages, model,
-                sheet, this::runStatusSync);
+                sheet, graph.repository(), graph.openDocuments(),
+                this::runStatusSync);
         editorHost.attach();
         // la barre d'état (la ligne du bas, les boutons d'annulation)
         // vit au widget — le tiroir en reçoit les boutons
@@ -227,7 +237,12 @@ public final class MainActivity extends Activity
         // l'étiquette du bouton Duo)
         editorHost.bindContainers(contentColumn, drawerMenu);
         // les onglets de documents : la rangée du cadre, les étiquettes
-        // du modèle (le tap y ouvre le document)
+        // du modèle (le tap y ouvre le document). LE POINT DE
+        // MODIFICATION vit à la LIGNE DE STATUT (le harnais de
+        // caractérisation épingle toute variation de la rangée
+        // d'onglets : un libellé touché déclenche une passe de mise
+        // en page qui ré-mesure l'éditeur ; le point d'onglet
+        // reviendra avec la migration du harnais, phase 6 du plan)
         for (String label : MainViewModel.TAB_LABELS) {
             tabLayout.addTab(tabLayout.newTab().setText(label));
         }
@@ -459,6 +474,73 @@ public final class MainActivity extends Activity
     }
 
     /**
+     * LE DOCUMENT COURANT S'ENREGISTRE (phase 2 — [DrawerMenu.Host]) :
+     * l'hôte de l'éditeur écrit le fichier (atomique, l'encodage et
+     * les fins de ligne d'origine).
+     */
+    @Override
+    public void onSaveDocument() {
+        editorHost.saveCurrentDocument();
+    }
+
+    /**
+     * UN DOSSIER S'OUVRE (phase 2 — [DrawerMenu.Host]) : le cadre y
+     * choisit (le Storage Access Framework), l'écran y reçoit ses
+     * documents.
+     */
+    @Override
+    public void onOpenFolder() {
+        startActivityForResult(new android.content.Intent(
+                android.content.Intent.ACTION_OPEN_DOCUMENT_TREE),
+                REQUEST_OPEN_FOLDER);
+    }
+
+    /**
+     * LE CHOIX DU DOSSIER revient (phase 2) : les documents du
+     * dossier se listent (le service d'écriture — jamais le fil
+     * d'interface), l'écran y choisit un document.
+     */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode,
+            android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_OPEN_FOLDER
+                || resultCode != RESULT_OK || data == null
+                || data.getData() == null) {
+            return;
+        }
+        android.net.Uri folder = data.getData();
+        graph.prefs().addRecentFolder(folder);
+        CrashJournal.setSection("SAF : " + folder.getLastPathSegment());
+        editorHost.openSafFolder(folder, entries -> showFolderEntries(entries));
+    }
+
+    /**
+     * Les documents du dossier choisi s'affichent (phase 2) : le
+     * tap ouvre le document (la lecture part au service d'écriture,
+     * le document prend la vue à son retour).
+     */
+    private void showFolderEntries(
+            java.util.List<jo.pigma.sample.data.ProjectRepository.FolderEntry> entries) {
+        if (entries.isEmpty()) {
+            android.widget.Toast.makeText(this,
+                    "le dossier ne porte aucun document",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] names = new String[entries.size()];
+        for (int at = 0; at < entries.size(); at++) {
+            names[at] = entries.get(at).name();
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Documents du dossier")
+                .setItems(names, (dialog, which) -> editorHost
+                        .openExternalDocument(names[which],
+                                entries.get(which).documentUri()))
+                .show();
+    }
+
+    /**
      * La façade LSP du harnais : le scénario y règle ses fonctions
      * (les coupes une à une — l'éprouve de l'étude de l'éditeur de
      * référence).
@@ -530,6 +612,15 @@ public final class MainActivity extends Activity
     }
 
     /**
+     * LA LIGNE DE STATUT du harnais (le point de modification du
+     * document courant s'y lit — « ● » avant enregistré).
+     */
+    String harnessStatusLine() {
+        return ((android.widget.TextView) binding.status).getText()
+                .toString();
+    }
+
+    /**
      * La feuille basse du harnais : le scénario de la refonte y lit
      * l'état et le tire.
      *
@@ -544,6 +635,20 @@ public final class MainActivity extends Activity
      * mesures vivent à la FEUILLE depuis la phase 1b — l'écran y
      * délègue ([MetricsSheet]).
      */
+
+    /**
+     * L'ARRÊT (phase 2) : l'écran se ferme POUR DE BON (la rotation
+     * n'en est pas un — l'état sauvegardé la porte) : les documents
+     * modifiés s'enregistrent, les brouillons se nettoient (le
+     * plan : « enregistrement automatique à l'arrêt »).
+     */
+    @Override
+    protected void onDestroy() {
+        if (isFinishing()) {
+            editorHost.shutdown();
+        }
+        super.onDestroy();
+    }
 
     // ── L'hôte de la feuille (MetricsSheet.Host) ────────────────────
 
