@@ -620,14 +620,14 @@ final class TouchRouter {
                             Math.min(offset, view.buffer.length()));
                     if (view.folds.isFolded(tapLine)
                             && view.foldBounds.foldStartsAt(tapLine)
-                            && event.getX() > view.foldPlaceholderLeft(tapLine)) {
+                            && event.getX() > view.bodyHost.foldPlaceholderLeft(tapLine)) {
                         view.toggleFoldAt(tapLine);
                     } else {
                         view.touchActions().placeCaretAt(event.getX(), event.getY());
                         // le tap sur un mot diagnostiqué y pose la
                         // pastille (elle meurt au geste qui déplace
                         // le curseur ailleurs)
-                        view.offerDiagnosticBadge(offset);
+                        view.touchActions().offerDiagnosticBadge(offset);
                         view.imeReporter().clearComposing();
                         view.imeReporter().showSoftInput();
                     }

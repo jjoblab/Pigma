@@ -1,10 +1,7 @@
 package jo.pigma.editor;
 
-import jo.pigma.editor.folding.FoldBounds;
 import jo.pigma.editor.folding.FoldModel;
 import jo.pigma.editor.internal.layout.LayoutModel;
-import jo.pigma.editor.folding.StructureGuides;
-import jo.pigma.editor.folding.StructureGuides.Guide;
 import jo.pigma.editor.folding.StickyLines;
 import jo.pigma.editor.folding.WrapModel;
 import jo.pigma.editor.changes.LineChange;
@@ -17,7 +14,6 @@ import jo.pigma.editor.input.EditorInputConnection;
 import jo.pigma.editor.selection.SelectionState;
 
 import jo.pigma.editor.ai.GhostTextState;
-import jo.pigma.editor.popups.KeyboardCard;
 import jo.pigma.editor.popups.GotoBar;
 import jo.pigma.editor.popups.HistoryCard;
 import jo.pigma.editor.popups.RevertCard;
@@ -27,7 +23,6 @@ import jo.pigma.editor.popups.InfoPopup;
 import jo.pigma.editor.popups.LocalHistory;
 import jo.pigma.editor.popups.DiagnosticCard;
 import jo.pigma.editor.popups.ActionRegistry;
-import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
@@ -47,7 +42,6 @@ import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
 import jo.pigma.editor.popups.QuickActionCard;
 import jo.pigma.editor.popups.RenameCard;
-import jo.pigma.editor.render.LinePlan;
 import jo.pigma.editor.internal.render.Painter;
 import jo.pigma.editor.internal.search.SearchController;
 import jo.pigma.editor.internal.scroll.ScrollController;
@@ -83,13 +77,10 @@ import jo.pigma.lsp.LspRange;
 import jo.pigma.lsp.LspSemanticToken;
 import jo.pigma.lsp.LspTextEdit;
 
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -97,27 +88,19 @@ import java.util.Objects;
 import java.util.TreeSet;
 
 import jo.pigma.analysis.DiagnosticsDocument;
-import jo.pigma.analysis.JavaDeclarations;
-import jo.pigma.analysis.SemanticAnnotation;
-import jo.pigma.analysis.SemanticDocument;
 import jo.pigma.analysis.SymbolIndex;
 import android.text.InputType;
-import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.inputmethod.BaseInputConnection;
-import android.view.inputmethod.CursorAnchorInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
-import android.view.inputmethod.InputMethodManager;
 
 import jo.pigma.core.TextBuffer;
 import jo.pigma.core.TextListener;
 import jo.pigma.core.TextTransaction;
 import jo.pigma.core.UndoStack;
-import jo.pigma.syntax.LanguageKeywords;
 import jo.pigma.syntax.LanguageSyntax;
 import jo.pigma.syntax.Languages;
 import jo.pigma.syntax.StructureDocument;
@@ -153,57 +136,28 @@ public final class EditorView extends View {
 
     static final int CARET_COLOR = 0xFF2962FF;
 
-    /** L'agrandissement de la loupe (la colonne exacte se lit au doigt). */
     static final float LOUPE_SCALE = 2.0f;
 
-    /** Colonnes par niveau d'indentation (les guides de L2). */
     private static final int DEFAULT_TAB_COLUMNS = 4;
 
-    /** Les bornes du taquet (le retour du terrain : moins de 2 le
-     * guide ne distingue plus rien, plus de 8 l'exilerait hors du
-     * corps du texte). */
     private static final int MIN_TAB_COLUMNS = 2;
 
-    /** La borne haute du taquet (cf. MIN_TAB_COLUMNS). */
     private static final int MAX_TAB_COLUMNS = 8;
 
-    /**
-     * L'ombre de structure des guides (l'alpha porte la discrétion —
-     * le guide aligne, il ne lit pas : l'encre du texte reste seule
-     * à parler).
-     */
-    /**
-     * L'encre des guides ACTIFS : l'encre du curseur à 80 pour cent
-     * (lisible sur tout fond — jamais pâle : le guide de la portée
-     * courante se lit d'un coup d'œil, quel que soit l'endroit des
-     * accolades).
-     */
-    /** Plans partagés par contenu, au-delà le plus ancien s'évince. */
+    /** L'ombre de structure des guides (l'alpha porte la discrétion — */
+    /** L'encre des guides ACTIFS : l'encre du curseur à 80 pour cent */
     private static final int SHARED_PLANS = 256;
 
-    /** La durée de vie de la pastille d'erreur du tap (B4). */
-    private static final long BADGE_LIFETIME_NANOS = 3_000_000_000L;
+    static final long BADGE_LIFETIME_NANOS = 3_000_000_000L;
 
-    /** La même en millisecondes, pour l'invalidation différée. */
-    private static final long BADGE_LIFETIME_MS = 3_000L;
+    static final long BADGE_LIFETIME_MS = 3_000L;
 
-    /**
-     * Le plafond de correspondances collectées par une recherche : le
-     * document entier reste parcouru (le compte s'arrête seulement) —
-     * un document piège ne remplit pas la mémoire. Le plafond vit au
-     * chercheur ({@link SearchController#MATCH_LIMIT}).
-     */
     private static final int SEARCH_MATCH_LIMIT = SearchController.MATCH_LIMIT;
 
     final TextBuffer buffer;
     final UndoStack undoStack;
-    /** Le peintre du corps des lignes (le composant de DESSIN du
-     * découpage — R1 : les glyphes du plan cuit, les chips, les
-     * ligatures, le placeholder, le soulignement de composition). */
-    private Painter painter;
+    Painter painter;
 
-    /** Le pinceau du texte, PARTAGÉ avec le peintre (la loupe et la
-     * mesure y lisent le même objet — un seul réglage). */
     Paint textPaint;
     final Paint caretPaint = new Paint();
     Paint.FontMetrics fontMetrics;
@@ -213,37 +167,15 @@ public final class EditorView extends View {
 
     // --------------------------------------------------- le clignotement du curseur
 
-    /** LE DEMI-CYCLE DU CURSEUR (la facture de CodeAssist : 530 ms).
-     * La trame suivante se réclame au repos — jamais de fil
-     * d'horloge (la leçon du paquetage : la trame portante anime). */
     static final long CARET_BLINK_MS = 530L;
 
-    /** L'instant du dernier MOUVEMENT du curseur (frappe, déplacement,
-     * sélection) — le repos s'y mesure ; le curseur demeure SOLIDE
-     * pendant tout mouvement (la leçon de la référence : il ne
-     * s'efface qu'au repos, jamais sous la frappe). */
     private long caretActivityAtMs;
 
-    /** Le curseur vu à la trame précédente — son changement marque
-     * l'activité (le repos repart à zéro à chaque mouvement). */
     private int lastSeenCaretOffset = -1;
 
-    /** Les bornes du CLIGNOTEMENT (réutilisées — jamais allouées à
-     * la trame) : le rectangle sale du demi-cycle du curseur,
-     * celui que le clignotement invalide — lui seul (la gouttière,
-     * la minimap et la sélection n'y passent plus). */
     final android.graphics.Rect caretDirtyRect =
             new android.graphics.Rect();
 
-    /**
-     * LE CURSEUR EST-IL ALLUMÉ ? Solide pendant les 530 premières ms
-     * de repos (toute frappe le rend solide), alterné en demi-cycles
-     * de 530 ms ensuite, éteint hors focus et sous une sélection
-     * vivante (la leçon de la référence : le caret marque la position
-     * de frappe — une sélection tient déjà le texte sous les yeux).
-     *
-     * @return vrai quand la barre se peint à cette trame
-     */
     boolean caretLit() {
         if (!isFocused() || hasSelection()) {
             return false;
@@ -252,196 +184,98 @@ public final class EditorView extends View {
         return rest < CARET_BLINK_MS || rest / CARET_BLINK_MS % 2 == 0;
     }
 
-    /** Le corps du texte en pixels (le pincement y accède). */
-    private float textPx;
+    float textPx;
 
-    /** La borne basse du pincement en sp. */
-    private float minTextSp = 8.0f;
+    float minTextSp = 8.0f;
 
-    /** La borne haute du pincement en sp. */
-    private float maxTextSp = 40.0f;
+    float maxTextSp = 40.0f;
 
-    /** Le pincement (la première brique du contrôleur des gestes —
-     * R1 : l'écart des doigts porte le facteur, le milieu porte le
-     * foyer, la ligne sous le foyer y demeure). */
     PinchController pinch;
 
     SyntaxTheme theme = EditorThemes.LIGHT;
     int themeBackground = EditorThemes.LIGHT_BACKGROUND;
 
-    /** Les en-têtes épinglés au sommet (le « sticky line » du défilement). */
     final StickyLines sticky = new StickyLines();
 
-    /** Les en-têtes épinglés se posent-ils au sommet de la vue. */
     boolean stickyLinesShown = true;
 
     int composingStart = -1;
     int composingEnd = -1;
 
-    /**
-     * LE MONITOR DU CLAVIER FLOTTANT (la facture IME de
-     * la référence) : le clavier a demandé l'ancre du curseur à
-     * CHAQUE mouvement (le drapeau monitor de requestCursorUpdates) —
-     * chaque rapport de sélection y porte aussi l'ancre, tant qu'il
-     * écoute. Un document neuf (le restartInput) l'efface : le
-     * clavier redemandera s'il veut encore écouter.
-     */
     boolean imeAnchorMonitored;
 
-    /** La matrice de l'ancre du clavier (la vue→l'écran, réutilisée). */
     final Matrix imeMatrix = new Matrix();
 
-    /** La position écran de la vue (la translation de l'ancre). */
     final int[] imeLocation = new int[2];
 
-    /**
-     * Le rapport de sélection part-il déjà en file ? La pose d'une
-     * borne, la région de composition qui bouge — tout s'y déduit en
-     * UN message par tournée de boucle (la pose de l'ancre PUIS celle
-     * du curseur d'un geste ne paient qu'un rapport).
-     */
     boolean imeReportScheduled;
 
-    /** L'état de sélection — le curseur et l'ancre au paquet selection/. */
     final SelectionState selection = new SelectionState();
 
-    /** Le chercheur (le composant du découpage — R1 : la requête, les
-     * correspondances, le cycle qui boucle). */
+    /** Le chercheur (le composant du découpage — R1 : la requête, les */
     SearchController search;
 
-    /** La popup d'info ancrée — état et dessin au paquet des popups. */
     InfoPopup infoPopup;
 
-    /** La carte de recherche — dessinée dans la vue, jamais de fenêtre flottante. */
     SearchBar searchBar;
 
-    /** La carte « aller à la ligne » — dessinée dans la vue. */
     GotoBar gotoBar;
 
-    /**
-     * La carte « renommer le symbole », dessinée dans la vue, posée
-     * au caret, le clavier délégué — le nom neuf s'y écrit, la
-     * validation y part au porteur du renommage (la façade du serveur
-     * de langage s'y branche).
-     */
     RenameCard renameBar;
 
-    /**
-     * Les plages surlignées par le serveur de langage : les
-     * occurrences du symbole au curseur (le surlignage du protocole,
-     * la teinte s'y distingue de la recherche).
-     */
     List<LspRange> serverHighlights = List.of();
 
-    /**
-     * Les lignes en point d'arrêt (la gouttière les pose et les
-     * retire au doigt — l'hôte y lira et y branchera son
-     * débogueur). Trié : le dessin et la lecture y vont en ordre.
-     */
+    /** Les lignes en point d'arrêt (la gouttière les pose et les */
     final TreeSet<Integer> breakpoints = new TreeSet<>();
 
-    /**
-     * Les régions repliables du serveur de langage (le protocole
-     * foldingRange) : les bornes composées s'y lisent par-dessus
-     * celles du lexer — la gouttière y porte leurs marqueurs.
-     */
     List<LspFoldingRange> serverFolds = List.of();
 
-    /**
-     * Les indices posés dans le texte par le serveur (le protocole
-     * inlayHint) : l'étiquette se dessine au bout du contenu de la
-     * ligne, l'encre secondaire — le texte n'en bouge pas.
-     */
     List<LspInlayHint> inlayHints = List.of();
 
-    /**
-     * Les jetons sémantiques du serveur (le protocole
-     * semanticTokens) : la couche du protocole au-dessus de la
-     * coloration locale — le jeton couvrant un span y porte sa
-     * couleur (le genre à la palette), la déclaration y porte le
-     * gras.
-     */
     List<LspSemanticToken> serverSemantics = List.of();
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
-    /** Le peintre des surcouches du curseur (le curseur, les poignées, l'âme ondulée). */
     final OverlayPainter overlayPainter =
             new OverlayPainter(new OverlayHost(this), caretPaint);
 
-    /** Le peintre de la gouttière (le panneau, les marqueurs, les barres). */
-    private final GutterPainter gutterPainter =
+    final GutterPainter gutterPainter =
             new GutterPainter(new GutterHost(this));
 
-    /** Les couches du texte (portée, sélection, recherche, serveur,
-     * structure, diagnostics) — pinceaux propres à elles. */
     final LayersPainter layers =
             new LayersPainter(new LayersHost(this), overlayPainter,
                     CARET_COLOR, dp(1));
 
-    /** Le corps du texte (jetons, chips, ligatures, coupe du soft
-     * wrap, placeholder, inlay, composition, cuisson des plans). */
     TextBodyPainter body;
 
-    /** Le dessinateur des cartes (les cartes flottantes, l'ampoule,
-     * la barre, le popup d'information). */
     final CardsDrawer cardsDrawer = new CardsDrawer(this);
 
-    /** Le dessinateur du décor (les épinglées, la minimap et les
-     * animations, le fantôme, le blame en ligne, la loupe, l'aperçu
-     * du traîné, la carte de complétion). */
     final ChromeDrawer chromeDrawer = new ChromeDrawer(this);
 
-    /** Le curseur et la fenêtre (les déplacements et les conversions). */
     final CaretAndViewport caretViewport =
             new CaretAndViewport(new ViewportHost(this));
 
-    /** Le contrôleur des plis (les bornes composées et leurs gestes). */
     final FoldingController foldBounds =
             new FoldingController(new FoldsHost(this));
 
-    /** Le doigt est-il tombé sur une carte ouverte ? — le geste entier lui revient. */
     boolean downOnCard;
 
-    /**
-     * Le doigt a-t-il TRAÎNÉ au-delà du seuil sur la carte ? — le geste
-     * n'est plus un tap : la rangée armée au DOWN ne se JOUE pas au
-     * relâchement (le défaut du terrain : « quand j'appuie sur les
-     * options, c'est dismiss direct » — le tir qui visait le
-     * défilement jouait sa rangée, la carte se rangeait, rien ne
-     * défilait), la traîne DÉFILE la liste à la place.
-     */
     boolean cardDragged;
 
-    /** L'ordonnée de la trame d'avant (le delta du défilement à la traîne). */
     float cardLastY;
 
-    /** L'abscisse de l'appui sur la carte (le seuil de traîne s'y mesure). */
     float cardDownX;
 
-    /** L'ordonnée de l'appui sur la carte (le seuil de traîne s'y mesure). */
     float cardDownY;
 
-    /** Le doigt est-il tombé sur la popup d'info ? — le défilement du corps lui revient. */
     boolean downOnInfo;
 
-    /** Le nom du candidat dont la documentation VOLE (la garde anti-tempête). */
     private String pendingDocName;
 
-    /** Le soft wrap vit-il (les lignes coupent à la largeur — la leçon de la référence). */
     boolean softWrap;
 
-    /** Le modèle du retour à la ligne doux (les rangées visuelles par ligne). */
     final WrapModel wrapModel = new WrapModel();
 
-    /**
-     * Pose le RETOUR À LA LIGNE DOUX (la leçon de la référence : ses
-     * lignes coupent à la largeur de la vue, la suite s'indente) :
-     * le recalcul y suit (le plafond de colonnes naît de la largeur
-     * et du pas de caractère), le scroll horizontal se range (les
-     * lignes ne dépassent plus), l'hôte y trouve sa bascule.
-     *
-     * @param on vrai pour couper les lignes à la largeur
-     */
+    /** Pose le RETOUR À LA LIGNE DOUX (la leçon de la référence : ses */
     public void setSoftWrap(boolean on) {
         if (softWrap == on) {
             return;
@@ -459,22 +293,7 @@ public final class EditorView extends View {
         return softWrap;
     }
 
-    /**
-     * LE CHANGEMENT DE TAILLE PRÉPARE LA GÉOMÉTRIE (le terrain du
-     * retour au paysage : « quand je mets en mode paysage, l'éditeur bugue ») :
-     * la rotation (et tout changement de largeur — le pli, le panneau
-     * de l'hôte) y recalcule les colonnes de coupe du retour à la
-     * ligne (celles de l'ANCIENNE largeur coupaient les lignes aux
-     * mauvais endroits — le test tactile se décalait du texte), re-borne
-     * le défilement aux murs neufs et ramène le caret à l'écran. Les
-     * cartes se re-posent d'elles-mêmes (la géométrie des popups se
-     * recalcule à chaque trame).
-     *
-     * @param width     la largeur neuve
-     * @param height    la hauteur neuve
-     * @param oldWidth  la largeur d'avant
-     * @param oldHeight la hauteur d'avant
-     */
+    /** LE CHANGEMENT DE TAILLE PRÉPARE LA GÉOMÉTRIE (le terrain du */
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth,
             int oldHeight) {
@@ -489,12 +308,6 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Le modèle du wrap se recalcule : le plafond de colonnes naît de
-     * la largeur du texte (la vue moins ses paddings), les longueurs
-     * et indents se lisent au tampon PAR TRANCHES (jamais le document
-     * entier d'un coup — les fenêtres du gros fichier restent bornées).
-     */
     private void rebuildWrapModel() {
         if (charWidth <= 0.0f) {
             return;
@@ -527,29 +340,6 @@ public final class EditorView extends View {
                 - getPaddingRight());
     }
 
-    /**
-     * LA COUPE SUIT L'ÉDITION INCRÉMENTALEMENT (la coupe mesurée au
-     * fil de la référence — la recette de sora délègue la mesure à
-     * un exécuteur de fond ; la coupe de Pigma vit en colonnes
-     * entières, sa mesure tient la frappe) : la fenêtre de lignes de
-     * l'édition se re-mesure au tampon, la queue des longueurs se
-     * décale du delta de lignes — la frappe ne paie plus le second
-     * balayage du document (le rebuild complet y passait DEUX
-     * passages et SIX tableaux neufs par frappe sous coupe). Le
-     * document entier ne se re-balaye qu'aux bascules : l'ouverture
-     * (le remplacement entier y passe SA fenêtre, qui est alors le
-     * document — le prix d'une ouverture, pas d'une frappe), la
-     * largeur, le corps.
-     *
-     * <p>La fenêtre vit APRÈS l'édition (le tampon se lit neuf) ;
-     * les lignes d'avant {@code firstLine} ne changent pas, la queue
-     * (au-delà de l'ancienne fenêtre) ne change que d'INDICE — les
-     * tableaux partagés des deux modèles s'y chirurgient en place,
-     * la capacité y pousse à l'amorti.</p>
-     *
-     * @param start          l'offset de début de l'édition
-     * @param insertedLength le compte d'unités insérées
-     */
     private void wrapEdited(int start, int insertedLength) {
         if (charWidth <= 0.0f) {
             return;
@@ -584,47 +374,41 @@ public final class EditorView extends View {
                 firstLine, windowLines, destroyed);
     }
 
-    /** La fenêtre de mesure d'une édition (les longueurs — réutilisée,
-     * la capacité pousse à l'amorti, jamais allouée par frappe). */
     private int[] editWindowLengths = new int[16];
 
-    /** La fenêtre de mesure d'une édition (les indents). */
     private int[] editWindowIndents = new int[16];
 
-    /**
-     * L'ÉTAT DU TOUCHER (le composant du découpage — R1, la suite du
-     * pincement) : QUI possède le contact. L'appui naît puis GRANDIT —
-     * tap, balayage, appui long, poignée de sélection, traîné-déposé,
-     * carte du document tenue. La MÉMOIRE y vit (l'horodatage de
-     * l'appui, celui du dernier tap, le point de départ, la borne
-     * traînée, le point de dépôt, le doigt vivant — la loupe et
-     * l'aperçu flottant le suivent), la GÉOMÉTRIE demeure à la vue
-     * (où tombe un doigt : quel offset, quelle ligne, quel marqueur)
-     * — le contrôleur y tient les verdicts : l'appui a-t-il durée,
-     * le tap en suit-il un autre, le doigt a-t-il franchi le seuil,
-     * le lâcher vaut-il un tap plat.
-     */
     final TouchController touch = new TouchController();
 
-    /** Le routeur des gestes (le contact, les verdicts, la glissade). */
     final TouchRouter touchRouter = new TouchRouter(this);
 
-    /** ServerMenus : le satellite du paquet. */
     final ServerMenus serverMenus = new ServerMenus(this);
 
-    /** AnalysisBridge : le satellite du paquet. */
     final AnalysisBridge analysisBridge = new AnalysisBridge(this);
 
-    /** CompletionEngine : le satellite du paquet. */
     final CompletionEngine completionEngine = new CompletionEngine(this);
 
-    /** ImeReporter : le satellite du paquet. */
     final ImeReporter imeReporter = new ImeReporter(this);
 
-    /** TouchActions : le satellite du paquet. */
     final TouchActions touchActions = new TouchActions(this);
 
-    /** L'odométrie des trames (les mesures du panneau et du harnais). */
+    /** La jauge du texte (le corps, ses bornes, le zoom de gouttière). */
+    public TextGauge gauge() {
+        return textGauge;
+    }
+
+    /** L'hôte du corps (la trame des lignes visibles y vit). */
+    final BodyHost bodyHost = new BodyHost(this);
+
+    final TextGauge textGauge = new TextGauge(this);
+
+    final ControllerWiring wiring = new ControllerWiring(this);
+
+    /** Les rangées virtuelles actives (la vitrine d'accessibilité). */
+    public VirtualRows activeVirtualRows() {
+        return bodyHost.activeVirtualRows();
+    }
+
     public FrameOdometer odometer() {
         return odometer;
     }
@@ -644,26 +428,19 @@ public final class EditorView extends View {
         return documents.awaitFill(timeoutMillis);
     }
 
-    /** L'accesseur du satellite (contract public). */
     public TouchActions touchActions() {
         return touchActions;
     }
 
-    /**
-     * Le rapport au clavier : la sélection, sa région
-     * candidates — et l'ancre si le monitor écoute.
-     */
     final Runnable imeReport = () -> {
         imeReportScheduled = false;
         imeReporter.reportImeState();
     };
 
-    /** L'accesseur du satellite (contract public). */
     public ImeReporter imeReporter() {
         return imeReporter;
     }
 
-    /** L'accesseur du satellite (contract public). */
     public CompletionEngine completionEngine() {
         return completionEngine;
     }
@@ -673,12 +450,10 @@ public final class EditorView extends View {
         completionEngine.setGhostTimeoutMs(timeoutMs);
     }
 
-    /** L'accesseur du satellite (contract public). */
     public AnalysisBridge analysisBridge() {
         return analysisBridge;
     }
 
-    /** L'accesseur du satellite (contract public). */
     public ServerMenus serverMenus() {
         return serverMenus;
     }
@@ -700,129 +475,74 @@ public final class EditorView extends View {
 
     float scrollY;
 
-    /**
-     * Le décalage horizontal du texte (le pincement l'agrandit, la
-     * ligne longue s'y révèle — le traîné de sélection y défile
-     * aussi). Positif quand le texte défile à gauche.
-     */
+    /** Le décalage horizontal du texte (le pincement l'agrandit, la */
     float scrollX;
 
-    /** L'identité du document courant côté hôte (A3) : un objet OPAQUE
-     * que l'hôte pose (un URI, une clé de base) — la vue ne
-     * l'interprète jamais, l'état de document le transporte et le
-     * rend au retour d'onglet. */
+    /** L'identité du document courant côté hôte (A3) : un objet OPAQUE */
     Object hostDocument;
 
-    /** L'écouteur du CHANGEMENT de document (A4) : la façade du
-     * serveur de langage y apprend que le document qu'elle sert a
-     * changé SOUS elle (l'hôte a ouvert un autre document sans passer
-     * par elle) — ses réponses en vol se périment, personne n'en
-     * ouvrira de carte dans le document neuf. */
     private Runnable documentChangeListener;
 
-    /** Le balayeur aux bords (le composant du découpage — R1 : le
-     * traîné tenu au bord y fait glisser la vue, échéance après
-     * échéance). */
     ScrollController edgeScroller;
 
-    /** Le rendu de la ligne sous la loupe (1×, hors trame) — blitté par trame. */
     android.graphics.Bitmap loupeLine;
 
-    /** La ligne du rendu de loupe en cache (-1 : aucun). */
     int loupeLineIndex = -1;
 
-    /** La révision du rendu de loupe en cache (-1 : aucune). */
     int loupeLineRevision = -1;
 
-    /** Le changement de document : la langue et le triplet de
-     * documents y vivent (le fil de fond avec). */
     DocumentSwitcher documents;
 
-    /** L'index de symboles (complétion de base), rafraîchi au ralenti. */
     SymbolIndex symbolIndex;
 
-    /** Les diagnostics d'appariement, rafraîchis au ralenti. */
     DiagnosticsDocument diagnostics;
 
-    /** Révision de l'index et des diagnostics courants. */
     int analysisRevision = -1;
 
-    /** Horodatage du dernier rafraîchissement d'analyse (le ralenti). */
     long lastAnalysisNanos;
 
-    /** L'écouteur de la passe d'analyse close (null : aucun). */
     Runnable analysisListener;
 
     // LE TEXTE FANTÔME (B4 — la complétion en ligne)
 
-    /** LA MACHINE DU FANTÔME : les phases pures (l'attente, le vol,
-     * l'affichage — l'horloge s'y injecte, le harnais JVM l'éprouve). */
     final GhostTextState ghost = new GhostTextState();
 
-    /** Le texte du fantôme affiché (le harnais le lit). */
     String ghostText = "";
 
-    /** Le fantôme vit-il à l'œil de l'hôte ? (désactivé par défaut —
-     * l'hôte l'arme quand son moteur déclare la tâche). */
     boolean ghostEnabled;
 
-    /** L'écouteur des suggestions du fantôme (l'assistant y branche
-     * son moteur — null : personne n'écoute, le fantôme ne naît
-     * pas). */
     GhostListener ghostListener;
 
-    /** La révision d'ancrage du fantôme (un texte qui bouge le masque). */
     int ghostRevision = -1;
 
-    /** La position d'ancrage du fantôme (un curseur qui bouge le masque). */
     int ghostOffset = -1;
 
-    /** La pose d'un mot du fantôme vit (sa propre frappe ne
-     * re-déclenche pas l'attente). */
     boolean ghostApplying;
 
-    /** Le geste du fantôme se joue UNE fois par contact. */
     boolean ghostGesturePlayed;
 
-    /** L'encre du fantôme (la proposition s'y lit, effacée — l'indication du style). */
     final Paint ghostPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** L'échéance de l'attente du fantôme (la temporisation de la frappe
-     * la porte — la trame ne paie rien tant qu'elle ne court pas). */
     final Runnable ghostTimeout = completionEngine::ghostTimeoutFired;
 
-    /** Les bâtisseurs de la passe d'analyse en cours (par tranches postées). */
     SymbolIndex.Builder indexBuilder;
 
     DiagnosticsDocument.Builder diagnosticsBuilder;
 
-    /** La ligne où la passe en cours reprend. */
     int analysisPendingLine;
 
-    /** Révision qui a lancé la passe en cours (une édition l'abandonne). */
     int analysisBuildRevision;
 
-    /** Horodatage du dernier DÉMARRAGE de passe (le ralenti tient même à froid). */
     long lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
 
-    /** La passe est suspendue : les documents ne sont pas ceux du texte courant. */
     boolean analysisSuspended;
 
-    /** La taille d'une tranche d'analyse (lignes avalées par post). */
     static final int ANALYSIS_SLICE_LINES = 256;
 
-    /** La carte de complétion au caret — état et dessin au paquet des popups. */
     CompletionCard completionCard;
 
-    /** La carte de signature au caret — l'aide aux paramètres d'un appel. */
     SignatureCard signatureCard;
 
-    /**
-     * LE GONFLEMENT DE LA CARTE DE SIGNATURE (le long-appui — le peek de
-     * la référence) : la signature ENTIÈRE + la documentation se lisent
-     * sans abréviation ; le relâchement le garde, le tap suivant le
-     * replie, la traîne le retire.
-     */
     final Runnable signaturePeek = () -> {
         if (signatureCard != null && signatureCard.isShown()) {
             signatureCard.setPeek(true, true);
@@ -830,197 +550,76 @@ public final class EditorView extends View {
         }
     };
 
-    /** La barre de sélection — les actions de la sélection en pastilles. */
     SelectionBar selectionBar;
 
-    /** La carte de débordement de la barre — les étages d'actions repliées. */
     OverflowCard overflowCard;
 
-    /** L'historique local — chaque écriture y laisse sa trace. */
     LocalHistory localHistory;
 
-    /** La carte de l'historique local — l'histoire d'une plage de lignes. */
     HistoryCard historyCard;
 
-    /** La carte de retour d'un changement (les anciennes lignes, la
-     * restauration en une unité d'annulation). */
     RevertCard revertCard;
 
-    /** La carte des usages — les références d'un symbole. */
     UsageCard usageCard;
 
-    /** La carte du sélecteur de couleur — le littéral #RRGGBB au caret. */
     ColorPickerCard colorPickerCard;
 
-    /** La carte de diagnostic — les erreurs et avertissements d'une ligne. */
     DiagnosticCard diagnosticCard;
 
-    /**
-     * La pastille d'erreur du tap (B4) : le doigt masque le texte
-     * visé — un tap sur un mot diagnostiqué y pose l'AMPOULE
-     * AU-DESSUS du mot (le retour du terrain à la leçon de la
-     * référence : la gouttière porte déjà LE marqueur du diagnostic,
-     * la pastille n'y parle plus de la ligne, elle parle du mot), le
-     * tap sur l'ampoule ouvre la carte. Elle vit trois secondes et
-     * meurt au geste qui la déplace.
-     */
     long diagnosticBadgeUntilNanos;
     int diagnosticBadgeLine = -1;
-    /** La colonne du MOT diagnostiqué (le diagnostic y survit à la
-     * re-construction — la pastille s'y centre). */
     int diagnosticBadgeColumn;
 
-    /** L'encre de l'ampoule de la pastille (au trait, à l'accent —
-     * LA MÊME que l'étage des correctifs de la carte : le tap y
-     * cherche la correction, l'ampoule y suit). */
     final Paint badgeBulbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** Le pop de naissance de la pastille (le ressort de la référence :
-     * l'échelle part de la moitié, ancrée à la ligne — elle monte vers
-     * le mot, l'opacité suit). */
     final BadgePop badgePop = new BadgePop();
 
-    /** La carte d'actions rapides — l'ampoule de la gouttière. */
     QuickActionCard quickActionCard;
 
-    /**
-     * La carte du CHOIX DE CIBLES (le choix de cibles — l'aller-à à plusieurs
-     * résultats) : paresseuse — le serveur de langage l'ouvre.
-     */
     TargetCard targetCard;
 
-    /** La carte de la LISTE DES PROBLÈMES (la liste des problèmes) — paresseuse. */
     ProblemsCard problemsCard;
 
-    /**
-     * La carte de l'HISTORIQUE DU PRESSE-PAPIERS (l'historique du presse-papiers) et sa
-     * mémoire — paresseuse.
-     */
     ClipboardCard clipboardCard;
 
-    /** La mémoire des copies (l'historique du presse-papiers — plafonnée, dédupliquée). */
     final ClipboardHistory clipboardHistory = new ClipboardHistory();
 
-    /**
-     * La carte de la STRUCTURE DU FICHIER (la structure du fichier — la table des
-     * matières, le filtre à la frappe) : paresseuse — le serveur de
-     * langage l'ouvre.
-     */
     StructureCard structureCard;
 
-    /**
-     * LA BULLE DE LA SUGGESTION D'IMPORT (la suggestion d'import — le
-     * mot non résolu que le serveur sait importer) : paresseuse —
-     * les correctifs du serveur l'ouvrent.
-     */
     ImportBubbleCard importBubbleCard;
 
-    /**
-     * LA CARTE DE LA DÉFINITION EN APERÇU (la définition en aperçu —
-     * lire la déclaration sans quitter la position) : paresseuse —
-     * la façade du serveur l'ouvre.
-     */
     PreviewCard previewCard;
 
-    /**
-     * LA CARTE DE L'ALLER AU SYMBOLE / FICHIER (l'aller au symbole —
-     * le filtre à la frappe, les deux sources) : paresseuse — la
-     * façade du serveur et l'index de l'hôte la nourrissent.
-     */
     GotoCard gotoCard;
 
-    /**
-     * LA CARTE DES FICHIERS RÉCENTS (les fichiers récents — revenir à
-     * un document ou un emplacement d'avant) et sa mémoire :
-     * paresseuse — l'hôte y pose ses documents, la façade y suit les
-     * navigations.
-     */
     RecentCard recentCard;
 
-    /** LA MÉMOIRE DES RÉCENTS (fichiers et emplacements — plafonnée, dédupliquée). */
     final RecentFiles recentFiles = new RecentFiles();
 
-    /**
-     * LA CARTE DE L'APERÇU DU RENOMMAGE (l'aperçu du renommage — les
-     * occurrences, les cases, l'application) : paresseuse — la
-     * façade du serveur l'ouvre.
-     */
     RenamePreviewCard renamePreviewCard;
 
-    /**
-     * LA BARRE D'INSTRUCTION DE L'ASSISTANT (B3 — « Modifier avec
-     * l'IA… ») : paresseuse — l'assistant l'ouvre à la pastille de
-     * la sélection (l'instruction s'y écrit, le clavier délégué).
-     */
     AiEditBar aiEditBar;
 
-    /**
-     * LA CARTE DE L'APERÇU DE LA MODIFICATION DE L'ASSISTANT (B3 — la
-     * réponse qui ÉCRIT se PROPOSE, jamais ne se pose d'elle-même) :
-     * paresseuse — l'assistant l'ouvre (Accepter / Rejeter /
-     * Réessayer).
-     */
     AiDiffCard aiDiffCard;
 
-    /**
-     * LA CARTE DE L'ENTOUREMENT (l'entourer de — les patrons sur la
-     * sélection) : paresseuse.
-     */
     SurroundCard surroundCard;
 
-    /**
-     * LA CARTE DES EXTRAITS (les extraits — les squelettes au caret)
-     * et son registre : paresseuse — l'hôte y pose ses squelettes.
-     */
     SnippetCard snippetCard;
 
-    /** LE REGISTRE DES EXTRAITS (les squelettes de l'hôte — part vide). */
     final SnippetRegistry snippetRegistry = new SnippetRegistry();
 
-    /**
-     * LE FOURNISSEUR DE L'ALLER AU SYMBOLE (l'aller au symbole — la
-     * façade du serveur y rend ses rangées, l'hôte y rend ses
-     * fichiers) : null tant que personne n'y vit (le débordement n'y
-     * propose rien).
-     */
     java.util.function.Supplier<List<GotoCard.GotoRow>> gotoProvider;
 
-    /**
-     * LE GESTIONNAIRE DES POPUPS (D-P4 du rapport : 23 fermetures
-     * manuelles, l'exclusion mutuelle codée à la main, le popup
-     * fantôme d'une carte oubliée d'une liste de fermeture). Toute
-     * popup de la vue s'y inscrit avec son rôle — l'ouverture
-     * EXCLUSIVE (une carte flottante à la fois), le changement de
-     * contexte qui range TOUT, l'annonce des ouvertures (la source
-     * unique de l'accessibilité).
-     */
     final PopupHost popups = new PopupHost();
 
-    /** Le style des popups posé par l'hôte (fond translucide, tailles, forme). */
     PopupStyle popupStyle = PopupStyle.defaults();
 
-    /**
-     * LES CHAÎNES DES POPUPS posées par l'hôte (les libellés et les
-     * compteurs — la source unique localisée ; les défauts portent le
-     * français courant, l'hôte n'y change que ce qu'il veut).
-     */
     PopupStrings popupStrings = PopupStrings.defaults();
 
-    /**
-     * LE REGISTRE DES ACTIONS D'ÉDITION (R-A du rapport des popups) :
-     * la carte d'actions rapides et l'étage « Édition » du
-     * débordement servaient les MÊMES cinq actions, chacune SA liste —
-     * la dérive y était garantie (une action ajoutée à l'une manquait
-     * à l'autre). La définition vit ICI, UNE SEULE FOIS (le libellé,
-     * la course, la disponibilité — le commentaire exige un langage
-     * qui commente, la casse une sélection vivante) ; les DEUX cartes
-     * y mènent leurs rangées.
-     */
-    /** La vie du document (la sauvegarde et la restauration d'état). */
+    /** LE REGISTRE DES ACTIONS D'ÉDITION (R-A du rapport des popups) : */
     private final DocumentSession documentSession =
             new DocumentSession(new SessionHost(this));
 
-    /** Les commandes d'édition (le commentaire, l'entourage, les insertions). */
     final EditCommands editCommands =
             new EditCommands(new EditHost(this));
 
@@ -1037,104 +636,61 @@ public final class EditorView extends View {
             .add("Supprimer la ligne", QuickActionCard.Glyph.TRASH,
                     serverMenus::deleteLines, () -> true);
 
-    /** Le fournisseur de diagnostics de l'hôte (le LSP y monte ses erreurs). */
     DiagnosticProvider diagnosticProvider;
 
-    /** Le fournisseur d'actions rapides de l'hôte (l'ampoule les porte). */
     QuickActionProvider quickActionProvider;
 
-    /** Le fournisseur d'actions rapides du serveur de langage (la façade y pose les fonctions du protocole). */
     QuickActionProvider serverQuickActionProvider;
 
-    /** Le fournisseur de l'assistant de l'hôte (la façade de l'IA y
-     * pose ses entrées — l'ampoule et l'étage des correctifs les
-     * portent APRÈS celles du serveur). */
     AssistantProvider assistantProvider;
 
-    /** L'action d'annulation de la popup d'info armée (le vol de
-     * l'assistant s'y coupe au doigt — le tap sur le bouton
-     * ANNULER de la carte d'attente l'exécute). */
     Runnable infoCancelAction;
 
-    /** Les actions rapides vivantes de la ligne du curseur (l'ampoule en vit). */
     List<QuickActionCard.Entry> quickActions = List.of();
 
-    /** La ligne des actions rapides courantes (-1 : jamais calculées). */
     int quickActionsLine = -1;
 
-    /** La révision des actions rapides courantes. */
     int quickActionsRevision = -1;
 
-    /** Le caret des actions rapides courantes. */
     int quickActionsCaret = -1;
 
-    /** Les actions de l'hôte sur la barre de sélection (posées par l'app). */
     final List<SelectionBar.HostAction> hostSelectionActions =
             new ArrayList<>();
 
-    /**
-     * L'étiquette du geste en cours (l'historique local la porte sur sa
-     * trace : collage, complétion, remplacement… null : le geste par
-     * défaut se calcule de la transaction).
-     */
     String pendingEditLabel;
 
-    /** La trame de la dernière sonde du presse-papiers (la sonde s'amortit). */
     long clipboardProbeFrame = -1;
 
-    /** Le presse-papiers portait-il du texte à la dernière sonde ? */
     boolean clipboardHasText;
 
-    /**
-     * Le plafond des copies au presse-papiers, en caractères : la
-     * transaction de la plateforme plafonne à un méga-octet — au-delà,
-     * le système tue l'appelant. La copie tronque au plafond.
-     */
     static final int MAX_CLIPBOARD_CHARS = 200_000;
 
-    /** La pause de frappe qui arme le recalcul des barres de changement (ms). */
     private static final long CHANGE_DEBOUNCE_MILLIS = 250L;
 
-    /** Le plafond de pas du diff de lignes (au-delà : l'intervalle entier se dit remplacé). */
     private static final int CHANGE_MAX_EDITS = LineDiffer.DEFAULT_MAX_EDITS;
 
-    /** La porte du hors normes : au-delà, les barres de changement se coupent (caractères). */
     private static final int CHANGE_MAX_CHARS = 2_500_000;
 
-    /** La porte du hors normes : au-delà, les barres de changement se coupent (lignes). */
     private static final int CHANGE_MAX_LINES = 50_000;
 
-    /** La gouttière — les numéros de ligne, au paquet du même nom. */
     Gutter gutter;
 
-    /**
-     * La géométrie délimitée des colonnes de la gouttière : la
-     * source unique des bornes — le padding de la vue, la colonne de
-     * chaque dessin, la zone de chaque geste.
-     */
     GutterColumns columns;
 
-    /** Le registre des styles et des chaînes des popups. */
     final PopupCoordinator popupRegistry =
             new PopupCoordinator();
 
-    /** Le contrôleur des diagnostics (la fusion des avis et des actions). */
     final DiagnosticController diagnosticController =
             new DiagnosticController(new DiagnosticsHost(this));
 
-    /** Le contrôleur des suggestions (la fusion des candidats). */
     final SuggestionController suggestionController =
             new SuggestionController(new SuggestionsHost(this));
 
-    /** Le texte de RÉFÉRENCE des barres de changement (null : aucune barre). */
     String changeBase;
 
-    /** Les étirements changés contre la référence, peints à l'interstice. */
     volatile List<LineChange> changeStretches = List.of();
 
-    /** LE BLAME D'UNE LIGNE DE LA RÉFÉRENCE : l'hôte le lit à son
-     * dépôt (l'auteur, l'âge, le récit du geste) — la vue le pose
-     * à la fin de la ligne du caret, au REPOS du curseur. */
+    /** Le porteur du récit des lignes (le blame en ligne). */
     public interface BlameProvider {
 
         /**
@@ -1146,16 +702,12 @@ public final class EditorView extends View {
         String blameOf(int line);
     }
 
-    /** Le fournisseur de blames de l'hôte (null : aucun blame en ligne). */
     BlameProvider blameProvider;
 
-    /** La ligne du caret suivie par le repos du blame (le repos seul le montre). */
     int blameTrackedLine = -1;
 
-    /** La ligne où le caret REPOSE — le seul endroit où le blame se lit. */
     int blameShownLine = -1;
 
-    /** Le repos du caret (450 ms) : le blame y paraît, la marche du code ne le fait pas clignoter. */
     final Runnable blameRest = () -> {
         if (blameProvider != null && changeBase != null
                 && blameTrackedLine == caretLine() && !hasSelection()) {
@@ -1164,23 +716,14 @@ public final class EditorView extends View {
         }
     };
 
-    /** L'encre du blame en ligne (discrète, à la fin de la ligne). */
     final Paint blamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** Le fond du bandeau épinglé (opaque : le texte défile dessous). */
     final Paint stickyPaint = new Paint();
 
-    /** Le filet du bas du bandeau épinglé. */
     final Paint stickyBorderPaint = new Paint();
 
-    /** Le recalcul différé des étirements (la pause de frappe l'arme). */
     final Runnable changeRecompute = this::recomputeChangeStretches;
 
-    /** LE FIL DU DIFF des étirements : le diff de la pause de frappe
-     * y court (mesuré : 5-25 ms sur 50 000 lignes — un à deux
-     * cadres de retard au fil de la trame) ; la publication ne rend
-     * que si la révision du tampon n'a pas bougé (la frappe suivante
-     * l'invalide, la porte suivante la remplace). */
     private final java.util.concurrent.ExecutorService changeDiffExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor(
                     runnable -> {
@@ -1189,195 +732,98 @@ public final class EditorView extends View {
                         return thread;
                     });
 
-    /** La minimap — la carte du document au bord droit, ses pastilles d'annulation en tête. */
     Minimap minimap;
 
-    /** La minimap vit-elle à l'écran (l'hôte la pose quand son écran
-     * la veut — elle ne vit plus par défaut : le retour du terrain
-     * la trouvait envahissante, l'hôte seul la demande). */
     boolean minimapEnabled = false;
 
-    /** Les graduations de la réglette (la structure lue aux bornes de plis). */
     List<Minimap.Tick> scrubberTicks = List.of();
 
-    /** La révision du tampon à laquelle les graduations se sont lues. */
     int scrubberTicksRevision = -1;
 
-    /** Le doigt tient-il le pouce de la réglette ? */
     boolean scrubDragging;
 
-    /** Le haut du pouce tenu (px, dans le rail). */
     float scrubThumbTop;
 
-    /** L'ordonnée du doigt au dernier cran du glissé. */
     float scrubLastY;
 
-    /** Le dernier défilement vu par la réglette (l'apparition s'y lit). */
     float scrubLastScroll = Float.MIN_VALUE;
 
-    /** Les colonnes d'un niveau de tabulation (le taquet de l'hôte —
-     * les guides de L2 s'y alignent, le formatage du serveur y règle
-     * ses tabulations). La constante vit au berceau, le réglage
-     * n'y touche jamais. */
     int tabColumns = DEFAULT_TAB_COLUMNS;
 
-    /** Les numéros de ligne se dessinent-ils dans la gouttière (le
-     * réglage de l'hôte — les marqueurs et les plis y restent : la
-     * gouttière garde ses colonnes vivantes, seule la NUMÉROTATION
-     * se retire). */
     boolean lineNumbersEnabled = true;
 
-    /** Le pont d'accessibilité (le service qui parle y lit la vue — D5). */
     private final jo.pigma.editor.accessibility.EditorAccessibility accessibility =
             jo.pigma.editor.accessibility.EditorAccessibility.of(this);
 
-    /** LE FOURNISSEUR DES RANGÉES VIRTUELLES (D-P9 — la carte vivante y lit). */
     private final jo.pigma.editor.accessibility.PopupAccessibility popupNodes =
             jo.pigma.editor.accessibility.PopupAccessibility.of(this);
 
-    /** La borne de début du mot courant (l'insertion remplace le préfixe). */
     int suggestionWordStart = -1;
 
-    /**
-     * La complétion et la signature ne naissent que d'une VRAIE
-     * saisie (T1 du rapport) : le drapeau s'arme au commit du
-     * clavier (la composition, la suppression aussi — le préfixe y
-     * vit) et se DÉSANIME partout ailleurs (tap, déplacement,
-     * changement de document, restauration d'état). Sans lui, la
-     * carte renaissait à chaque trame du seul fait que le curseur
-     * revenait au bout d'un mot — le changement d'onglet au curseur
-     * restauré rouvrait la carte et interrogeait le serveur.
-     */
     boolean suggestionsArmed;
 
-    /**
-     * L'ORIGINE de la carte de complétion (§9 du rapport) : la
-     * FRAPPE (TYPED — la carte vit tant que le caret demeure dans
-     * le mot), le TOUCHER (TAP — la carte vit quelques secondes, le
-     * temps de lire), la DEMANDE (MANUAL — la carte vit jusqu'au
-     * choix). L'origine porte la durée d'inactivité qui range la
-     * carte.
-     */
     int completionOrigin = COMPLETION_ORIGIN_TYPED;
 
-    /** L'origine « la frappe » (la carte vit huit secondes d'inactivité). */
     static final int COMPLETION_ORIGIN_TYPED = 0;
 
-    /** L'origine « le toucher » (la carte vit trois et demie secondes). */
     static final int COMPLETION_ORIGIN_TAP = 1;
 
-    /** L'origine « la demande » (la carte vit quinze secondes). */
     static final int COMPLETION_ORIGIN_MANUAL = 2;
 
-    /** La dernière activité de la carte (ms, horloge de disponibilité). */
     long completionLastActivity;
 
-    /** La fermeture par inactivité (déposée puis retirée à chaque activité). */
     final Runnable completionIdleClose = completionEngine::closeCompletionIfIdle;
 
-    /** Vrai : le tap dans un mot y ouvre la complétion (§9, activé). */
     boolean tapCompletionEnabled = true;
 
-    /** La paire d'appariement du curseur (L2), null si rien n'adjace. */
     StructureDocument.BracketPair bracketPair;
 
-    /** La portée du curseur (L2), null au niveau racine. */
     StructureDocument.BlockRange scopeRange;
 
     int pairCaret = -1;
 
     int pairRevision = -1;
 
-    /** Les plis — l'état et ses caches au paquet folding/. */
     final FoldModel folds = new FoldModel();
-    /**
-     * La géométrie texte EXTRAITE de la vue (le découpage) : la
-     * correspondance offset ↔ pixel, les plis, la coupe et les bornes
-     * de défilement y vivent, testés en JVM — la vue ne garde que le
-     * câblage et les pinceaux. Né au CONSTRUCTEUR (le tampon et les
-     * plis y sont prêts).
-     */
     final LayoutModel layout;
 
-    /** Le pont du clavier (contrat interne du paquet input, hors API). */
-    private EditorContract inputContract;
+    EditorContract inputContract;
 
-    /** Nombre de lignes au dernier avis du tampon (décale les plis à l'édition). */
     int trackedLineCount;
 
-    /** Le corps d'une poignée de sélection (le cercle sous la borne). */
     final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** Le cœur blanc d'une poignée (le point de visibilité). */
     final Paint handleCorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** Le cadre arrondi de la loupe de précision. */
     final Paint loupeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /**
-     * Les âmes ondulées des diagnostics (§3.3 du rapport) : le
-     * pinceau du trait sinueux — une demi-période par glyphe, la
-     * corde vit sous la ligne de base.
-     */
     final Paint squigglePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /**
-     * Les diagnostics du SERVEUR de langage (§3.3 du rapport) : les
-     * plages du protocole converties au tampon — le dessin ondulé s'y
-     * nourrit (l'erreur en rouge, l'avertissement en ambre,
-     * l'information en discret), la carte au toucher y lit ses
-     * lignes. Vide par défaut : rien ne se peint sans serveur.
-     */
+    /** Les diagnostics du SERVEUR de langage (§3. */
     volatile List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics
             = List.of();
 
-    /** L'odomètre des trames : la montre du budget, le cache des plans
-     * qu'il compte. */
     final FrameOdometer odometer = new FrameOdometer(SHARED_PLANS);
 
     // ── LA GLISSADE DU DOIGT (la recette de la
     // référence : OverScroller + computeScroll rebouclé au vsync) ──
 
-    /** Le pistage de la vitesse du doigt (la vélocité du dernier
-     * geste — nul hors contact). */
     android.view.VelocityTracker velocity;
 
-    /** La glissade d'inertie (le fling) — née au relâcher d'un
-     * balayage assez rapide, morte au contact neuf. */
     final android.widget.OverScroller glide =
             new android.widget.OverScroller(getContext());
 
-    /** La glissade vit-elle ? */
     boolean gliding;
 
-    /** Les lignes SERVIES par un jeton du serveur :
-     * l'étiquette de fusion la lisait en balayant TOUS les jetons
-     * pour CHAQUE ligne visible de CHAQUE trame — le drapeau vit
-     * posé une fois par réponse du serveur, lu en O(1) par ligne. */
     final java.util.BitSet servedLines = new java.util.BitSet();
 
-    /**
-     * LE MOUVEMENT DU CURSEUR EST UN ÉVÉNEMENT (la migration événementielle — P0-4 :
-     * la complétion ne vit plus dans la trame de dessin) — mais un
-     * geste vit PLUSIEURS poses : la sélection d'un mot y pose le
-     * curseur PUIS l'ancre PUIS le curseur encore (des états
-     * INTERMÉDIAIRES que la trame d'avant ne voyait jamais — elle ne
-     * lisait que l'état final). Le re-filtrage part donc APRÈS LE
-     * GESTE (un post : le fil de la vue le porte quand la main
-     * revient) — l'état final seul y parle, les armements EXPPLICITES
-     * (la saisie, le tap, la réponse du serveur) restent directs.
-     */
-    private final SelectionState.Listener selectionSuggestListener =
+    final SelectionState.Listener selectionSuggestListener =
             (caret, anchor) -> post(() -> completionEngine.updateSuggestions(false));
 
-    /**
-     * L'écouteur du rapport au clavier : la borne qui
-     * bouge se dit — sélection, région candidates, ancre au monitor.
-     */
-    private final SelectionState.Listener imeReportListener =
+    final SelectionState.Listener imeReportListener =
             (caret, anchor) -> imeReporter.scheduleImeReport();
 
-    private final TextListener modelListener = new TextListener() {
+    final TextListener modelListener = new TextListener() {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
                                 int insertedLength, int revision) {
@@ -1456,397 +902,47 @@ public final class EditorView extends View {
         undoStack = new UndoStack(buffer);
         layout = new LayoutModel(buffer, folds);
         initDocuments();
-        initControllers();
-        initPaints();
-        initPopups();
-        initChrome();
+        wiring.wire();
     }
 
-    /**
-     * Le constructeur DES MISES EN PAGE XML : le gonfleur l'appelle à
-     * deux arguments ({@code <jo.pigma.editor.EditorView/>} dans un
-     * fichier de mise en page). La vue ne déclare AUCUN attribut XML
-     * propre — sa configuration vit dans ses méthodes (le langage,
-     * le thème, le style des popups) —, les attributs posés par le
-     * cadre (l'identifiant, les marges, la gravité) sont lus par le
-     * constructeur de base : la naissance est celle du constructeur
-     * ordinaire, au même ordre près.
-     *
-     * @param context le contexte de l'écran
-     * @param attrs   les attributs du XML (aucun n'est propre à la vue)
-     */
     public EditorView(Context context, android.util.AttributeSet attrs) {
         super(context, attrs);
         buffer = TextBuffer.create(INITIAL_TEXT);
         undoStack = new UndoStack(buffer);
         layout = new LayoutModel(buffer, folds);
         initDocuments();
-        initControllers();
-        initPaints();
-        initPopups();
-        initChrome();
+        wiring.wire();
     }
 
-    /**
-     * LES DOCUMENTS : le modèle de mise en page, les analyses
-     * (syntaxe, structure, sémantique) et le remplissage en
-     * arrière-plan.
-     */
     private void initDocuments() {
         documents = new DocumentSwitcher(new SwitchHost(this));
         documents.open(Languages.JAVA);
     }
 
-    /**
-     * LES CONTRÔLEURS : le peintre du corps, le chercheur, le
-     * balayeur aux bords et le pincement (chacun câblé à son hôte).
-     */
     private void initControllers() {
-        // LE PEINTRE DU CORPS DES LIGNES (le découpage — R1) : la vue
-        // partage son pinceau de texte (la loupe et la mesure y
-        // lisent le même objet — un seul réglage)
-        painter = new Painter(dp(1));
-        textPaint = painter.textPaint();
-        painter.applyTheme(theme.defaultColor());
-        body = new TextBodyPainter(new BodyHost(this), painter, odometer);
-        // LE CHERCHEUR (le composant du découpage — R1) : la vue y
-        // branche le texte, le curseur et l'aller-à (la teinte et les
-        // remplacements y lisent le chercheur directement)
-        search = new SearchController(new SearchController.Host() {
-            @Override
-            public CharSequence documentText() {
-                // le tampon RENDU DIRECTEMENT : le chercheur y lit
-                // caractère à caractère (le fil de la vue, celui-là
-                // même qui édite — aucune course) ; la copie intégrale
-                // de getText (mesurée : 1-8 ms sur 50 000 lignes à
-                // chaque recalcul de la recherche) ne se paie plus
-                return buffer;
-            }
-
-            @Override
-            public int caret() {
-                return selection.caret();
-            }
-
-            @Override
-            public void revealMatch(int start, int queryLength) {
-                selection.setAnchor(-1);
-                selection.setCaret(Math.min(start + queryLength,
-                        buffer.length()));
-                caretViewport.ensureCaretVisible();
-            }
-
-            @Override
-            public void repaint() {
-                invalidate();
-            }
-        });
-        // LE BALAYEUR AUX BORDS (le composant du découpage — R1) :
-        // le traîné tenu au bord y fait glisser la vue
-        edgeScroller = new ScrollController(new ScrollController.Host() {
-            @Override
-            public boolean isTextDragging() {
-                return touch.isTextDragging();
-            }
-
-            @Override
-            public float fingerY() {
-                return touch.fingerY();
-            }
-
-            @Override
-            public float viewportTop() {
-                return getPaddingTop();
-            }
-
-            @Override
-            public float viewportBottom() {
-                return getHeight() - getPaddingBottom();
-            }
-
-            @Override
-            public float lineHeight() {
-                return lineHeight;
-            }
-
-            @Override
-            public float maxScrollY() {
-                return maxScroll();
-            }
-
-            @Override
-            public float scrollY() {
-                return scrollY;
-            }
-
-            @Override
-            public void setScrollY(float value) {
-                scrollY = value;
-            }
-
-            @Override
-            public void recomputeDrop() {
-                touch.dropAt(caretViewport.offsetNearest(touch.fingerX(), touch.fingerY()));
-            }
-
-            @Override
-            public void repaint() {
-                invalidate();
-            }
-
-            @Override
-            public void postDelayed(Runnable tick, long delayMs) {
-                EditorView.this.postDelayed(tick, delayMs);
-            }
-
-            @Override
-            public void removeCallbacks(Runnable tick) {
-                EditorView.this.removeCallbacks(tick);
-            }
-        });
-        // LE PINCEMENT (la première brique du contrôleur des gestes —
-        // R1) : l'écart des doigts porte le facteur, le milieu le
-        // foyer
-        pinch = new PinchController(new PinchController.Host() {
-            @Override
-            public float textPx() {
-                return textPx;
-            }
-
-            @Override
-            public void applyTextSize(float freshPx) {
-                EditorView.this.applyTextSize(freshPx);
-            }
-
-            @Override
-            public float lineHeight() {
-                return lineHeight;
-            }
-
-            @Override
-            public float charWidth() {
-                return charWidth;
-            }
-
-            @Override
-            public float viewportTop() {
-                return getPaddingTop();
-            }
-
-            @Override
-            public float viewportLeft() {
-                return getPaddingLeft();
-            }
-
-            @Override
-            public float scrollY() {
-                return scrollY;
-            }
-
-            @Override
-            public void setScrollY(float value) {
-                scrollY = value;
-            }
-
-            @Override
-            public float maxScrollY() {
-                return maxScroll();
-            }
-
-            @Override
-            public float scrollX() {
-                return scrollX;
-            }
-
-            @Override
-            public void setScrollX(float value) {
-                scrollX = value;
-            }
-
-            @Override
-            public float maxScrollX() {
-                return EditorView.this.maxScrollX();
-            }
-
-            @Override
-            public void takeFocus() {
-                requestFocus();
-            }
-
-            @Override
-            public void settleGestures() {
-                touch.settle();
-                serverMenus.dismissInfoPopup();
-            }
-
-            @Override
-            public void touchRestartedAt(float x, float y) {
-                touch.restartAt(x, y);
-            }
-
-            @Override
-            public void forgetLastTap() {
-                touch.forgetTap();
-            }
-
-            @Override
-            public void repaint() {
-                invalidate();
-            }
-        });
+        wiring.wire();
     }
 
-    /**
-     * LES PEINTURES : la taille du texte appliquée puis l'encre des
-     * couches (curseur, paires, guides, poignées, loupe, recherche,
-     * surlignage du serveur, inlays).
-     */
-    private void initPaints() {
-        applyTextSize(14.0f * getResources().getDisplayMetrics().scaledDensity);
-        caretPaint.setColor(CARET_COLOR);
-        syncStickyPaints();
-        handlePaint.setStyle(Paint.Style.FILL);
-        handlePaint.setColor(0xE62979FF);
-        handleCorePaint.setStyle(Paint.Style.FILL);
-        handleCorePaint.setColor(0xFFFFFFFF);
-        loupeBorder.setStyle(Paint.Style.STROKE);
-        loupeBorder.setStrokeWidth(dp(1));
-        loupeBorder.setColor(0xFF1B6FE0);
-    }
 
-    /**
-     * LES CARTES : les popups vivantes, leur inscription au registre
-     * des styles et au gestionnaire.
-     */
-    private void initPopups() {
-        infoPopup = new InfoPopup(dp(1));
-        squigglePaint.setStyle(Paint.Style.STROKE);
-        squigglePaint.setStrokeWidth(dp(2) * 0.75f);
-        squigglePaint.setColor(0xFFFF3B30);
-        completionCard = new CompletionCard(dp(1));
-        completionCard.bind(this);
-        signatureCard = new SignatureCard(dp(1));
-        selectionBar = new SelectionBar(dp(1));
-        selectionBar.bind(this);
-        overflowCard = new OverflowCard(dp(1));
-        localHistory = new LocalHistory();
-        historyCard = new HistoryCard(dp(1));
-        historyCard.bind(this);
-        revertCard = new RevertCard(dp(1));
-        revertCard.bind(this);
-        usageCard = new UsageCard(dp(1));
-        usageCard.bind(this);
-        colorPickerCard = new ColorPickerCard(dp(1));
-        diagnosticCard = new DiagnosticCard(dp(1));
-        quickActionCard = new QuickActionCard(dp(1));
-        serverMenus.registerPopupStyleSinks();
-    }
 
-    /**
-     * LE PUPITRE : la gouttière, la minimap, le contrat d'entrée, le
-     * tampon écouté, le padding de gouttière et le focus.
-     */
-    private void initChrome() {
-        serverMenus.registerPopups();
-        gutter = new Gutter(dp(1));
-        popupRegistry.register(gutter::setStyle, null);
-        columns = new GutterColumns(dp(1));
-        // le panneau de la gouttière part à la teinte du fond courant
-        gutter.setPanelColor(themeBackground);
-        // la minimap au bord droit : la carte du document, sa BARRE
-        // d'annulation/rétablissement en tête (la pile y se branche)
-        minimap = new Minimap(dp(1));
-        minimap.setUndoRedoActions(new Minimap.UndoRedoActions() {
-            @Override
-            public boolean canUndo() {
-                return undoStack.canUndo();
-            }
 
-            @Override
-            public boolean canRedo() {
-                return undoStack.canRedo();
-            }
 
-            @Override
-            public void undo() {
-                EditorView.this.undo();
-            }
-
-            @Override
-            public void redo() {
-                EditorView.this.redo();
-            }
-        });
-        inputContract = createInputContract();
-        trackedLineCount = buffer.getLineCount();
-        buffer.addListener(modelListener);
-        // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : le mouvement du curseur est UN ÉVÉNEMENT
-        // — la carte s'y re-filtre à SA survenue, sans attendre une
-        // trame de dessin (le tap, les flèches, la fin d'une édition :
-        // tout passe par la pose du curseur).
-        selection.addListener(selectionSuggestListener);
-        // LE RAPPORT AU CLAVIER : chaque mouvement du
-        // curseur ou de l'ancre se dit au clavier — la sélection et
-        // la région candidates y partent (en fin de message : la
-        // frappe y pose le texte PUIS le curseur, le rapport n'en
-        // paie qu'un)
-        selection.addListener(imeReportListener);
-        // la gouttière resserrée (le retour du terrain : 78 dp y
-        // volaient trop de l'écran) : la colonne des marqueurs
-        // (erreur, avertissement, ampoule — 0 à 22), les numéros
-        // (finissent à -26), l'aperçu @Preview à -32, LA COLONNE DES
-        // PLIS à -16 (le chevron de 12 dp y respire ENTIÈREMENT
-        // DANS le panneau, à deux dp du filet — le retour du
-        // terrain : le filet et son ombre d'élévation mangeaient les
-        // icônes de pli ; l'ombre est morte, la colonne rentre)
-        applyGutterPadding();
-        setFocusable(true);
-        setFocusableInTouchMode(true);
-    }
-
-    /**
-     * Tampon édité par cette vue : un hôte peut y brancher ses propres
-     * écouteurs (ligne d'état, diagnostics).
-     *
-     * @return le tampon, jamais {@code null}
-     */
+    /** Tampon édité par cette vue : un hôte peut y brancher ses propres */
     public TextBuffer getBuffer() {
         return buffer;
     }
 
-    /**
-     * Le corps du texte en unités sp (le pincement le fait vivre —
-     * l'hôte le lit pour sa ligne d'état).
-     *
-     * @return le corps courant en sp
-     */
+    /** Le corps du texte en unités sp (le pincement le fait vivre — */
     public float getTextSizeSp() {
         return textPx / getResources().getDisplayMetrics().scaledDensity;
     }
 
-    /**
-     * Le facteur de zoom de la gouttière (le harnais le lit) : le
-     * corps des numéros suit le pincement — facteur 1 au corps de
-     * repos de 14 sp.
-     *
-     * @return le facteur de zoom courant de la gouttière
-     */
-    public float gutterTextZoom() {
-        return gutter.textZoom();
-    }
 
-    /**
-     * Pose le corps du texte en unités sp : la métrique se recalcule
-     * (la hauteur de ligne, la chasse), les plans de rendu se rangent
-     * (les abscisses y sont cuites), le défilement se borne — la ligne
-     * au milieu de l'écran y demeure (le zoom ne saute pas la lecture).
-     *
-     * @param sizeSp le corps voulu en sp (les bornes le serront)
-     */
+    /** Pose le corps du texte en unités sp : la métrique se recalcule */
     public void setTextSizeSp(float sizeSp) {
         float scaledDensity = getResources().getDisplayMetrics().scaledDensity;
         float centerLine = (getHeight() / 2.0f - getPaddingTop() + scrollY) / lineHeight;
-        applyTextSize(sizeSp * scaledDensity);
+        textGauge.applyTextSize(sizeSp * scaledDensity);
         scrollY = clampToRange(centerLine * lineHeight - (getHeight() / 2.0f - getPaddingTop()),
                 0.0f, maxScroll());
         // la largeur se reborne aussi (le corps qui revient resserre
@@ -1855,117 +951,22 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Les bornes du pincement en sp (l'hôte resserre ou les lâche —
-     * le corps courant s'y recale s'il en sort).
-     *
-     * @param minSp la borne basse en sp
-     * @param maxSp la borne haute en sp
-     */
-    public void setZoomBoundsSp(float minSp, float maxSp) {
-        float lo = Math.min(minSp, maxSp);
-        float hi = Math.max(minSp, maxSp);
-        minTextSp = Math.max(4.0f, lo);
-        maxTextSp = Math.max(minTextSp, hi);
-        applyTextSize(textPx);
-    }
 
-    /**
-     * La borne basse du pincement en sp.
-     *
-     * @return la borne basse
-     */
-    public float minZoomSp() {
-        return minTextSp;
-    }
 
-    /**
-     * La borne haute du pincement en sp.
-     *
-     * @return la borne haute
-     */
-    public float maxZoomSp() {
-        return maxTextSp;
-    }
 
-    /**
-     * Le corps se recalcule : la peinture le porte, les métriques se
-     * relisent (la chasse du monospace, la hauteur de ligne, le filet
-     * du curseur), les plans de rendu se rangent (les abscisses y sont
-     * cuites à la chasse d'avant), le défilement se borne. Le corps
-     * vit borné — le pincement n'en sort jamais, l'hôte non plus.
-     *
-     * @param freshPx le corps voulu en pixels
-     */
-    private void applyTextSize(float freshPx) {
-        float scaledDensity = getResources().getDisplayMetrics().scaledDensity;
-        float clamped = clampToRange(freshPx, minTextSp * scaledDensity, maxTextSp * scaledDensity);
-        if (clamped == textPx) {
-            return;
-        }
-        textPx = clamped;
-        // le peintre suit le corps (le pinceau partagé y gagne sa
-        // taille, le placeholder la sienne, le fantôme la sienne)
-        painter.applyTextSize(clamped);
-        body.applyInlayTextSize(clamped);
-        ghostPaint.setTextSize(clamped);
-        // la gouttière suit le zoom : les numéros s'agrandissent au
-        // pincement comme le corps (le facteur porte le corps courant
-        // sur le corps de repos de 14 sp)
-        if (gutter != null) {
-            gutter.setTextZoom(clamped / (14.0f * scaledDensity));
-        }
-        fontMetrics = textPaint.getFontMetrics();
-        charWidth = textPaint.measureText("M");
-        lineHeight = (float) Math.ceil(fontMetrics.bottom - fontMetrics.top) + dp(2);
-        caretWidth = dp(2);
-        // les mesures NEUVES nourrissent la géométrie extraite ET le
-        // peintre (après la mesure, pas avant : ils liraient les
-        // anciennes)
-        painter.applyMeasures(charWidth, fontMetrics.ascent,
-                fontMetrics.descent);
-        syncLayoutMetrics();
-        odometer.invalidatePlans();
-        scrollY = clampToRange(scrollY, 0.0f, maxScroll());
-        scrollX = clampToRange(scrollX, 0.0f, maxScrollX());
-        invalidate();
-    }
 
-    /**
-     * Le pincement s'engage : tout geste en cours se range (la
-     * poignée se lâche, la sélection reste posée, le traîné se
-     * range), les doigts deviennent le zoom — l'écart des deux doigts
-     * portera le facteur, leur milieu le foyer.
-     *
-     * @param event l'événement du doigt qui s'ajoute
-     */
     void engagePinch(MotionEvent event) {
         pinch.engage(pinchSpan(event),
                 (event.getX(0) + event.getX(1)) / 2.0f,
                 (event.getY(0) + event.getY(1)) / 2.0f);
     }
 
-    /**
-     * Le pincement vit : l'écart des doigts porte le facteur (le
-     * corps du départ l'attend), la ligne sous le foyer du départ
-     * demeure sous le foyer courant — le texte ne fuit pas sous les
-     * doigts, il y reste.
-     *
-     * @param event l'événement des doigts qui bougent
-     */
     void pinchMove(MotionEvent event) {
         pinch.move(pinchSpan(event),
                 (event.getX(0) + event.getX(1)) / 2.0f,
                 (event.getY(0) + event.getY(1)) / 2.0f);
     }
 
-    /**
-     * Le pincement se dénoue : un doigt s'en va, l'autre peut
-     * glisser — son appui repart de sa position vivante (le
-     * défilement n'y saute pas).
-     *
-     * @param event l'événement du doigt qui s'en va
-     */
     void endPinch(MotionEvent event) {
         int staying = 1 - event.getActionIndex();
         if (staying >= 0 && staying < event.getPointerCount()) {
@@ -1975,12 +976,6 @@ public final class EditorView extends View {
         }
     }
 
-    /**
-     * L'écart des deux premiers doigts de l'événement.
-     *
-     * @param event l'événement à deux doigts
-     * @return la distance en pixels (0 : un seul doigt)
-     */
     private static float pinchSpan(MotionEvent event) {
         if (event.getPointerCount() < 2) {
             return 0.0f;
@@ -1990,170 +985,73 @@ public final class EditorView extends View {
         return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
-    /**
-     * Document de coloration de la vue : le panneau de diagnostic y
-     * lit ses mesures.
-     *
-     * @return le moteur de coloration, jamais {@code null}
-     */
+    /** Document de coloration de la vue : le panneau de diagnostic y */
     public SyntaxDocument getSyntaxDocument() {
         return documents.syntax();
     }
 
-    /**
-     * Structure d'appariement de la vue (L2) : le panneau y lit la
-     * profondeur et les rompus.
-     *
-     * @return l'analyseur tolérant, jamais {@code null}
-     */
+    /** Structure d'appariement de la vue (L2) : le panneau y lit la */
     public StructureDocument getStructureDocument() {
         return documents.structure();
     }
 
-    /**
-     * Ligne du curseur (le panneau structure y lit sa profondeur).
-     *
-     * @return l'indice de la ligne du curseur
-     */
+    /** Ligne du curseur (le panneau structure y lit sa profondeur). */
     public int caretLine() {
         return buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
     }
 
-    /**
-     * Le défilement vertical courant (px) — l'hôte y lit la fenêtre
-     * de lecture (une barre d'état, sa propre carte du document) ;
-     * l'état de document (A3) le transporte.
-     *
-     * @return le défilement, positif quand le texte descend
-     */
+    /** Le défilement vertical courant (px) — l'hôte y lit la fenêtre */
     public float scrollY() {
         return scrollY;
     }
 
-    /**
-     * Le défilement horizontal courant (px) — l'hôte y lit la fenêtre
-     * latérale de lecture (ses repères de toucher, une barre d'état) ;
-     * le harnais y éprouve la géométrie des poignées (la bulle peinte
-     * et la zone de saisie coïncident en tout point du défilement).
-     *
-     * @return le défilement, positif quand le texte fuit à gauche
-     */
+    /** Le défilement horizontal courant (px) — l'hôte y lit la fenêtre */
     public float scrollX() {
         return scrollX;
     }
 
-
-    /**
-     * Branche UN écouteur des mouvements du curseur SANS ranger les
-     * autres (la façade du serveur de langage vit à
-     * côté de l'hôte — le chemin de symboles, le fil d'Ariane y
-     * suivent le curseur sans se marcher dessus).
-     *
-     * @param listener l'écouteur, jamais null
-     */
+    /** Branche UN écouteur des mouvements du curseur SANS ranger les */
     public void addSelectionListener(SelectionState.Listener listener) {
         selection.addListener(listener);
     }
 
-    /**
-     * Range un écouteur des mouvements du curseur.
-     *
-     * @param listener l'écouteur parti
-     */
+    /** Range un écouteur des mouvements du curseur. */
     public void removeSelectionListener(SelectionState.Listener listener) {
         selection.removeListener(listener);
     }
 
-    /**
-     * La carte de diagnostic (les erreurs et avertissements d'une
-     * ligne — le harnais la lit).
-     *
-     * @return la carte, jamais null
-     */
     public DiagnosticCard diagnosticCard() {
         return diagnosticCard;
     }
 
-    /**
-     * La carte de retour git (le harnais y lit l'état de la carte
-     * de restauration de l'étirement touché à la bande).
-     *
-     * @return la carte, jamais null
-     */
     public RevertCard revertCard() {
         return revertCard;
     }
 
-    /**
-     * La carte d'actions rapides (l'ampoule de la gouttière — le
-     * harnais la lit).
-     *
-     * @return la carte, jamais null
-     */
     public QuickActionCard quickActionCard() {
         return quickActionCard;
     }
 
-    /**
-     * Le fournisseur de diagnostics de l'hôte : l'application
-     * porteuse (le serveur de langage) y monte les erreurs et les
-     * avertissements d'une ligne — la carte de diagnostic les lit au
-     * toucher, le marqueur de la gouttière en vit.
-     *
-     * @param provider le fournisseur, null pour le ranger
-     */
+    /** Le fournisseur de diagnostics de l'hôte : l'application */
     public void setDiagnosticProvider(DiagnosticProvider provider) {
         diagnosticProvider = provider;
         invalidate();
     }
 
-    /**
-     * Le fournisseur d'actions rapides de l'hôte : l'application
-     * porteuse y pose ses intentions — l'ampoule de la gouttière
-     * les porte avec celles de l'éditeur.
-     *
-     * @param provider le fournisseur, null pour le ranger
-     */
+    /** Le fournisseur d'actions rapides de l'hôte : l'application */
     public void setQuickActionProvider(QuickActionProvider provider) {
         quickActionProvider = provider;
         quickActionsRevision = -1;
         invalidate();
     }
 
-    /**
-     * Le fournisseur d'actions rapides du SERVEUR DE LANGAGE : la
-     * façade du serveur y pose les fonctions du protocole (l'aller-à
-     * la définition, les références, le renommage, le formatage, les
-     * corrections rapides) — l'ampoule les porte APRÈS celles de
-     * l'hôte : les intentions de l'éditeur et de l'hôte se lisent
-     * d'abord, les fonctions du serveur ensuite (la façade y veut,
-     * l'hôte n'a RIEN à câbler — le second slot, pas la place de
-     * l'hôte).
-     *
-     * @param provider le fournisseur du serveur, null pour le ranger
-     */
     public void setServerQuickActionProvider(QuickActionProvider provider) {
         serverQuickActionProvider = provider;
         quickActionsRevision = -1;
         invalidate();
     }
 
-    /**
-     * Le fournisseur de L'ASSISTANT de l'hôte (B2) : la vue ne
-     * connaît AUCUNE intelligence artificielle — elle connaît un
-     * fournisseur d'entrées comme les autres (l'ampoule y porte
-     * les siennes APRÈS celles du serveur, l'étage des correctifs
-     * de la carte de diagnostic les y rallonge). La façade de
-     * l'assistant ({@code AiAssistant}) y implémente le contrat :
-     * elle décide seule ce qui se propose (les tâches que le
-     * moteur de l'hôte accepte, la politique de ses documents), la
-     * vue n'y teste rien.
-     *
-     * <p>Les rangées de l'étage des correctifs reçoivent la plage
-     * du premier diagnostic LOCAL de la ligne quand elle se connaît
-     * (-1 sinon — le correctif de l'assistant exige une plage
-     * vraie, l'explication vit du message seul).</p>
-     */
+    /** Le fournisseur de l'assistant (l'attente, la réponse). */
     public interface AssistantProvider {
 
         /**
@@ -2185,14 +1083,7 @@ public final class EditorView extends View {
                 String message, int start, int end);
     }
 
-    /**
-     * L'écouteur des suggestions du TEXTE FANTÔME (B4) : la vue y
-     * pose sa question quand la temporisation de la frappe échut
-     * (le caret et la révision du départ y voyagent) ; l'écouteur
-     * qui décline rend faux (le fantôme se range — un moteur qui ne
-     * déclare pas INLINE_COMPLETION n'est jamais interrogé deux
-     * fois).
-     */
+    /** L'écouteur du fantôme (sa naissance, sa mort). */
     public interface GhostListener {
 
         /**
@@ -2210,10 +1101,7 @@ public final class EditorView extends View {
         void ghostCancel();
     }
 
-    /**
-     * Le fournisseur de diagnostics de l'hôte — les erreurs et les
-     * avertissements d'une ligne, à la sévérité près.
-     */
+    /** Le fournisseur des diagnostics du document. */
     public interface DiagnosticProvider {
 
         /**
@@ -2239,10 +1127,7 @@ public final class EditorView extends View {
         }
     }
 
-    /**
-     * Le fournisseur d'actions rapides de l'hôte — ses intentions à
-     * une ligne.
-     */
+    /** Le fournisseur des actions rapides de la ligne. */
     public interface QuickActionProvider {
 
         /**
@@ -2255,83 +1140,18 @@ public final class EditorView extends View {
         List<QuickActionCard.Entry> quickActionsAt(int line, int column);
     }
 
-    /** Le caractère à un décalage (0 : hors bornes — l'édition d'avant a pu le tuer). */
     private char safeCharAt(int offset) {
         return offset >= 0 && offset < buffer.length()
                 ? buffer.charAt(offset) : 0;
     }
 
-    /**
-     * Libère le throttle de l'analyse : la passe qui suit la trame
-     * prochaine repart aussitôt — un CORRECTIF exécuté doit guérir
-     * SOUS LES YEUX (le souligné meurt, le marqueur disparaît), pas
-     * 300 ms plus tard.
-     */
     void releaseAnalysisThrottle() {
         lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
     }
 
-    /** Le plafond de lignes que « problème suivant » parcourt (le geste reste immédiat). */
     static final int NEXT_DIAGNOSTIC_SCAN = 4000;
 
-    /**
-     * Pose la pastille du diagnostic sur le mot diagnostiqué visé par le
-     * tap (B4) : l'ampoule vit trois secondes AU-DESSUS DU MOT (le
-     * retour du terrain à la leçon de la référence : la gouttière
-     * porte déjà LE marqueur du diagnostic — la pastille n'y parle
-     * plus de la ligne, elle parle du mot), elle se centre sur le
-     * PREMIER CARACTÈRE de la plage diagnostiquée, et elle NAÎT par
-     * le ressort (le pop : l'échelle part de la moitié, ancrée à la
-     * ligne). Le tap suivant sur elle ouvre la carte. Un offset sans
-     * diagnostic range la pastille vivante (le geste a déplacé
-     * l'attention).
-     *
-     * @param offset l'offset visé par le doigt
-     */
-    void offerDiagnosticBadge(int offset) {
-        int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
-        int lineStart = buffer.getLineStart(line);
-        // la colonne du MOT : le PREMIER caractère de la plage du
-        // diagnostic couvrant l'offset (la pastille s'y centre — le
-        // doigt touche le souligné N'IMPORTE OÙ, la pastille parle du
-        // mot entier) ; le fournisseur de l'hôte ne dit pas sa plage —
-        // la colonne tapée y tient lieu de mot
-        int column = -1;
-        if (diagnostics != null && analysisRevision == buffer.getRevision()) {
-            for (DiagnosticsDocument.Diagnostic diagnostic
-                    : diagnostics.betweenLines(line, line)) {
-                if (diagnostic.start() <= offset && offset < diagnostic.end()) {
-                    column = Math.max(diagnostic.start(), lineStart) - lineStart;
-                    break;
-                }
-            }
-        }
-        if (column < 0 && diagnosticProvider != null
-                && diagnosticProvider.diagnosticCovers(line,
-                        offset - lineStart)) {
-            column = Math.min(offset, buffer.getLineEnd(line)) - lineStart;
-        }
-        if (column >= 0) {
-            diagnosticBadgeLine = line;
-            diagnosticBadgeColumn = column;
-            diagnosticBadgeUntilNanos = System.nanoTime()
-                    + BADGE_LIFETIME_NANOS;
-            badgePop.born();
-            postDelayed(this::invalidate, BADGE_LIFETIME_MS + 50);
-        } else {
-            diagnosticBadgeLine = -1;
-            badgePop.reset();
-        }
-    }
 
-    /**
-     * Range la pastille du diagnostic (A1) : le changement de
-     * document la laisse sinon vivre trois secondes dans le texte
-     * NEUF, tapable, ancrée à la ligne d'un autre document — la
-     * carte qu'elle y ouvrirait parlerait de ce document-là. Toute
-     * édition la range pareillement (l'édition déplace les lignes
-     * et les colonnes : l'ancre ne désigne plus son mot).
-     */
     public void dismissDiagnosticBadge() {
         if (diagnosticBadgeLine < 0) {
             return;
@@ -2341,57 +1161,15 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * La paire d'appariement du curseur (L2) : la dernière calculée au
-     * dessin — le harnais s'en sert pour vérifier la marche.
-     *
-     * @return la paire, ou {@code null} si aucun signe adjacent
-     */
     public StructureDocument.BracketPair bracketPair() {
         return bracketPair;
     }
 
-    /**
-     * La portée du curseur (L2) : la dernière calculée au dessin — le
-     * harnais la vérifie depuis le tampon.
-     *
-     * @return la plage du bloc englobant, ou {@code null} au niveau racine
-     */
     public StructureDocument.BlockRange scopeRange() {
         return scopeRange;
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-    /**
-     * OUVRE UN DOCUMENT D'UN SEUL TRAIT (la demande du terrain :
-     * « trop de méthodes dans le sample qui devraient être dans
-     * l'éditeur — l'intégration doit être facile ») : le langage et
-     * le texte se posent, les EXTRAITS DU LANGAGE s'inscrivent au
-     * registre (le squelette au caret — « l'hôte y vit », dit le
-     * rapport des popups, mais le STANDARD y vit aussi : le porteur
-     * n'inscrit que ses propres extraits PAR-DESSUS), le document
-     * s'enregistre aux FICHIERS RÉCENTS (la carte des récents y le
-     * rouvre au doigt — le porteur dit comment).
-     *
-     * @param language     le langage du document, {@code null} toléré (la
-     *                     famille neutre le remplace)
-     * @param text         le texte du document, {@code null} toléré (vide)
-     * @param documentName le nom du document (l'étiquette du récent)
-     * @param reopen       la réouverture du document (le récent y
-     *                     part), null pour nul récent
-     */
+    /** OUVRE UN DOCUMENT D'UN SEUL TRAIT (la demande du terrain : */
     public void openDocument(LanguageSyntax language, String text,
             String documentName, Runnable reopen) {
         LanguageSyntax served = documents.switchTo(language, text);
@@ -2406,37 +1184,12 @@ public final class EditorView extends View {
         }
     }
 
-    /**
-     * Change de langage : le texte est remplacé (une transaction, donc
-     * annulable) et un nouveau document de coloration s'ouvre — le
-     * haut du document s'affiche, le remplissage repart.
-     *
-     * <p>LA FRONTIÈRE : une langue {@code null} sert la
-     * famille neutre ({@link Languages#PLAIN}) et un texte {@code null}
-     * devient vide — l'ouverture d'un document inconnu ne crashe
-     * JAMAIS l'atelier (la recette de la référence : la langue null
-     * devient l'EmptyLanguage à la frontière, jamais la NPE au cœur
-     * du moteur).</p>
-     *
-     * @param language descripteur du langage, {@code null} toléré (la
-     *                 famille neutre le remplace)
-     * @param text     texte du document, {@code null} toléré (vide)
-     */
+    /** Change de langage : le texte est remplacé (une transaction, donc */
     public void setLanguage(LanguageSyntax language, String text) {
         documents.switchTo(language, text);
     }
 
-    /**
-     * LA REMISE À ZÉRO TRANSITOIRE (T4 du prompt onglets) : ce qui
-     * ne survit PAS au changement de document — la composition du
-     * clavier (ses offsets parlaient de l'ancien texte), la poignée
-     * de sélection traînée, le texte fantôme, les minuteries de la
-     * pastille de diagnostic et de la complétion (le prompt problème
-     * 2 : aucune minuterie ne survit au changement), le drapeau de
-     * frappe et son mot, le nom de document en attente. Ce que
-     * {@code popups.contextLost()} range déjà (les cartes et la
-     * popup d'info) n'y figure pas.
-     */
+    /** LA REMISE À ZÉRO TRANSITOIRE (T4 du prompt onglets) : ce qui */
     void resetTransientUi() {
         imeReporter.clearComposing();
         touch.releaseHandle();
@@ -2451,13 +1204,6 @@ public final class EditorView extends View {
         suggestionController.forgetPendingDocumentation();
     }
 
-    /**
-     * La réouverture du même document : le lexage, l'analyse et les
-     * plans cuits restent (le texte n'a pas bougé) — la sélection, la
-     * recherche, la popup, les plis, l'historique à défaire et le
-     * défilement repartent, comme à toute ouverture. Le fond, s'il
-     * court encore, continue : il remplit déjà ce document.
-     */
     void reopenSameDocument() {
         selection.setAnchor(-1);
         touch.releaseHandle();
@@ -2483,87 +1229,35 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * T6 DU PROMPT ONGLETS — RÉACTIVER L'ONGLET COURANT SANS LE
-     * RÉINITIALISER. L'hôte à onglets rappelle l'onglet VIVANT (le
-     * tap sur l'onglet déjà affiché, le retour de l'hôte) : rien ne
-     * doit repartir — ni l'annulation, ni le défilement, ni les
-     * plis, ni le caret, ni la sélection. Seul l'état TRANSITOIRE se
-     * range (resetTransientUi : la composition du clavier, les
-     * minuteries, le fantôme, le drapeau de complétion) et le
-     * contexte des popups (les cartes d'avant ne parlent plus du
-     * texte d'à présent). La différence avec openDocument : ouvrir
-     * LE MÊME texte par openDocument repart de zéro (annulation,
-     * plis, défilement — « ouvrir à neuf le même texte ») ;
-     * activateDocument garde TOUT (« revenir à l'onglet vivant »).
-     */
+    /** T6 DU PROMPT ONGLETS — RÉACTIVER L'ONGLET COURANT SANS LE */
     public void activateDocument() {
         resetTransientUi();
         popups.contextLost();
         invalidate();
     }
 
-    /**
-     * L'identité du document courant côté hôte (A3) : ce que
-     * {@link #setHostDocument(Object)} a posé ou ce que
-     * {@link #restoreState(DocumentState)} a rendu — null si l'hôte
-     * n'en pose pas.
-     *
-     * @return l'identité de l'hôte, possiblement null
-     */
+    /** L'identité du document courant côté hôte (A3) : ce que */
     public Object hostDocument() {
         return hostDocument;
     }
 
-    /**
-     * Pose l'identité du document courant côté hôte (A3) : un objet
-     * opaque (un URI, une clé de base) — la vue ne l'interprète
-     * jamais, {@link #saveState()} le transporte et
-     * {@link #restoreState(DocumentState)} le rend.
-     *
-     * @param identity l'identité de l'hôte, null permise
-     */
+    /** Pose l'identité du document courant côté hôte (A3) : un objet */
     public void setHostDocument(Object identity) {
         hostDocument = identity;
     }
 
-    /**
-     * Pose l'écouteur du CHANGEMENT de document (A4) : il court à
-     * toute ouverture — l'autre texte comme la réouverture du même
-     * (les deux perdent le contexte). La façade du serveur de
-     * langage y branche la péremption de ses réponses en vol.
-     *
-     * @param listener l'écouteur, null pour le ranger
-     */
+    /** Pose l'écouteur du CHANGEMENT de document (A4) : il court à */
     public void setDocumentChangeListener(Runnable listener) {
         documentChangeListener = listener;
     }
 
-    /** Le document vient de changer : l'écouteur y court (nul s'il
-     * n'en vit pas). */
     void tellDocumentChanged() {
         if (documentChangeListener != null) {
             documentChangeListener.run();
         }
     }
 
-    /**
-     * L'état d'un document ouvert (A3) : ce qu'un hôte à onglets
-     * sauvegarde d'un onglet avant d'en ouvrir un autre. Immuable —
-     * l'aller-retour {@link #saveState()}/{@link #restoreState(DocumentState)}
-     * le porte tel quel.
-     *
-     * @param language     le langage du document, jamais {@code null}
-     * @param text         le texte du document (vide si nul)
-     * @param caret        l'offset du curseur
-     * @param anchor       l'ancre de la sélection (-1 : aucune)
-     * @param scrollX      le défilement horizontal (px)
-     * @param scrollY      le défilement vertical (px)
-     * @param foldedLines  les en-têtes repliés, triés (vide si nuls)
-     * @param history      l'historique d'annulation (vide si nul)
-     * @param hostDocument l'identité du document côté hôte, opaque
-     *                     pour la vue (null permise)
-     */
+    /** L'état d'un document ouvert (A3) : ce qu'un hôte à onglets */
     public record DocumentState(LanguageSyntax language, String text,
             int caret, int anchor, float scrollX, float scrollY,
             List<Integer> foldedLines, UndoStack.History history,
@@ -2581,13 +1275,7 @@ public final class EditorView extends View {
         }
     }
 
-    /**
-     * Change de thème à chaud : aucune retokenisation, les jetons
-     * portent des portées, la couleur se résout au dessin.
-     *
-     * @param newTheme     thème résolu, jamais {@code null}
-     * @param newBackground couleur ARGB du fond
-     */
+    /** Change de thème à chaud : aucune retokenisation, les jetons */
     public void applyTheme(SyntaxTheme newTheme, int newBackground) {
         int luminance = ((newBackground >>> 16) & 0xFF) * 30
                 + ((newBackground >>> 8) & 0xFF) * 59
@@ -2624,19 +1312,12 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Pile d'annulation de la vue : les boutons de l'hôte l'appellent.
-     *
-     * @return la pile, jamais {@code null}
-     */
+    /** Pile d'annulation de la vue : les boutons de l'hôte l'appellent. */
     public UndoStack getUndoStack() {
         return undoStack;
     }
 
-    /**
-     * Annule la dernière unité (le bouton de l'hôte y passe : le geste
-     * porte son étiquette à l'historique local).
-     */
+    /** Annule la dernière unité (le bouton de l'hôte y passe : le geste */
     public void undo() {
         pendingEditLabel = "annulation";
         undoStack.undo();
@@ -2649,10 +1330,7 @@ public final class EditorView extends View {
         imeReporter.restartInputForNewDocument();
     }
 
-    /**
-     * Rétablit la dernière unité annulée (le bouton de l'hôte y passe :
-     * le geste porte son étiquette à l'historique local).
-     */
+    /** Rétablit la dernière unité annulée (le bouton de l'hôte y passe : */
     public void redo() {
         pendingEditLabel = "rétablissement";
         undoStack.redo();
@@ -2662,42 +1340,22 @@ public final class EditorView extends View {
         imeReporter.restartInputForNewDocument();
     }
 
-    /**
-     * Offset du curseur, en unités de code UTF-16.
-     *
-     * @return la position du curseur dans le texte
-     */
+    /** Offset du curseur, en unités de code UTF-16. */
     public int getCaretOffset() {
         return selection.caret();
     }
 
-    /**
-     * La largeur d'un glyphe de la police à espacement fixe (l'hôte
-     * calcule ses propres repères de toucher avec).
-     *
-     * @return la largeur de « M » en pixels
-     */
+    /** La largeur d'un glyphe de la police à espacement fixe (l'hôte */
     public float charWidth() {
         return charWidth;
     }
 
-    /**
-     * La minimap vit-elle à l'écran (la carte du document au bord
-     * droit et sa colonne de pastilles).
-     *
-     * @return vrai si la minimap se dessine
-     */
+    /** La minimap vit-elle à l'écran (la carte du document au bord */
     public boolean isMinimapEnabled() {
         return minimapEnabled;
     }
 
-    /**
-     * La minimap se pose ou se retire (l'hôte décide — un écran
-     * étroit s'en passe, la zone rend son espace au texte). Le retrait
-     * ne touche ni le tampon ni la coloration.
-     *
-     * @param enabled vrai pour dessiner la minimap
-     */
+    /** La minimap se pose ou se retire (l'hôte décide — un écran */
     public void setMinimapEnabled(boolean enabled) {
         if (minimapEnabled == enabled) {
             return;
@@ -2706,26 +1364,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Le texte de RÉFÉRENCE des barres de changement : ce que le
-     * document disait quand l'hôte l'a pris en charge (le dernier
-     * dépôt chez un hôte qui en connaît un — le texte à l'ouverture
-     * chez un autre). L'hôte le pose à l'ouverture du fichier et le
-     * RE-pose à chaque état qui change la référence (un dépôt posé,
-     * une branche changée) ; {@code null} les retire. La référence
-     * MEURT avec son document : l'ouverture d'un autre document la
-     * range (l'hôte la repose après l'ouverture).
-     *
-     * <p>Les barres vivent à la frappe : le diff court un moment
-     * après la PAUSE (rien ne recourt à chaque caractère — la
-     * hauteur suit la mise en page, les plis compactent), au fil de
-     * la trame, borné par la porte du hors normes (un document
-     * démesuré ne diff jamais) et le plafond de recherche (un
-     * intervalle démesuré se dit remplacé d'une traite). Hors
-     * référence, rien ne se peint.</p>
-     *
-     * @param base le texte de référence, {@code null} pour retirer les barres
-     */
+    /** Le texte de RÉFÉRENCE des barres de changement : ce que le */
     public void setChangeBase(String base) {
         if (java.util.Objects.equals(base, changeBase)) {
             return;
@@ -2740,18 +1379,7 @@ public final class EditorView extends View {
         post(changeRecompute);
     }
 
-    /**
-     * LE FOURNISSEUR DE BLAMES de l'hôte : le récit du dépôt se lit
-     * à la fin de la ligne du caret, au REPOS du curseur (450 ms —
-     * la marche du code ne le fait pas clignoter). Une ligne DANS un
-     * étirement de changement n'a pas de ligne sous elle : le « non
-     * déposé » s'y lit. La référence des barres porte la
-     * correspondance — sans elle (ou sans fournisseur), aucun blame
-     * en ligne.
-     *
-     * @param provider le fournisseur (une ligne de la référence y
-     *                 dit son texte), null pour ranger le récit
-     */
+    /** LE FOURNISSEUR DE BLAMES de l'hôte : le récit du dépôt se lit */
     public void setBlameProvider(BlameProvider provider) {
         blameProvider = provider;
         removeCallbacks(blameRest);
@@ -2760,36 +1388,17 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Le nombre d'étirements changés contre la référence — la lecture
-     * de l'hôte (un état peut y dire ses modifications).
-     *
-     * @return le compte des étirements, zéro sans référence
-     */
     public int changeStretchCount() {
         return changeStretches.size();
     }
 
-    /** L'écouteur de la flèche d'exécution d'un test (l'hôte y lance le sien). */
     TestLineListener testLineListener;
 
-    /**
-     * L'écouteur du tap sur la flèche d'exécution d'un test : la
-     * gouttière pose la flèche à la ligne de l'annotation de test,
-     * le tap y dit la ligne à l'hôte — l'hôte qui n'en veut pas n'y
-     * branche rien, la flèche demeure une indication muette.
-     *
-     * @param listener l'écouteur, {@code null} pour rien
-     */
     public void setTestLineListener(TestLineListener listener) {
         testLineListener = listener;
     }
 
-    /**
-     * L'écouteur du tap sur la flèche d'exécution d'un test : la
-     * ligne de l'annotation touchée y voyage (l'hôte y lance le test
-     * qu'il connaît — Pigma n'en exécute aucun, il décore).
-     */
+    /** L'écouteur de la ligne d'aperçu de test. */
     public interface TestLineListener {
 
         /**
@@ -2800,10 +1409,6 @@ public final class EditorView extends View {
         void onTestLineTapped(int line);
     }
 
-    /**
-     * Arme le recalcul différé des étirements : la PAUSE de frappe
-     * seule le déclenche (le doigt qui court ne paie pas de diff).
-     */
     private void scheduleChangeRecompute() {
         removeCallbacks(changeRecompute);
         if (changeBase != null) {
@@ -2811,17 +1416,6 @@ public final class EditorView extends View {
         }
     }
 
-    /**
-     * Recalcule les étirements contre la référence : la pause de
-     * frappe y prend le texte ET la révision (au fil de la trame),
-     * le DIFF court au fil d'arrière-plan (mesuré : 5-25 ms sur
-     * 50 000 lignes au fil de la trame — un à deux cadres de retard
-     * y vivaient) ; la publication ne rend que si la révision n'a
-     * pas bougé (la frappe suivante l'invalide : la publication
-     * s'annule, la pause suivante remettra le couvert). Les portes
-     * restent (le hors normes ne diff pas, l'intervalle démesuré se
-     * dit remplacé).
-     */
     private void recomputeChangeStretches() {
         if (changeBase == null || buffer == null
                 || buffer.length() > CHANGE_MAX_CHARS
@@ -2849,14 +1443,6 @@ public final class EditorView extends View {
         });
     }
 
-    /**
-     * L'étirement qui vit à une ligne : celui qui la COUVRE (sa plage
-     * neuve l'enserre), ou la suppression qui y naît (sa plage neuve
-     * y est vide — le chevron vit à la frontière).
-     *
-     * @param line l'indice de la ligne
-     * @return l'étirement, null quand la ligne ne change pas
-     */
     LineChange changeStretchAt(int line) {
         for (LineChange change : changeStretches) {
             if (change.newStart() <= line && line < change.newEnd()) {
@@ -2869,12 +1455,6 @@ public final class EditorView extends View {
         return null;
     }
 
-    /**
-     * Les anciennes lignes d'un étirement, jointes : chaque ligne y
-     * porte son saut (le remplacement tombe entre deux débuts de
-     * ligne) — ou chaque saut PRÉCÈDE sa ligne quand les lignes
-     * reviennent à la toute fin du document.
-     */
     String oldLinesJoined(String[] baseLines, LineChange change,
             boolean leading) {
         StringBuilder out = new StringBuilder();
@@ -2889,26 +1469,12 @@ public final class EditorView extends View {
         return out.toString();
     }
 
-    /**
-     * Les numéros de ligne se dessinent-ils dans la gouttière ?
-     *
-     * @return vrai si la numérotation vit au panneau
-     */
+    /** Les numéros de ligne se dessinent-ils dans la gouttière ? */
     public boolean isLineNumbersEnabled() {
         return lineNumbersEnabled;
     }
 
-    /**
-     * La numérotation de la gouttière se pose ou se retire (le
-     * réglage de l'hôte — l'écran étroit y rend vingt dp au texte).
-     * Les MARQUEURS y restent (l'erreur, l'ampoule, le point d'arrêt),
-     * les PLIS y restent (le chevron et son filet) : seule la colonne
-     * des numéros meurt — le double-tap qui y posait le point d'arrêt
-     * part avec elle (le panneau sans numéros n'offre plus rien à
-     * toucher là).
-     *
-     * @param enabled vrai pour dessiner les numéros de ligne
-     */
+    /** La numérotation de la gouttière se pose ou se retire (le */
     public void setLineNumbersEnabled(boolean enabled) {
         if (lineNumbersEnabled == enabled) {
             return;
@@ -2918,39 +1484,17 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * La hauteur d'une ligne de texte (marge comprise) — l'hôte et
-     * le harnais d'intégration y calculent les ordonnées de contact
-     * depuis la géométrie RÉELLE de la police du cadre.
-     *
-     * @return la hauteur de ligne en pixels
-     */
+    /** La hauteur d'une ligne de texte (marge comprise) — l'hôte et */
     public float lineHeight() {
         return lineHeight;
     }
 
-    /**
-     * Les colonnes par niveau d'indentation (les guides de L2 y
-     * vivent, le formatage du serveur y règle ses tabulations).
-     *
-     * @return les colonnes d'un niveau d'indentation
-     */
+    /** Les colonnes par niveau d'indentation (les guides de L2 y */
     public int tabSize() {
         return tabColumns;
     }
 
-    /**
-     * Les colonnes d'un niveau de tabulation se posent (le réglage
-     * de l'hôte — son écran de préférences y vit) : les guides de
-     * L2 s'y réalignent à la trame suivante (la table se rebâtit à
-     * chaque dessin, le taquet y entre vivant), le formatage du
-     * serveur y règle ses tabulations, le compte y reste LISIBLE
-     * (les bornes tiennent le taquet dans le corps du texte). La
-     * valeur hors bornes s'y resserre, pas d'exception — un réglage
-     * importé ou restauré n'y casse jamais le dessin.
-     *
-     * @param columns les colonnes d'un niveau de tabulation
-     */
+    /** Les colonnes d'un niveau de tabulation se posent (le réglage */
     public void setTabSize(int columns) {
         int clamped = Math.max(MIN_TAB_COLUMNS,
                 Math.min(MAX_TAB_COLUMNS, columns));
@@ -2961,41 +1505,22 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Une sélection est-elle en cours (l'ancre et le curseur
-     * désignent des positions différentes) ?
-     *
-     * @return vrai si du texte est sélectionné
-     */
+    /** Une sélection est-elle en cours (l'ancre et le curseur */
     public boolean hasSelection() {
         return selection.hasSelection();
     }
 
-    /**
-     * Le début de la sélection, en unités de code UTF-16.
-     *
-     * @return la plus petite des deux bornes, ou la position du
-     *         curseur sans sélection
-     */
+    /** Le début de la sélection, en unités de code UTF-16. */
     public int selectionStart() {
         return selection.start();
     }
 
-    /**
-     * La fin de la sélection, en unités de code UTF-16.
-     *
-     * @return la plus grande des deux bornes, ou la position du
-     *         curseur sans sélection
-     */
+    /** La fin de la sélection, en unités de code UTF-16. */
     public int selectionEnd() {
         return selection.end();
     }
 
-    /**
-     * Le texte sélectionné (le copier de l'hôte, le presse-papiers).
-     *
-     * @return le texte entre l'ancre et le curseur, vide sans sélection
-     */
+    /** Le texte sélectionné (le copier de l'hôte, le presse-papiers). */
     public CharSequence selectedText() {
         if (!hasSelection()) {
             return "";
@@ -3003,14 +1528,7 @@ public final class EditorView extends View {
         return buffer.getText(selectionStart(), selectionEnd());
     }
 
-    /**
-     * Pose la sélection : l'ancre et le curseur (les bornes se
-     * bornent, l'ordre importe peu — le curseur porte la fin visible).
-     * Un début égal à la fin réduit la sélection au curseur.
-     *
-     * @param start une borne (l'ancre si elle précède)
-     * @param end   l'autre borne
-     */
+    /** Pose la sélection : l'ancre et le curseur (les bornes se */
     public void setSelection(int start, int end) {
         int from = clampToRange(start, 0, buffer.length());
         int to = clampToRange(end, 0, buffer.length());
@@ -3022,36 +1540,17 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Sélectionne le document entier (le bouton de l'hôte, le menu du
-     * clavier) : l'ancre au début, le curseur à la fin.
-     */
+    /** Sélectionne le document entier (le bouton de l'hôte, le menu du */
     public void selectAll() {
         setSelection(0, buffer.length());
     }
 
-    /**
-     * Cherche la requête dans tout le document : les correspondances
-     * se collectent (au plafond de {@value #SEARCH_MATCH_LIMIT}, le
-     * compte le dit), la première après le curseur devient courante
-     * et s'amène dans la fenêtre. Une requête vide range la recherche.
-     *
-     * @param query le texte cherché, exact (la casse compte)
-     */
+    /** Cherche la requête dans tout le document : les correspondances */
     public void search(String query) {
         search(query, true);
     }
 
-    /**
-     * Cherche la requête dans tout le document, LA CASSE À LA CARTE
-     * (la demande P3 du filet de l'hôte : le chercher exact ou à la
-     * casse près — « SELECT » y trouve « select »). Une requête vide
-     * range la recherche.
-     *
-     * @param query         le texte cherché
-     * @param caseSensitive vrai : la casse compte (l'exact, le
-     *                      défaut) ; faux : la casse s'oublie
-     */
+    /** Cherche la requête dans tout le document, LA CASSE À LA CARTE */
     public void search(String query, boolean caseSensitive) {
         serverMenus.dismissInfoPopup();
         if (query == null || query.isEmpty()) {
@@ -3061,10 +1560,7 @@ public final class EditorView extends View {
         search.search(query, caseSensitive);
     }
 
-    /**
-     * La correspondance suivante (la recherche boucle : après la
-     * dernière vient la première).
-     */
+    /** La correspondance suivante (la recherche boucle : après la */
     public void searchNext() {
         search.next();
     }
@@ -3074,23 +1570,12 @@ public final class EditorView extends View {
         search.previous();
     }
 
-    /**
-     * Le nombre de correspondances de la recherche courante (le
-     * plafond compris : le compte s'arrête à
-     * {@value #SEARCH_MATCH_LIMIT}).
-     *
-     * @return le nombre de correspondances trouvées, 0 sans recherche
-     */
+    /** Le nombre de correspondances de la recherche courante (le */
     public int searchMatchCount() {
         return search.matchCount();
     }
 
-    /**
-     * L'index de la correspondance courante (0-based), -1 sans
-     * correspondance — la feuille du bas affiche « courant+1/total ».
-     *
-     * @return l'index de la correspondance courante
-     */
+    /** L'index de la correspondance courante (0-based), -1 sans */
     public int searchCurrentIndex() {
         return search.currentIndex();
     }
@@ -3100,13 +1585,7 @@ public final class EditorView extends View {
         search.clear();
     }
 
-    /**
-     * Remplace la correspondance courante : une transaction, une
-     * unité d'annulation, la recherche se relance après (les
-     * positions suivantes ont bougé).
-     *
-     * @param replacement le texte de remplacement
-     */
+    /** Remplace la correspondance courante : une transaction, une */
     public void replaceCurrent(String replacement) {
         String query = search.query();
         int current = search.currentIndex();
@@ -3123,16 +1602,7 @@ public final class EditorView extends View {
         search(search.query());
     }
 
-    /**
-     * Remplace TOUTES les correspondances en une transaction (une
-     * seule unité d'annulation) : les remplacements se font de la
-     * fin vers le début — les positions antérieures restent valides,
-     * rien ne se recalcule en cours de passe. La recherche se relance
-     * après.
-     *
-     * @param replacement le texte de remplacement
-     * @return le nombre de remplacements faits
-     */
+    /** Remplace TOUTES les correspondances en une transaction (une */
     public int replaceAll(String replacement) {
         String query = search.query();
         int[] matches = search.matches();
@@ -3161,18 +1631,7 @@ public final class EditorView extends View {
         return count;
     }
 
-    /**
-     * Pose les remplacements du serveur de langage (la correction
-     * rapide, le renommage, le formatage) : chaque plage LSP se
-     * remplace par son texte neuf, TOUT en une transaction — une
-     * seule unité d'annulation (la façon d'Android Studio : un
-     * renommage s'annule d'un geste). Les remplacements se posent du
-     * DERNIER au PREMIER pour que les plages ne bougent pas (la règle
-     * du protocole : les plages vivent dans le document d'avant).
-     *
-     * @param edits les remplacements du serveur, jamais null
-     * @return vrai quand au moins un remplacement s'est posé
-     */
+    /** Pose les remplacements du serveur de langage (la correction */
     public boolean applyTextEdits(List<jo.pigma.lsp.LspTextEdit> edits) {
         if (edits == null || edits.isEmpty()) {
             return false;
@@ -3204,13 +1663,7 @@ public final class EditorView extends View {
         return applied;
     }
 
-    /**
-     * Le mot au curseur (les bornes du mot se lisent dans la fenêtre
-     * de la ligne) : le renommage du serveur le porte, la façade y
-     * lit le symbole. Vide quand le curseur ne porte pas de mot.
-     *
-     * @return le mot au curseur, vide sinon
-     */
+    /** Le mot au curseur (les bornes du mot se lisent dans la fenêtre */
     public String wordAtCaret() {
         int caret = Math.min(selection.caret(), buffer.length());
         int line = buffer.lineOfOffset(caret);
@@ -3221,37 +1674,11 @@ public final class EditorView extends View {
         return wordEnd > wordStart ? buffer.getText(wordStart, wordEnd) : "";
     }
 
-    /**
-     * Les popups de la vue s'instruisent auprès du gestionnaire —
-     * UNE SEULE FOIS à la naissance, leur fermeture et leur vie y
-     * demeurent. La famille FLOTTANTE (l'info, les usages, le
-     * sélecteur, le diagnostic, les actions rapides) y vit
-     * l'exclusion mutuelle ; les barres à CHAMP (la recherche,
-     * l'aller-à, le renommage) s'y inscrivent à LEUR naissance —
-     * elles se créent à leur première ouverture ; les cartes de la
-     * FRAPPE (la complétion, l'aide aux paramètres) COHABITENT avec
-     * la frappe ; la famille de la SÉLECTION (la barre, le
-     * débordement, l'historique) vit de son ancre. L'annonce des
-     * ouvertures s'y branche — la SOURCE UNIQUE de l'accessibilité.
-     */
+    /** Les popups de la vue s'instruisent auprès du gestionnaire — */
 
-    /** La dernière annonce d'ouverture (le harnais la lit). */
     String lastAnnouncedPopupLabel = "";
 
-    /**
-     * Le fournisseur d'info de la popup ancrée : l'hôte y branche une
-     * source extérieure (un serveur de langage par exemple) — la vue
-     * reste au-dessus du protocole, elle ne connaît que la question
-     * (où, quel mot) et la réponse (un texte, ou null pour dire
-     * « je ne sais pas, demande à l'index local »).
-     *
-     * <p>Le contrat est ASYNCHRONE (D-P1 du rapport des popups) : la
-     * question NE BLOQUE JAMIS le fil d'interface — la popup vit
-     * immédiate (son corps dit « … »), la réponse la REMPLACE à son
-     * arrivée ; le retour null rend la place à l'index local. La
-     * réponse peut venir de N'IMPORTE QUEL fil : la vue y repasse le
-     * sien.</p>
-     */
+    /** Le fournisseur de la carte d'information. */
     public interface InfoPopupProvider {
 
         /**
@@ -3268,13 +1695,7 @@ public final class EditorView extends View {
         void infoFor(int line, int column, String word, InfoAnswer answer);
     }
 
-    /**
-     * L'écouteur d'une réponse d'info (tardive ou non) — la vue la
-     * ramène à son fil avant d'agir, le fournisseur l'appelle du
-     * sien. La réponse porte SON BALISAGE : le corps balisé (le
-     * Markdown des serveurs) se rend au sous-ensemble du domaine,
-     * le corps nu court tel quel.
-     */
+    /** L'écouteur d'une réponse d'info (tardive ou non) — la vue la */
     @FunctionalInterface
     public interface InfoAnswer {
 
@@ -3290,18 +1711,7 @@ public final class EditorView extends View {
 
     InfoPopupProvider infoProvider;
 
-    /**
-     * Le fournisseur de complétion : le bandeau peut s'y nourrir
-     * d'une source extérieure (un serveur de langage) plutôt que de
-     * l'index local. La vue tire à chaque trame — le fournisseur
-     * d'aplomb y cache sa réponse (la sienne revient asynchrone :
-     * qu'il serve la dernière reçue et invalide la vue quand la
-     * neuve arrive, la trame suivante la porte). Les candidats y
-     * sont DÉTAILLÉS (le défaut du rapport des popups : le libellé
-     * seul y vivait — la nature, le détail, l'obsolescence, la
-     * documentation et le remplacement propre du serveur mouraient
-     * en chemin).
-     */
+    /** Le fournisseur des candidats de complétion. */
     public interface SuggestionProvider {
 
         /**
@@ -3315,15 +1725,7 @@ public final class EditorView extends View {
         List<CompletionCard.Entry> completionsFor(String prefix, int line, int column);
     }
 
-    /**
-     * Le résolveur de documentation de complétion : la documentation
-     * qui manque au candidat CHOISI s'y demande — le
-     * {@code completionItem/resolve} du protocole y répond (le
-     * serveur retient la documentation à la sélection seule). La
-     * réponse se rend à l'écouteur, jamais en retour (la question
-     * part, le fil d'interface n'attend pas — la réponse peut venir
-     * de N'IMPORTE QUEL fil, la vue y repasse le sien).
-     */
+    /** Le résolveur de la documentation d'un candidat. */
     public interface CompletionDocResolver {
 
         /**
@@ -3335,10 +1737,7 @@ public final class EditorView extends View {
         void documentationFor(CompletionCard.Entry entry, CompletionDocAnswer answer);
     }
 
-    /**
-     * L'écouteur d'une réponse de documentation — la vue la ramène à
-     * son fil avant d'agir, le résolveur l'appelle du sien.
-     */
+    /** L'écouteur d'une réponse de documentation — la vue la ramène à */
     @FunctionalInterface
     public interface CompletionDocAnswer {
 
@@ -3354,7 +1753,7 @@ public final class EditorView extends View {
 
     SuggestionProvider suggestionProvider;
 
-    /** Les cibles de navigation du code que le serveur de langage sait résoudre. */
+    /** Les cibles de navigation du serveur de langage. */
     public enum CodeTarget {
         /** La définition du symbole. */
         DEFINITION,
@@ -3368,11 +1767,7 @@ public final class EditorView extends View {
         TYPE_DEFINITION
     }
 
-    /**
-     * LE NAVIGATEUR DU CODE : la façade du serveur y dit ce qu'elle
-     * sait résoudre (le menu de débordement n'offre que cela) et y
-     * mène la navigation.
-     */
+    /** Le navigateur du code (définition, déclaration, type). */
     public interface CodeNavigator {
         /**
          * @param target la cible
@@ -3390,30 +1785,11 @@ public final class EditorView extends View {
 
     CodeNavigator codeNavigator;
 
-    /**
-     * Les caractères qui font naître la complétion sans mot tapé (membre,
-     * paquet, portée, annotation — le « @ » y ouvre l'ensemble des
-     * annotations, le déclencheur @ du plan de l'atelier).
-     */
     static final String SUGGESTION_TRIGGERS = ".@";
 
-    /**
-     * Les déclencheurs ANNONCÉS PAR LE SERVEUR (la façade y pose les
-     * {@code triggerCharacters} de sa déclaration de complétion — le
-     * protocole parle, l'éditeur écoute : la carte s'ouvre sur CE que
-     * le serveur sait compléter ; le XML y frappe {@code <}, {@code /},
-     * {@code :}, {@code =} que la liste en dur ignorait). Null tant
-     * qu'aucun serveur n'a parlé : le repli SUGGESTION_TRIGGERS vaut —
-     * une vue sans serveur garde ses déclencheurs natifs, la carte ne
-     * meurt pas au premier détachement.
-     */
     volatile String suggestionTriggersAnnonces;
 
-    /**
-     * Le GARDIEN DE L'ACCEPTATION d'un candidat : la façade du serveur
-     * y pose les remplacements du protocole (le texte propre, les
-     * imports automatiques) en UNE unité d'annulation.
-     */
+    /** Le handler de l'acceptation d'un candidat. */
     public interface CompletionAcceptHandler {
         /**
          * @param entry le candidat choisi
@@ -3426,13 +1802,7 @@ public final class EditorView extends View {
 
     CompletionDocResolver completionDocResolver;
 
-    /**
-     * Le fournisseur d'aide aux paramètres : l'hôte y branche une
-     * source extérieure (un serveur de langage par exemple) — sans
-     * fournisseur, l'index local des symboles porte la carte (le nom
-     * de l'appel se cherche dans les déclarations, la ligne de la
-     * déclaration devient la signature).
-     */
+    /** Le fournisseur de l'aide aux paramètres de l'appel. */
     public interface SignatureProvider {
 
         /**
@@ -3462,12 +1832,7 @@ public final class EditorView extends View {
         return true;
     }
 
-    /**
-     * LE FOURNISSEUR DES RANGÉES VIRTUELLES (D-P9 — « exposer les
-     * rangées comme nœuds virtuels ») : la carte VIVANTE à rangées
-     * s'y trouve, le service qui parle y navigue (le libellé s'y
-     * lit, l'action s'y joue — la MÊME action que le doigt).
-     */
+    /** LE FOURNISSEUR DES RANGÉES VIRTUELLES (D-P9 — « exposer les */
     @Override
     public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
         android.view.accessibility.AccessibilityNodeProvider provider =
@@ -3476,77 +1841,17 @@ public final class EditorView extends View {
                 : super.getAccessibilityNodeProvider();
     }
 
-    /**
-     * LA CARTE VIVANTE à rangées (le service qui parle y lit ses
-     * rangées) : la carte flottante active d'abord, les cartes à
-     * clavier ensuite, la carte de la frappe et celle de la
-     * sélection demeurent (leur rangée n'est pas un choix).
-     *
-     * @return la carte à rangées vivante, null quand aucune ne vit
-     */
-    public VirtualRows activeVirtualRows() {
-        if (gotoCard != null && gotoCard.isShown()) {
-            return gotoCard;
-        }
-        if (structureCard != null && structureCard.isShown()) {
-            return structureCard;
-        }
-        if (targetCard != null && targetCard.isShown()) {
-            return targetCard;
-        }
-        if (problemsCard != null && problemsCard.isShown()) {
-            return problemsCard;
-        }
-        if (clipboardCard != null && clipboardCard.isShown()) {
-            return clipboardCard;
-        }
-        if (recentCard != null && recentCard.isShown()) {
-            return recentCard;
-        }
-        if (renamePreviewCard != null && renamePreviewCard.isShown()) {
-            return renamePreviewCard;
-        }
-        if (surroundCard != null && surroundCard.isShown()) {
-            return surroundCard;
-        }
-        if (snippetCard != null && snippetCard.isShown()) {
-            return snippetCard;
-        }
-        if (importBubbleCard != null && importBubbleCard.isShown()) {
-            return importBubbleCard;
-        }
-        return null;
-    }
 
-    /**
-     * Le nœud d'accessibilité (D5) : le service qui parle y lit la
-     * vue — un éditeur de texte éditable, sa fenêtre de contenu, sa
-     * sélection, ses actions.
-     */
+    /** Le nœud d'accessibilité (D5) : le service qui parle y lit la */
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo node) {
         super.onInitializeAccessibilityNodeInfo(node);
         accessibility.fillNode(node);
     }
 
-    /**
-     * LA DESCENTE DU DOIGT SUR L'ÉDITEUR : le geste naît PROPRE (le
-     * fantôme reçoit son verdict neuf), la réglette de structure et
-     * la barre de la minimap prennent leur geste (le pouce tient la
-     * réglette, la barre coiffe la région), la popup de
-     * documentation vit sous le doigt (son défilement s'arme), la
-     * famille flottante se range (le doigt qui reprend le texte ne
-     * doit jamais tomber sur une carte flottante d'avant), la
-     * sélection vivante se saisit par ses poignées et le
-     * traîné-déposé s'arme dans le texte de la sélection.
-     *
-     * @param event l'événement de la descente
-     */
+    /** LA DESCENTE DU DOIGT SUR L'ÉDITEUR : le geste naît PROPRE (le */
 
-    /**
-     * Les événements d'accessibilité par défaut gardent leurs
-     * remplissages de texte (la frappe s'y entend).
-     */
+    /** Les événements d'accessibilité par défaut gardent leurs */
     @Override
     public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) {
         boolean populated = super.dispatchPopulateAccessibilityEvent(event);
@@ -3592,164 +1897,19 @@ public final class EditorView extends View {
         // (la gouttière, la bande de portée), le corps du texte dans
         // sa translation, les couches du texte, les cartes, la
         // minimap — l'odomètre clôt
-        drawBackgroundLayers(canvas, first, last, count);
+        bodyHost.drawBackgroundLayers(canvas, first, last, count);
         // le corps du texte défile horizontalement (la translation
         // n'y porte QUE lui), le curseur et le bandeau épinglé y
         // vivent, le restore y clôt la translation
-        drawTextBody(canvas, first, last, count);
-        drawAnalysisAndCards(canvas, first, last, count);
+        bodyHost.drawTextBody(canvas, first, last, count);
+        bodyHost.drawAnalysisAndCards(canvas, first, last, count);
         cardsDrawer.drawFloatingCards(canvas);
         chromeDrawer.drawAnimationsAndMinimap(canvas, frameBegin);
     }
 
-    /**
-     * LES COUCHES DU FOND : la gouttière puis la bande de portée —
-     * la bande de portée se peint avant le texte (le texte se
-     * dessine dessus), la sélection par-dessus elle, la recherche
-     * par-dessus tout ça (la correspondance courante domine), les
-     * guides et la paire après.
-     */
-    private void drawBackgroundLayers(Canvas canvas, int first, int last,
-            int count) {
-        gutterPainter.drawGutter(canvas, first, last, count);
-        layers.drawScopeBand(canvas, first, last, count);
-    }
 
-    /**
-     * LE CORPS DU TEXTE : la translation horizontale n'y porte QUE
-     * lui (la gouttière, les cartes et le bandeau demeurent posés à
-     * la vue — le scrollX y est soustrait à la main aux rares
-     * endroits qui convertissent un point). La sélection, la
-     * recherche, les surlignages du serveur, puis chaque ligne
-     * visible (les jetons, le soft wrap, le pli replié coupé à son
-     * ouvrant, le placeholder, l'inlay, la composition), la
-     * structure, le blame en ligne, le curseur, le fantôme, les
-     * poignées, l'aperçu de dépôt et le bandeau épinglé — le restore
-     * y clôt la translation.
-     */
-    private void drawTextBody(Canvas canvas, int first, int last, int count) {
-        // le corps du texte défile horizontalement : la translation
-        // n'y porte QUE lui (la gouttière, les cartes et le bandeau
-        // demeurent posés à la vue — le scrollX y est soustrait à la
-        // main aux rares endroits qui convertissent un point)
-        int textSave = canvas.save();
-        canvas.translate(-scrollX, 0.0f);
-        layers.drawSelection(canvas, first, last, count);
-        layers.drawSearchHighlights(canvas, first, last, count);
-        layers.drawServerHighlights(canvas, first, last, count);
-        for (int line = first; line <= last && line < count; line++) {
-            if (isHidden(line)) {
-                continue;
-            }
-            int start = buffer.getLineStart(line);
-            int end = buffer.getLineEnd(line);
-            float baseline = lineBaseline(line);
-            // LE SOFT WRAP (la leçon de la référence : la ligne qui
-            // dépasse coupe à la largeur, chaque RANGÉE rend sa
-            // tranche à sa ligne visuelle — la suite s'indente au
-            // premier caractère non blanc)
-            int rows = softWrap ? wrapModel.rowsOf(line) : 1;
-            // L'EN-TÊTE REPLIÉ COUPE À SON OUVRANT (B6) : l'accolade
-            // ouvrante est comprise dans ce
-            // qui disparaît — « method { » replié n'affiche plus son
-            // ouvrant, le placeholder « {...} » le remplace, l'écran
-            // ne le montre pas deux fois
-            boolean foldedHere = folds.isFolded(line);
-            int drawEnd = end;
-            if (foldedHere) {
-                int cut = TextBodyPainter.lastOpenerColumn(
-                        buffer.getText(start, end).toString());
-                if (cut >= 0) {
-                    drawEnd = Math.max(start, start + cut);
-                }
-            }
-            if (end > start) {
-                if (rows <= 1) {
-                    // LE CHIP DE COULEUR se peint SOUS le texte (le
-                    // fond translucide y teinte le littéral, le
-                    // liseré le borde — la leçon de la référence :
-                    // le littéral reste LISIBLE, jamais caché) — la
-                    // coupe du pli s'y respire aussi (les chips
-                    // au-delà de l'ouvrant ne vivent plus, le
-                    // placeholder les remplace)
-                    body.drawColorChips(canvas, line, drawEnd, baseline);
-                    body.drawTokens(canvas, line, start, drawEnd, baseline);
-                } else {
-                    body.drawWrappedLine(canvas, line, start, drawEnd, baseline,
-                            drawEnd == end ? rows : 1);
-                }
-            }
-            // LE PLACEHOLDER DU PLI REPLIÉ (la leçon de la référence :
-            // la ligne d'en-tête d'un pli replié y montre « {... } » —
-            // « /**...*/ » pour un bloc de documentation, « //... »
-            // pour un commentaire, « ... » pour les imports) : la
-            // nature du pli se lit au premier caractère de l'en-tête
-            if (folds.isFolded(line)) {
-                body.drawFoldPlaceholder(canvas, line, baseline);
-            }
-            body.drawInlayHint(canvas, line, drawEnd, baseline);
-            if (composingStart >= 0 && rows <= 1) {
-                body.drawComposeUnderline(canvas, line, start, drawEnd, baseline);
-            }
-        }
-        layers.drawStructure(canvas, first, last, count);
-        // LE BLAME EN LIGNE : le récit du dépôt à la fin de la ligne
-        // où le caret repose (la marche du code ne le fait pas
-        // clignoter — le repos seul le montre)
-        chromeDrawer.drawInlineBlame(canvas);
-        overlayPainter.drawCaret(canvas);
-        chromeDrawer.drawGhostText(canvas);
-        overlayPainter.drawSelectionHandles(canvas);
-        chromeDrawer.drawDragPreview(canvas);
-        // LE BANDEAU ÉPINGLÉ par-dessus le corps (le texte défile
-        // dessous), AVANT les cartes et le bandeau (ils vivent
-        // au-dessus de lui)
-        chromeDrawer.drawStickyLines(canvas, first);
-        canvas.restore();
-    }
 
-    /**
-     * L'ANALYSE ET LES CARTES POSÉES : la loupe d'abord, puis les
-     * mises à jour (l'analyse, les candidats, la signature, la barre
-     * de sélection, les actions rapides — un déplacement de curseur
-     * rend ses candidats dans la même trame ; P0-4 du rapport : ces
-     * mises à jour devraient partir des événements, pas de la trame),
-     * les soulignés de diagnostic par-dessus le texte, le bandeau
-     * par-dessus tout, la popup d'info par-dessus le bandeau, et les
-     * cartes posées (complétion, signature, diagnostic, actions
-     * rapides, barre de sélection).
-     */
-    private void drawAnalysisAndCards(Canvas canvas, int first, int last,
-            int count) {
-        chromeDrawer.drawLoupe(canvas);
-        // les soulignés de diagnostic par-dessus le texte, le bandeau
-        // par-dessus tout, la popup d'info par-dessus le bandeau — P0-4
-        // du rapport : les mises à jour partent des ÉVÉNEMENTS, pas de
-        // la trame. La complétion y a migré la première (la migration événementielle :
-        // le texte muté [modelListener], le curseur déplacé
-        // [selectionSuggestListener], la réponse du serveur arrivée
-        // [refreshSuggestions] — les autres dérivés suivront, un à la
-        // fois, éprouve à l'appui)
-        analysisBridge.refreshAnalysis();
-        completionEngine.updateSignature();
-        completionEngine.updateSelectionBar();
-        serverMenus.updateQuickActions();
-        layers.drawDiagnostics(canvas, first, last, count);
-        cardsDrawer.drawDiagnosticBadge(canvas);
-        chromeDrawer.drawCompletionCard(canvas);
-        cardsDrawer.drawInfoPopup(canvas);
-        cardsDrawer.drawSignatureCard(canvas);
-        cardsDrawer.drawDiagnosticCard(canvas);
-        cardsDrawer.drawQuickActionCard(canvas);
-        cardsDrawer.drawSelectionBar(canvas);
-    }
 
-    /**
-     * Le dernier rang épingle se POUSSERA-t-il au pixel partiel : la
-     * rangée sous la bande vit à son tour une ouverture de pli (la
-     * ligne encore visible ouvre un bloc) — l'en-tête qui arrive
-     * s'y presse déjà, la poussée progressive l'y glisse.
-     */
     boolean lastRowPushes(int first) {
         int below = lineOfVisibleIndex(
                 (int) ((scrollY + sticky.count() * lineHeight) / lineHeight));
@@ -3758,58 +1918,28 @@ public final class EditorView extends View {
                 && !isHidden(below);
     }
 
-    /** La ligne de base d'une rangée épinglée (posée au sommet, sans
-     * le défilement — l'épinglage y vit). */
     float stickyBaseline(int row) {
         return getPaddingTop() - fontMetrics.top + row * lineHeight;
     }
 
-    /**
-     * Le bas du bandeau épinglé (le sommet de la vue plus une rangée
-     * par en-tête). Publique : le harnais y borne ses preuves, la
-     * branche tactile y borne son tap.
-     *
-     * @return le bas du bandeau, 0 sans en-tête épinglé
-     */
     public float stickyBandBottom() {
         return getPaddingTop() + sticky.count() * lineHeight;
     }
 
-    /**
-     * Le nombre d'en-têtes épinglés au sommet (le harnais le lit).
-     *
-     * @return de 0 à {@link StickyLines#MAX_PINNED}
-     */
     public int stickyLineCount() {
         return stickyLinesShown ? sticky.count() : 0;
     }
 
-    /**
-     * La ligne d'en-tête épinglée d'indice donné.
-     *
-     * @param row l'indice, 0 le plus externe
-     * @return l'indice de la ligne d'en-tête
-     */
     public int stickyLine(int row) {
         return sticky.header(row);
     }
 
-    /**
-     * Les en-têtes épinglés se posent-ils au sommet de la vue.
-     *
-     * @return vrai posés (le défaut)
-     */
+    /** Les en-têtes épinglés se posent-ils au sommet de la vue. */
     public boolean isStickyLinesShown() {
         return stickyLinesShown;
     }
 
-    /**
-     * Les en-têtes épinglés au sommet de la vue (le « sticky line ») :
-     * vrai les pose (le défaut), faux les retire — l'hôte d'un
-     * document court s'en passe, le bandeau n'y mange jamais l'écran.
-     *
-     * @param shown vrai pose les en-têtes épinglés
-     */
+    /** Les en-têtes épinglés au sommet de la vue (le « sticky line ») : */
     public void setStickyLinesShown(boolean shown) {
         if (stickyLinesShown == shown) {
             return;
@@ -3818,10 +1948,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /** Le bandeau suit le fond du thème : opaque comme lui, filet
-     * discret au bas — le fond clair porte un trait sombre, le fond
-     * sombre un trait clair (la luminance y décide). */
-    private void syncStickyPaints() {
+    void syncStickyPaints() {
         stickyPaint.setColor(themeBackground);
         int channel = ((themeBackground >>> 16) & 0xFF) * 3
                 + ((themeBackground >>> 8) & 0xFF) * 6
@@ -3830,17 +1957,6 @@ public final class EditorView extends View {
                 channel >= 1280 ? 0x33000000 : 0x33FFFFFF);
     }
 
-    /**
-     * La position (ligne, colonne) d'un protocole, bornée au texte
-     * vivant : la ligne hors tampon rend -1 (la plage s'ignore), la
-     * colonne hors ligne se borne à la fin de la ligne — les
-     * coordonnées du serveur datent du texte qu'il a vu, jamais une
-     * exception de dessin ne doit partir de là.
-     *
-     * @param line   la ligne
-     * @param column la colonne (unités UTF-16)
-     * @return l'offset borné, -1 si la ligne n'existe pas
-     */
     private int offsetOfPositionClamped(int line, int column) {
         if (line < 0 || line >= buffer.getLineCount()) {
             return -1;
@@ -3853,10 +1969,6 @@ public final class EditorView extends View {
         return Math.min(lineStart + column, lineEnd);
     }
 
-    /**
-     * La géométrie de la vue au dessin des popups : le paquet des
-     * popups n'en connaît que ces nombres.
-     */
     PopupMetrics popupMetrics() {
         int caretOffset = Math.min(selection.caret(), buffer.length());
         int caretLineIndex = buffer.lineOfOffset(caretOffset);
@@ -3869,75 +1981,37 @@ public final class EditorView extends View {
                 lineHeight, charWidth, dp(1), caretX, caretY);
     }
 
-    /**
-     * La marge gauche du corps selon la numérotation : la largeur
-     * délimitée des colonnes ({@link GutterColumns}) — avec numéros
-     * le champ y vit le sien, sans numéros il rend sa place au
-     * texte. Les colonnes VIVANTES ne bougent pas d'un pixel (les
-     * icônes gardent leur centre), les plis suivent le filet.
-     */
-    private void applyGutterPadding() {
+    void applyGutterPadding() {
         setPadding((int) columns.width(lineNumbersEnabled),
                 dp(16), dp(16), dp(16));
     }
 
-    /**
-     * Le cadre d'une borne de la paire du curseur — retourne sa
-     * VISIBILITÉ (dans la fenêtre, pas cachée par un pli) : le fil de
-     * la paire ne se tire qu'entre deux bornes qui se voient.
-     */
+    /** Le cadre d'une borne de la paire du curseur — retourne sa */
     // --------------------------------------------------- plis (régions repliables)
 
-    /**
-     * Bascule le pli d'une ligne d'en-tête : replié s'ouvre, ouvert
-     * se replie (le curseur dans la région repliée remonte à la fin
-     * de l'en-tête).
-     */
+    /** Bascule le pli d'une ligne d'en-tête : replié s'ouvre, ouvert */
     public void toggleFoldAt(int line) {
         foldBounds.toggleFoldAt(line);
     }
 
-    /**
-     * Lignes cachées par les plis courants (le panneau de diagnostic le
-     * lit, le harnais le vérifie).
-     *
-     * @return le nombre de lignes invisibles
-     */
+    /** Lignes cachées par les plis courants (le panneau de diagnostic le */
     public int hiddenLineCount() {
         return folds.hiddenLineCount();
     }
 
-    /**
-     * Plis actuellement repliés (le panneau le lit).
-     *
-     * @return le nombre d'en-têtes repliés
-     */
+    /** Plis actuellement repliés (le panneau le lit). */
     public int foldedCount() {
         return folds.count();
     }
 
-    /**
-     * Décale les en-têtes de plis suivant l'édition, puis reconstruit
-     * le plan des cachées — un pli dont l'en-tête n'ouvre plus rien se
-     * dissout à la reconstruction.
-     */
     private void shiftFolds(int start) {
         foldBounds.shiftFolds(start);
     }
 
-    /**
-     * Le curseur ne vit jamais dans une ligne cachée : le pli le plus
-     * interne qui le cache s'ouvre (l'édition y arrive).
-     */
     void revealCaret() {
         foldBounds.revealCaret();
     }
 
-    /**
-     * Reconstruit les lignes cachées et le mapping visible des plis
-     * courants (une passe en O(lignes), aux changements de plis et aux
-     * éditions — jamais par trame).
-     */
     void rebuildFoldLayout() {
         foldBounds.rebuildFoldLayout();
         // LA GÉOMÉTRIE MEURT AU PLI : les lignes
@@ -3947,43 +2021,23 @@ public final class EditorView extends View {
         layout.invalidateGeometry();
     }
 
-    /**
-     * Les bornes des plis composées : l'ouvrant du LEXER d'abord (le
-     * pli local prime), la région du SERVEUR complète (le protocole
-     * foldingRange par-dessus).
-     */
+    /** Les bornes des plis composées : l'ouvrant du LEXER d'abord (le */
 
-    /**
-     * Le pont du clavier vers l'éditeur : le contrat du paquet input
-     * vit dans le pont (internal.input.InputBridge) — la vue y
-     * demeure la seule à parler à l'hôte des touches.
-     */
-    private EditorContract createInputContract() {
+    EditorContract createInputContract() {
         return new InputBridge(new InputHost(this));
     }
 
-    /**
-     * Sauvegarde l'état du document OUVERT (le texte et son langage,
-     * le curseur, le défilement, les plis, l'annulation, l'hôte) —
-     * l'hôte à onglets le garde par onglet et le rend au retour.
-     */
+    /** Sauvegarde l'état du document OUVERT (le texte et son langage, */
     public DocumentState saveState() {
         return documentSession.saveState();
     }
 
-    /**
-     * Rouvre le document d'un état sauvegardé (le retour d'onglet) :
-     * le curseur, la sélection, le défilement, les plis et
-     * l'annulation reviennent ; l'identité de l'hôte revient avec.
-     */
+    /** Rouvre le document d'un état sauvegardé (le retour d'onglet) : */
     public void restoreState(DocumentState state) {
         documentSession.restoreState(state);
     }
 
-    /**
-     * Le curseur va au décalage (la sélection se range, la fenêtre
-     * le suit).
-     */
+    /** Le curseur va au décalage (la sélection se range, la fenêtre */
     public void caretTo(int offset) {
         caretViewport.caretTo(offset);
     }
@@ -3998,10 +2052,7 @@ public final class EditorView extends View {
         editCommands.insertSnippet(body, fieldAt, fieldEnd);
     }
 
-    /**
-     * Applique l'édition (une unité d'annulation, l'historique local,
-     * le curseur à la fin du texte posé).
-     */
+    /** Applique l'édition (une unité d'annulation, l'historique local, */
     public void applyEdit(int start, int end, CharSequence text) {
         editCommands.applyEdit(start, end, text);
     }
@@ -4011,21 +2062,14 @@ public final class EditorView extends View {
         editCommands.deleteAround(leftLength, rightLength);
     }
 
-    /** La ligne est-elle cachée par un pli. */
     boolean isHidden(int line) {
         return folds.isHidden(line);
     }
 
-    /** L'indice visible d'une ligne (les plis compactent la hauteur). */
     int visibleIndexOf(int line) {
         return layout.visibleIndexOf(line);
     }
 
-    /**
-     * Les mesures courantes de la vue nourrissent le modèle de
-     * géométrie (le bord haut, l'interligne, la colonne, la hauteur
-     * visible) — au zoom comme à la taille.
-     */
     void syncLayoutMetrics() {
         layout.metrics(new LayoutModel.Metrics(getPaddingTop(),
                 lineHeight, charWidth,
@@ -4037,81 +2081,27 @@ public final class EditorView extends View {
         return layout.visibleRowCount();
     }
 
-    /**
-     * La ligne visible d'indice donné : la dernière ligne dont
-     * l'indice visible la précède ou l'égale (les cachées partagent
-     * l'indice de la visible qui les suit).
-     */
     int lineOfVisibleIndex(int index) {
         return layout.lineOfVisibleIndex(index);
     }
 
-    /** Ligne de base d'une ligne VISIBLE (le mapping des plis s'applique). */
     float lineBaseline(int line) {
         int visible = folds.visibleIndexOf(line);
         return getPaddingTop() - fontMetrics.top + visible * lineHeight - scrollY;
     }
 
-    /**
-     * La borne gauche du placeholder d'une ligne d'en-tête repliée —
-     * le tap au-delà rouvre le bloc : à l'OUVRANT de l'en-tête quand
-     * il en porte un (le placeholder y naît), à la FIN du texte
-     * visible sinon (l'en-tête sans ouvrant s'affiche entier).
-     *
-     * @param line l'indice de la ligne d'en-tête
-     * @return l'abscisse où le placeholder commence
-     */
-    float foldPlaceholderLeft(int line) {
-        String head = buffer.getText(buffer.getLineStart(line),
-                buffer.getLineEnd(line));
-        // LA BORNE TACTILE SUIT LE PLACEHOLDER (coordonnées de la vue —
-        // le doigt n'y vit pas dans le canevas translaté) : sur
-        // l'OUVRANT quand l'en-tête en porte un, à la FIN du texte
-        // visible sinon (l'en-tête sans ouvrant s'affiche entier — le
-        // tap au-delà de SA fin rouvre, jamais la colonne −1 de
-        // l'ouvrant manquant qui mangeait toute la ligne)
-        int column = TextBodyPainter.lastOpenerColumn(head);
-        if (column < 0) {
-            column = head.length();
-        }
-        return getPaddingLeft() + column * charWidth - scrollX;
-    }
 
     // -------------------------------------------- complétion et diagnostics
 
-    /**
-     * Les candidats du mot courant : le préfixe se lit au curseur (au
-     * moins deux caractères, sinon le bandeau se vide), la requête
-     * interroge le dernier index — un index périmé reste une bonne
-     * indication (les noms, pas les positions). Le bandeau ne vit PAS
-     * pendant un geste (le doigt traîne une borne, le texte glisse :
-     * le tap qui suit doit atteindre le texte, pas la carte — la
-     * leçon du double-tap) ni sur une sélection vivante (le mot n'y
-     * se tape pas).
-     */
+    /** Les candidats du mot courant : le préfixe se lit au curseur (au */
 
-
-    /**
-     * La carte de débordement de la barre de sélection (le harnais la
-     * lit) : les actions repliées.
-     *
-     * @return la carte de débordement
-     */
     public OverflowCard overflowCard() {
         return overflowCard;
     }
 
-    /** La longueur au-delà de laquelle une sélection n'est plus « un mot » pour la documentation. */
     static final int INFO_SELECTION_MAX = 80;
 
-    /**
-     * LE FOURNISSEUR D'USAGES de l'hôte (R-C du rapport des popups) :
-     * un serveur de langage y voit l'espace de travail entier — les
-     * références SÉMANTIQUES (la déclaration, les lectures, les
-     * écritures) là où la recherche du document ne voit que son
-     * texte. La réponse peut être TARDIVE (le serveur répond à son
-     * rythme, de son fil) : la vue y repasse le sien.
-     */
+    /** Le fournisseur des usages d'un symbole. */
     public interface UsageProvider {
 
         /**
@@ -4128,9 +2118,7 @@ public final class EditorView extends View {
                 UsageAnswer answer);
     }
 
-    /**
-     * L'écouteur d'une réponse d'usages (tardive ou non).
-     */
+    /** L'écouteur d'une réponse d'usages (tardive ou non). */
     @FunctionalInterface
     public interface UsageAnswer {
 
@@ -4145,35 +2133,21 @@ public final class EditorView extends View {
 
     UsageProvider usageProvider;
 
-    /** La carte de la liste des problèmes, null si jamais ouverte (le harnais la lit). */
     public ProblemsCard problemsCard() {
         return problemsCard;
     }
 
-    /**
-     * Le bord haut de la sélection en pixels de vue (sa première
-     * ligne visible — les plis ne la déplacent pas).
-     */
     float selectionTopPx() {
         int line = buffer.lineOfOffset(Math.min(selectionStart(), selectionEnd()));
         return getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
     }
 
-    /**
-     * Le bord bas de la sélection en pixels de vue (sa dernière
-     * ligne, la hauteur comprise).
-     */
     float selectionBottomPx() {
         int end = Math.max(selectionStart(), selectionEnd());
         int line = buffer.lineOfOffset(Math.min(end, buffer.length()));
         return getPaddingTop() + (visibleIndexOf(line) + 1) * lineHeight - scrollY;
     }
 
-    /**
-     * Le centre horizontal de la sélection en pixels de vue : le
-     * milieu de son étendue sur sa première ligne (le mot centré,
-     * la sélection large ramène au milieu de la ligne).
-     */
     float selectionCenterX() {
         int start = Math.min(selectionStart(), selectionEnd());
         int end = Math.max(selectionStart(), selectionEnd());
@@ -4187,27 +2161,16 @@ public final class EditorView extends View {
 
     // LE TEXTE FANTÔME (B4) — la complétion en ligne
 
-
-    /** Le drapeau de l'annonce de l'assistant (sa popup porte SA
-     * voix — la documentation garde la sienne). */
     boolean assistantAnnounced;
 
-    /**
-     * Les soulignés de diagnostic de la fenêtre visible : un trait rouge
-     * sous chaque signe mésapparié — uniquement quand la passe est à la
-     * révision courante (un souligné périmé serait mal placé).
-     */
+    /** Les soulignés de diagnostic de la fenêtre visible : un trait rouge */
 
-    /** « non déposé » — le récit d'une ligne sans ligne sous elle (la localisation de l'hôte peut le poser). */
     String blameUncommittedWord = "non déposé";
 
-    /** « Avant » — l'en-tête d'un étirement qui avait des lignes. */
     String revertBeforeWord = "Avant";
 
-    /** « Ajouté » — l'en-tête d'un ajout pur (l'avant est vide). */
     String revertAddedWord = "Ajouté";
 
-    /** « Restaurer » — la pastille du retour. */
     String revertRestoreWord = "Restaurer";
 
     // ------------------------------------------------------------ interne
@@ -4220,114 +2183,47 @@ public final class EditorView extends View {
 
     /** Amène le curseur dans la fenêtre visible (frappe en bord bas) ; un pli qui le cache s'ouvre. */
 
-    /**
-     * Le décalage de dépôt courant du traîné-déposé (-1 : hors geste).
-     * Publique : le harnais y lit le point de dépôt pendant le
-     * défilement au bord.
-     *
-     * @return le décalage de dépôt, -1 hors geste
-     */
     public int harnessDropOffset() {
         return touch.dropOffset();
     }
 
-    /**
-     * Le curseur (le harnais y lit la position sauvegardée et
-     * restaurée du scénario d'état).
-     *
-     * @return l'offset du curseur, en unités de code UTF-16
-     */
     public int caretOffset() {
         return selection.caret();
     }
 
-    /**
-     * Le défilement vertical (le harnais y lit la position
-     * sauvegardée et restaurée du scénario d'état).
-     *
-     * @return le défilement, en pixels
-     */
     public float harnessScrollY() {
         return scrollY;
     }
 
-
-    /**
-     * Le défilement horizontal (le harnais y lit le geste à deux
-     * axes et le pincement qui décale la colonne).
-     *
-     * @return le défilement, en pixels
-     */
     public float harnessScrollX() {
         return scrollX;
     }
 
-    /**
-     * Le centre de la colonne de la barre de changement (le harnais
-     * y lit la géométrie de la bande peinte et de sa zone tactile).
-     *
-     * @return l'abscisse du centre de la bande (px)
-     */
     public float harnessStripeCenterX() {
         return columns.stripeCenter(lineNumbersEnabled);
     }
 
-    /**
-     * Le bord gauche de la zone tactile de la barre de changement
-     * (le harnais y vise le doigt qui ouvre la carte de retour).
-     *
-     * @return l'abscisse du bord gauche (px)
-     */
     public float harnessStripeTouchLeftX() {
         return columns.stripeTouchLeft(lineNumbersEnabled);
     }
 
-    /**
-     * Le bord droit de la zone tactile de la barre de changement.
-     *
-     * @return l'abscisse du bord droit (px)
-     */
     public float harnessStripeTouchRightX() {
         return columns.stripeTouchRight(lineNumbersEnabled);
     }
 
-    /**
-     * Le texte du presse-papiers (le harnais y lit la copie posée —
-     * « Tout sélectionner » ne doit rien y poser).
-     *
-     * @return le texte, null pour vide
-     */
     public String harnessClipboardText() {
         return serverMenus.clipboardText();
     }
 
-    /**
-     * La sauvegarde d'état (le harnais y appelle celle du cadre :
-     * les méthodes du cadre sont protégées, la vue y expose la
-     * sienne à son harnais).
-     *
-     * @return l'état sauvé, jamais null
-     */
     public android.os.Parcelable harnessSaveState() {
         return onSaveInstanceState();
     }
 
-    /**
-     * La restauration d'état (le harnais y appelle celle du
-     * cadre).
-     *
-     * @param state l'état sauvé par {@link #harnessSaveState()}
-     */
     public void harnessRestoreState(android.os.Parcelable state) {
         onRestoreInstanceState(state);
     }
 
-    /**
-     * Première ligne visible (indice — les plis cachent des lignes).
-     * Publique : le harnais y lit le défilement au bord du traîné.
-     *
-     * @return l'indice de la première ligne visible
-     */
+    /** Première ligne visible (indice — les plis cachent des lignes). */
     public int firstVisibleLine() {
         if (lineHeight <= 0.0f) {
             return 0;
@@ -4335,12 +2231,7 @@ public final class EditorView extends View {
         return lineOfVisibleIndex((int) (scrollY / lineHeight));
     }
 
-    /**
-     * Dernière ligne visible (indice, bornée au document). Publique :
-     * le harnais y lit la fenêtre du point de dépôt.
-     *
-     * @return l'indice de la dernière ligne visible
-     */
+    /** Dernière ligne visible (indice, bornée au document). */
     public int lastVisibleLine() {
         if (lineHeight <= 0.0f) {
             return 0;
@@ -4349,18 +2240,12 @@ public final class EditorView extends View {
         return lineOfVisibleIndex(Math.min(index, visibleLineCount() - 1));
     }
 
-    /** Borne haute du défilement : la dernière ligne visible en bas. */
     float maxScroll() {
         float content = getPaddingTop() + visibleLineCount() * lineHeight
                 + getPaddingBottom();
         return Math.max(0.0f, content - getHeight());
     }
 
-    /**
-     * La borne du défilement horizontal : la plus large ligne du
-     * document moins la vue (la colonne visible s'y arrête, la
-     * ligne courte n'y défile jamais — le plancher reste zéro).
-     */
     float maxScrollX() {
         // NUL au soft wrap : les lignes coupent à la largeur, rien ne
         // dépasse (le défilement horizontal s'y éteint)
@@ -4371,12 +2256,10 @@ public final class EditorView extends View {
                 - getPaddingLeft() - getPaddingRight()));
     }
 
-    /** Seuil de déplacement avant qu'un contact devienne un défilement. */
     float touchSlop() {
         return dp(8);
     }
 
-    /** Relance le fil de fond si du travail reste (dessin, édition, ouverture). */
     void ensureFill() {
         documents.kickFill();
     }
@@ -4435,16 +2318,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * La sauvegarde d'état : la rotation ou la mort du processus ne
-     * perd plus le texte, la sélection, le défilement. La vue y
-     * écrit ce qu'elle porte (le curseur, l'ancre, le
-     * défilement) — le texte vit dans le tampon, l'hôte le
-     * sauvegarde de son côté (l'écran de démonstration y pose le
-     * sien).
-     *
-     * @return l'état sauvé, jamais null
-     */
+    /** La sauvegarde d'état : la rotation ou la mort du processus ne */
     @Override
     protected android.os.Parcelable onSaveInstanceState() {
         // le porteur du cadre D'ABORD (le contrat de View : le parent
@@ -4453,15 +2327,7 @@ public final class EditorView extends View {
                 selection.caret(), selection.anchor(), scrollY);
     }
 
-    /**
-     * La restauration d'état : ce que {@link #onSaveInstanceState()}
-     * a écrit se relit — le porteur du cadre remonte à la sienne, le
-     * curseur, l'ancre et le défilement reviennent (les bornes s'y
-     * parent : un texte changé entre les deux appels ne doit pas
-     * lever).
-     *
-     * @param state l'état sauvé, null à la création pure
-     */
+    /** La restauration d'état : ce que {@link #onSaveInstanceState()} */
     @Override
     protected void onRestoreInstanceState(android.os.Parcelable state) {
         if (!(state instanceof SavedState)) {
@@ -4492,20 +2358,10 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    /**
-     * Bornage d'un entier.
-     *
-     * @param value    la valeur
-     * @param low      la borne basse
-     * @param high     la borne haute
-     * @return la valeur bornée
-     */
     private static int clamp(int value, int low, int high) {
         return Math.max(low, Math.min(high, value));
     }
 
-
-    /** Déplace le curseur d'un caractère (les flèches du clavier). */
 
     private static int clampToRange(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
@@ -4519,11 +2375,7 @@ public final class EditorView extends View {
         return (int) (value * getResources().getDisplayMetrics().density);
     }
 
-    /**
-     * L'état sauvegardé de la vue : le porteur du cadre (le contrat
-     * de View l'exige — la dispatch de sauvegarde lève sans lui), le
-     * curseur, l'ancre et le défilement.
-     */
+    /** L'état sauvegardé de la vue : le porteur du cadre (le contrat */
     public static final class SavedState extends android.view.View.BaseSavedState {
 
         /** Le créateur du pareclable (le cadre y passe). */
@@ -4586,3 +2438,5 @@ public final class EditorView extends View {
         }
     }
 }
+
+

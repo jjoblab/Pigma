@@ -609,4 +609,39 @@ public final class TouchActions {
             view.invalidate();
         }
     }
-}
+
+    void offerDiagnosticBadge(int offset) {
+        int line = view.buffer.lineOfOffset(Math.min(offset, view.buffer.length()));
+        int lineStart = view.buffer.getLineStart(line);
+        // la colonne du MOT : le PREMIER caractère de la plage du
+        // diagnostic couvrant l'offset (la pastille s'y centre — le
+        // doigt touche le souligné N'IMPORTE OÙ, la pastille parle du
+        // mot entier) ; le fournisseur de l'hôte ne dit pas sa plage —
+        // la colonne tapée y tient lieu de mot
+        int column = -1;
+        if (view.diagnostics != null && view.analysisRevision == view.buffer.getRevision()) {
+            for (DiagnosticsDocument.Diagnostic diagnostic
+                    : view.diagnostics.betweenLines(line, line)) {
+                if (diagnostic.start() <= offset && offset < diagnostic.end()) {
+                    column = Math.max(diagnostic.start(), lineStart) - lineStart;
+                    break;
+                }
+            }
+        }
+        if (column < 0 && view.diagnosticProvider != null
+                && view.diagnosticProvider.diagnosticCovers(line,
+                        offset - lineStart)) {
+            column = Math.min(offset, view.buffer.getLineEnd(line)) - lineStart;
+        }
+        if (column >= 0) {
+            view.diagnosticBadgeLine = line;
+            view.diagnosticBadgeColumn = column;
+            view.diagnosticBadgeUntilNanos = System.nanoTime()
+                    + EditorView.BADGE_LIFETIME_NANOS;
+            view.badgePop.born();
+            view.postDelayed(view::invalidate, EditorView.BADGE_LIFETIME_MS + 50);
+        } else {
+            view.diagnosticBadgeLine = -1;
+            view.badgePop.reset();
+        }
+    }}

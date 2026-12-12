@@ -3637,7 +3637,7 @@ public final class OpenHarness {
         float initialChar = editor.charWidth();
         check("le corps initial se lit en sp", Math.abs(initial - 14.0f) < 0.05f);
         check("la gouttière part au corps de repos (facteur 1)",
-                Math.abs(editor.gutterTextZoom() - 1.0f) < 0.05f);
+                Math.abs(editor.gauge().gutterTextZoom() - 1.0f) < 0.05f);
         int caret = editor.getCaretOffset();
         // l'écart double : le corps double (la chasse suit)
         pinch(VIEW_WIDTH / 2.0f, VIEW_HEIGHT / 2.0f, 120.0f, 240.0f);
@@ -3646,7 +3646,7 @@ public final class OpenHarness {
                 editor.getTextSizeSp() > initial + 6.0f);
         check("la chasse suit le corps", editor.charWidth() > initialChar * 1.8f);
         check("les numéros de la gouttière s'agrandissent au pincement",
-                editor.gutterTextZoom() > 1.8f);
+                editor.gauge().gutterTextZoom() > 1.8f);
         check("le curseur n'a pas sauté au doigt levé",
                 editor.getCaretOffset() == caret);
         // le rapprochement : le corps revient
@@ -3655,12 +3655,12 @@ public final class OpenHarness {
         check("le rapprochement rend le corps",
                 Math.abs(editor.getTextSizeSp() - initial) < 1.0f);
         check("le rapprochement rend le facteur de la gouttière",
-                Math.abs(editor.gutterTextZoom() - 1.0f) < 0.1f);
+                Math.abs(editor.gauge().gutterTextZoom() - 1.0f) < 0.1f);
         // les bornes de l'hôte : le corps s'y cale
-        editor.setZoomBoundsSp(10.0f, 20.0f);
+        editor.gauge().setZoomBoundsSp(10.0f, 20.0f);
         check("les bornes se posent",
-                Math.abs(editor.minZoomSp() - 10.0f) < 0.05f
-                        && Math.abs(editor.maxZoomSp() - 20.0f) < 0.05f);
+                Math.abs(editor.gauge().minZoomSp() - 10.0f) < 0.05f
+                        && Math.abs(editor.gauge().maxZoomSp() - 20.0f) < 0.05f);
         editor.setTextSizeSp(50.0f);
         check("le corps hors borne haute se cale",
                 Math.abs(editor.getTextSizeSp() - 20.0f) < 0.05f);
@@ -3682,7 +3682,7 @@ public final class OpenHarness {
         check("le tap suivant replace le curseur",
                 editor.getCaretOffset() != caret);
         // le corps initial revient (l'éprouve suivante part propre)
-        editor.setZoomBoundsSp(8.0f, 40.0f);
+        editor.gauge().setZoomBoundsSp(8.0f, 40.0f);
         editor.setTextSizeSp(initial);
         frame();
         check("le corps initial revient",
