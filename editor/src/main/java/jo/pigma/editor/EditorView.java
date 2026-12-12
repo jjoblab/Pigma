@@ -151,10 +151,10 @@ public final class EditorView extends View {
 
     private static final String INITIAL_TEXT = "";
 
-    private static final int CARET_COLOR = 0xFF2962FF;
+    static final int CARET_COLOR = 0xFF2962FF;
 
     /** L'agrandissement de la loupe (la colonne exacte se lit au doigt). */
-    private static final float LOUPE_SCALE = 2.0f;
+    static final float LOUPE_SCALE = 2.0f;
 
     /** Colonnes par niveau d'indentation (les guides de L2). */
     private static final int DEFAULT_TAB_COLUMNS = 4;
@@ -204,8 +204,8 @@ public final class EditorView extends View {
 
     /** Le pinceau du texte, PARTAGÉ avec le peintre (la loupe et la
      * mesure y lisent le même objet — un seul réglage). */
-    private Paint textPaint;
-    private final Paint caretPaint = new Paint();
+    Paint textPaint;
+    final Paint caretPaint = new Paint();
     Paint.FontMetrics fontMetrics;
     float charWidth;
     float lineHeight;
@@ -216,7 +216,7 @@ public final class EditorView extends View {
     /** LE DEMI-CYCLE DU CURSEUR (la facture de CodeAssist : 530 ms).
      * La trame suivante se réclame au repos — jamais de fil
      * d'horloge (la leçon du paquetage : la trame portante anime). */
-    private static final long CARET_BLINK_MS = 530L;
+    static final long CARET_BLINK_MS = 530L;
 
     /** L'instant du dernier MOUVEMENT du curseur (frappe, déplacement,
      * sélection) — le repos s'y mesure ; le curseur demeure SOLIDE
@@ -232,7 +232,7 @@ public final class EditorView extends View {
      * la trame) : le rectangle sale du demi-cycle du curseur,
      * celui que le clignotement invalide — lui seul (la gouttière,
      * la minimap et la sélection n'y passent plus). */
-    private final android.graphics.Rect caretDirtyRect =
+    final android.graphics.Rect caretDirtyRect =
             new android.graphics.Rect();
 
     /**
@@ -267,10 +267,10 @@ public final class EditorView extends View {
     private PinchController pinch;
 
     SyntaxTheme theme = EditorThemes.LIGHT;
-    private int themeBackground = EditorThemes.LIGHT_BACKGROUND;
+    int themeBackground = EditorThemes.LIGHT_BACKGROUND;
 
     /** Les en-têtes épinglés au sommet (le « sticky line » du défilement). */
-    private final StickyLines sticky = new StickyLines();
+    final StickyLines sticky = new StickyLines();
 
     /** Les en-têtes épinglés se posent-ils au sommet de la vue. */
     boolean stickyLinesShown = true;
@@ -374,7 +374,7 @@ public final class EditorView extends View {
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
     /** Le peintre des surcouches du curseur (le curseur, les poignées, l'âme ondulée). */
-    private final OverlayPainter overlayPainter =
+    final OverlayPainter overlayPainter =
             new OverlayPainter(new OverlayHost(this), caretPaint);
 
     /** Le peintre de la gouttière (le panneau, les marqueurs, les barres). */
@@ -383,17 +383,22 @@ public final class EditorView extends View {
 
     /** Les couches du texte (portée, sélection, recherche, serveur,
      * structure, diagnostics) — pinceaux propres à elles. */
-    private final LayersPainter layers =
+    final LayersPainter layers =
             new LayersPainter(new LayersHost(this), overlayPainter,
                     CARET_COLOR, dp(1));
 
     /** Le corps du texte (jetons, chips, ligatures, coupe du soft
      * wrap, placeholder, inlay, composition, cuisson des plans). */
-    private TextBodyPainter body;
+    TextBodyPainter body;
 
     /** Le dessinateur des cartes (les cartes flottantes, l'ampoule,
      * la barre, le popup d'information). */
     final CardsDrawer cardsDrawer = new CardsDrawer(this);
+
+    /** Le dessinateur du décor (les épinglées, la minimap et les
+     * animations, le fantôme, le blame en ligne, la loupe, l'aperçu
+     * du traîné, la carte de complétion). */
+    final ChromeDrawer chromeDrawer = new ChromeDrawer(this);
 
     /** Le curseur et la fenêtre (les déplacements et les conversions). */
     final CaretAndViewport caretViewport =
@@ -432,7 +437,7 @@ public final class EditorView extends View {
     private String pendingDocName;
 
     /** Le soft wrap vit-il (les lignes coupent à la largeur — la leçon de la référence). */
-    private boolean softWrap;
+    boolean softWrap;
 
     /** Le modèle du retour à la ligne doux (les rangées visuelles par ligne). */
     final WrapModel wrapModel = new WrapModel();
@@ -638,7 +643,7 @@ public final class EditorView extends View {
     private ScrollController edgeScroller;
 
     /** Le rendu de la ligne sous la loupe (1×, hors trame) — blitté par trame. */
-    private android.graphics.Bitmap loupeLine;
+    android.graphics.Bitmap loupeLine;
 
     /** La ligne du rendu de loupe en cache (-1 : aucun). */
     private int loupeLineIndex = -1;
@@ -669,10 +674,10 @@ public final class EditorView extends View {
 
     /** LA MACHINE DU FANTÔME : les phases pures (l'attente, le vol,
      * l'affichage — l'horloge s'y injecte, le harnais JVM l'éprouve). */
-    private final GhostTextState ghost = new GhostTextState();
+    final GhostTextState ghost = new GhostTextState();
 
     /** Le texte du fantôme affiché (le harnais le lit). */
-    private String ghostText = "";
+    String ghostText = "";
 
     /** Le fantôme vit-il à l'œil de l'hôte ? (désactivé par défaut —
      * l'hôte l'arme quand son moteur déclare la tâche). */
@@ -684,10 +689,10 @@ public final class EditorView extends View {
     private GhostListener ghostListener;
 
     /** La révision d'ancrage du fantôme (un texte qui bouge le masque). */
-    private int ghostRevision = -1;
+    int ghostRevision = -1;
 
     /** La position d'ancrage du fantôme (un curseur qui bouge le masque). */
-    private int ghostOffset = -1;
+    int ghostOffset = -1;
 
     /** La pose d'un mot du fantôme vit (sa propre frappe ne
      * re-déclenche pas l'attente). */
@@ -697,7 +702,7 @@ public final class EditorView extends View {
     private boolean ghostGesturePlayed;
 
     /** L'encre du fantôme (la proposition s'y lit, effacée — l'indication du style). */
-    private final Paint ghostPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint ghostPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** L'échéance de l'attente du fantôme (la temporisation de la frappe
      * la porte — la trame ne paie rien tant qu'elle ne court pas). */
@@ -762,7 +767,7 @@ public final class EditorView extends View {
     UsageCard usageCard;
 
     /** La carte du sélecteur de couleur — le littéral #RRGGBB au caret. */
-    private ColorPickerCard colorPickerCard;
+    ColorPickerCard colorPickerCard;
 
     /** La carte de diagnostic — les erreurs et avertissements d'une ligne. */
     DiagnosticCard diagnosticCard;
@@ -1059,16 +1064,16 @@ public final class EditorView extends View {
     }
 
     /** Le fournisseur de blames de l'hôte (null : aucun blame en ligne). */
-    private BlameProvider blameProvider;
+    BlameProvider blameProvider;
 
     /** La ligne du caret suivie par le repos du blame (le repos seul le montre). */
-    private int blameTrackedLine = -1;
+    int blameTrackedLine = -1;
 
     /** La ligne où le caret REPOSE — le seul endroit où le blame se lit. */
-    private int blameShownLine = -1;
+    int blameShownLine = -1;
 
     /** Le repos du caret (450 ms) : le blame y paraît, la marche du code ne le fait pas clignoter. */
-    private final Runnable blameRest = () -> {
+    final Runnable blameRest = () -> {
         if (blameProvider != null && changeBase != null
                 && blameTrackedLine == caretLine() && !hasSelection()) {
             blameShownLine = blameTrackedLine;
@@ -1077,13 +1082,13 @@ public final class EditorView extends View {
     };
 
     /** L'encre du blame en ligne (discrète, à la fin de la ligne). */
-    private final Paint blamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint blamePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Le fond du bandeau épinglé (opaque : le texte défile dessous). */
-    private final Paint stickyPaint = new Paint();
+    final Paint stickyPaint = new Paint();
 
     /** Le filet du bas du bandeau épinglé. */
-    private final Paint stickyBorderPaint = new Paint();
+    final Paint stickyBorderPaint = new Paint();
 
     /** Le recalcul différé des étirements (la pause de frappe l'arme). */
     final Runnable changeRecompute = this::recomputeChangeStretches;
@@ -1102,21 +1107,21 @@ public final class EditorView extends View {
                     });
 
     /** La minimap — la carte du document au bord droit, ses pastilles d'annulation en tête. */
-    private Minimap minimap;
+    Minimap minimap;
 
     /** La minimap vit-elle à l'écran (l'hôte la pose quand son écran
      * la veut — elle ne vit plus par défaut : le retour du terrain
      * la trouvait envahissante, l'hôte seul la demande). */
-    private boolean minimapEnabled = false;
+    boolean minimapEnabled = false;
 
     /** Les graduations de la réglette (la structure lue aux bornes de plis). */
-    private List<Minimap.Tick> scrubberTicks = List.of();
+    List<Minimap.Tick> scrubberTicks = List.of();
 
     /** La révision du tampon à laquelle les graduations se sont lues. */
-    private int scrubberTicksRevision = -1;
+    int scrubberTicksRevision = -1;
 
     /** Le doigt tient-il le pouce de la réglette ? */
-    private boolean scrubDragging;
+    boolean scrubDragging;
 
     /** Le haut du pouce tenu (px, dans le rail). */
     private float scrubThumbTop;
@@ -1125,7 +1130,7 @@ public final class EditorView extends View {
     private float scrubLastY;
 
     /** Le dernier défilement vu par la réglette (l'apparition s'y lit). */
-    private float scrubLastScroll = Float.MIN_VALUE;
+    float scrubLastScroll = Float.MIN_VALUE;
 
     /** Les colonnes d'un niveau de tabulation (le taquet de l'hôte —
      * les guides de L2 s'y alignent, le formatage du serveur y règle
@@ -1240,7 +1245,7 @@ public final class EditorView extends View {
     final Paint handleCorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Le cadre arrondi de la loupe de précision. */
-    private final Paint loupeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint loupeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * Les âmes ondulées des diagnostics (§3.3 du rapport) : le
@@ -6252,7 +6257,7 @@ public final class EditorView extends View {
         drawTextBody(canvas, first, last, count);
         drawAnalysisAndCards(canvas, first, last, count);
         cardsDrawer.drawFloatingCards(canvas);
-        drawAnimationsAndMinimap(canvas, frameBegin);
+        chromeDrawer.drawAnimationsAndMinimap(canvas, frameBegin);
     }
 
     /**
@@ -6349,15 +6354,15 @@ public final class EditorView extends View {
         // LE BLAME EN LIGNE : le récit du dépôt à la fin de la ligne
         // où le caret repose (la marche du code ne le fait pas
         // clignoter — le repos seul le montre)
-        drawInlineBlame(canvas);
+        chromeDrawer.drawInlineBlame(canvas);
         overlayPainter.drawCaret(canvas);
-        drawGhostText(canvas);
+        chromeDrawer.drawGhostText(canvas);
         overlayPainter.drawSelectionHandles(canvas);
-        drawDragPreview(canvas);
+        chromeDrawer.drawDragPreview(canvas);
         // LE BANDEAU ÉPINGLÉ par-dessus le corps (le texte défile
         // dessous), AVANT les cartes et le bandeau (ils vivent
         // au-dessus de lui)
-        drawStickyLines(canvas, first);
+        chromeDrawer.drawStickyLines(canvas, first);
         canvas.restore();
     }
 
@@ -6374,7 +6379,7 @@ public final class EditorView extends View {
      */
     private void drawAnalysisAndCards(Canvas canvas, int first, int last,
             int count) {
-        drawLoupe(canvas);
+        chromeDrawer.drawLoupe(canvas);
         // les soulignés de diagnostic par-dessus le texte, le bandeau
         // par-dessus tout, la popup d'info par-dessus le bandeau — P0-4
         // du rapport : les mises à jour partent des ÉVÉNEMENTS, pas de
@@ -6389,110 +6394,12 @@ public final class EditorView extends View {
         updateQuickActions();
         layers.drawDiagnostics(canvas, first, last, count);
         cardsDrawer.drawDiagnosticBadge(canvas);
-        drawCompletionCard(canvas);
+        chromeDrawer.drawCompletionCard(canvas);
         cardsDrawer.drawInfoPopup(canvas);
         cardsDrawer.drawSignatureCard(canvas);
         cardsDrawer.drawDiagnosticCard(canvas);
         cardsDrawer.drawQuickActionCard(canvas);
         cardsDrawer.drawSelectionBar(canvas);
-    }
-
-    /**
-     * LES ANIMATIONS ET LA MINIMAP : le flot des cartes et le
-     * clignotement des champs réclament la trame suivante, le
-     * sélecteur de couleur se pose au littéral du caret, les
-     * animations de popup se jouent trame après trame, la minimap
-     * (sa réglette de structure au défilement, sa barre
-     * d'annulation/rétablissement) se dessine au bord droit, la
-     * fenêtre visible est payée (le reste remplit au fil de fond)
-     * et l'odomètre de trame clôt (la pire trame retient son temps
-     * moteur et sa signature de mémoire — la première lecture de
-     * l'horloge vit dans la trame qui la consomme).
-     */
-    private void drawAnimationsAndMinimap(Canvas canvas, long frameBegin) {
-        // LE CLIGNOTEMENT DU CURSEUR à INVALIDATION BORNÉE (la
-        // facture de la référence) : la trame du demi-cycle ne
-        // redessine QUE le rectangle du curseur — la gouttière, la
-        // minimap, la sélection et les cartes ne se repeignent plus
-        // au rythme du caret (le rectangle sale dit à la vue ce
-        // qu'elle repeint — le demi-cycle repeint l'allumé par
-        // l'éteint). Le curseur hors fenêtre (caret défilé, dépôt
-        // d'un traîné hors cadre) retombe à la trame pleine : la
-        // géométrie suit le dessin, jamais l'inverse — et la
-        // trame suivante se réclame au repos, jamais de fil
-        // d'horloge (la leçon du paquetage : la trame portante anime)
-        if (isFocused() && !hasSelection()) {
-            if (overlayPainter.caretDirtyBounds(caretDirtyRect)) {
-                postInvalidateDelayed(CARET_BLINK_MS, caretDirtyRect.left,
-                        caretDirtyRect.top, caretDirtyRect.right,
-                        caretDirtyRect.bottom);
-            } else {
-                postInvalidateDelayed(CARET_BLINK_MS);
-            }
-        }
-        // LE FLOT DES CARTES ET LE CLIGNOTEMENT DES CHAMPS : la trame
-        // suivante se réclame tant qu'une carte glisse à sa pose neuve
-        // ou qu'une barre à champ vit (son curseur clignote — la trame
-        // porte le clignote, à la leçon des animations du paquetage)
-        if (cardsDrawer.popupsAnimating()) {
-            invalidate();
-        }
-        // le sélecteur de couleur, par-dessus tout : posé au littéral
-        // #RRGGBB du caret, la teinte y vit sous le doigt
-        if (colorPickerCard != null && colorPickerCard.isShown()) {
-            int pickerLine = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float pickerTop = getPaddingTop()
-                    + visibleIndexOf(pickerLine) * lineHeight - scrollY;
-            colorPickerCard.draw(canvas, pickerTop, pickerTop + lineHeight,
-                    popupMetrics());
-        }
-        // une animation de popup vit (ouverture ou sortie) : la trame
-        // suivante se réclame — le fondu se joue trame après trame,
-        // sans fil d'horloge (la trame portante anime)
-        if (completionCard.isAnimating() || infoPopup.isAnimating()
-                || diagnosticCard.isAnimating()) {
-            invalidate();
-        }
-        // LA MINIMAP par-dessus tout (la carte du document au bord
-        // droit — la fenêtre courante s'y cadre, SA BARRE
-        // d'annulation/rétablissement en tête) : les lignes du
-        // document entier y passent, une rangée fine chacune
-        int firstVisible = firstVisibleLine();
-        int lastVisible = lineOfVisibleIndex(
-                (int) ((getHeight() - getPaddingTop() + scrollY) / lineHeight));
-        if (minimapEnabled) {
-            // LA RÉGLETTE DE STRUCTURE : le défilement la montre, l'instant
-            // passé il l'efface ; les graduations se relisent aux bornes de
-            // plis au changement du document (jamais à la trame)
-            long nowMillis = android.os.SystemClock.uptimeMillis();
-            boolean justScrolled = scrollY != scrubLastScroll;
-            if (justScrolled) {
-                scrubLastScroll = scrollY;
-                minimap.noteScrolled(nowMillis);
-                // l'effacement à venir s'arme : la trame du fondu partira
-                // seule (l'instant passé, la réglette s'efface)
-                postInvalidateDelayed(minimap.fadeBeginsIn(nowMillis));
-            }
-            if (scrubberTicksRevision != buffer.getRevision()) {
-                scrubberTicks = Minimap.ticksOf(foldBounds,
-                        buffer.getLineCount());
-                scrubberTicksRevision = buffer.getRevision();
-            }
-            float scrubAlpha = minimap.appearAlpha(nowMillis);
-            if (scrubAlpha > 0.0f && scrubAlpha < 1.0f) {
-                invalidate();
-            }
-            minimap.setColors(theme.defaultColor(),
-                    (themeBackground & 0x00FFFFFF) | 0x14000000, CARET_COLOR);
-            minimap.draw(canvas, getWidth(), getHeight(), scrollY,
-                    maxScroll(), buffer.getLineCount(), scrubberTicks,
-                    scrubDragging, scrubberBubbleText(firstVisible),
-                    nowMillis);
-        }
-        // la fenêtre visible est payée : le reste remplit au fil de fond
-        ensureFill();
-        odometer.endFrame(System.nanoTime() - frameBegin);
     }
 
     /**
@@ -6512,105 +6419,12 @@ public final class EditorView extends View {
     }
 
     /**
-     * LES EN-TÊTES ÉPINGLÉS (le « sticky line » des éditeurs
-     * modernes) : pendant le défilement, les blocs
-     * englobants de la première ligne visible — la méthode, sa classe
-     * — se posent au sommet de la vue : l'en-tête sorti de l'écran par
-     * le haut y reste lisible, le lecteur ne perd jamais son bloc. Le
-     * bandeau se peint PAR-DESSUS le corps (le texte défile dessous),
-     * le texte de l'en-tête au stylo du corps (la coloration du jeton
-     * s'y lit pareil), le fond au fond du thème, un filet discret au
-     * bas le borne.
-     */
-    private void drawStickyLines(Canvas canvas, int first) {
-        if (!stickyLinesShown) {
-            return;
-        }
-        // LA LIGNE DE RÉFÉRENCE VIT SOUS LA BANDE (S3 du rapport) :
-        // la bande masque count rangées — le calcul des en-têtes se
-        // fait sur la première ligne ENCORE VISIBLE, et l'ajout d'un
-        // en-tête abaisse la référence : la boucle se joue jusqu'à
-        // la stabilité (un en-tête de plus ne change plus la ligne
-        // sous la bande)
-        int reference = first;
-        for (int round = 0; round <= StickyLines.MAX_PINNED + 1; round++) {
-            sticky.update(reference, foldBounds, buffer.getLineCount(),
-                    this::isHidden);
-            int below = lineOfVisibleIndex(
-                    (int) ((scrollY + sticky.count() * lineHeight) / lineHeight));
-            if (below <= reference) {
-                break;
-            }
-            reference = below;
-        }
-        if (sticky.count() == 0) {
-            return;
-        }
-        // LE FOND SE PEINT DANS L'ESPACE VUE, EN RESPECTANT LA
-        // GOUTTIÈRE (S1 du rapport) : le panneau de la gouttière
-        // demeure visible sous la bande — les numéros de ligne et
-        // les chevrons de pli des rangées épinglées s'y redessinent
-        // par-dessus ; le fond ne couvre que la zone de texte
-        float bottom = stickyBandBottom();
-        float gutterRight = getPaddingLeft() - dp(8);
-        canvas.drawRect(gutterRight, 0.0f, getWidth(), bottom, stickyPaint);
-        canvas.drawRect(gutterRight, bottom - dp(1), getWidth(), bottom,
-                stickyBorderPaint);
-        // LA POUSSÉE PROGRESSIVE (§6, la suite du rapport) : le
-        // dernier rang (le plus interne) glisse du PIXEL PARTIEL du
-        // défilement (scrollY modulo la hauteur de ligne) —
-        // l'en-tête qui arrive SE POUSSE doucement sous les siens
-        // au lieu d'y sauter ; les rangées établies demeurent posées
-        float partial = scrollY % lineHeight;
-        float push = (sticky.count() >= StickyLines.MAX_PINNED
-                || lastRowPushes(first)) ? partial : 0.0f;
-        // LA GOUTTIÈRE DES RANGÉES ÉPINGLÉES : le numéro de ligne et
-        // le CHEVRON DE PLI de chaque en-tête y vivent (S1 et sa
-        // suite) — posés au panneau, hors défilement, comme ceux du
-        // corps
-        if (lineNumbersEnabled) {
-            for (int row = 0; row < sticky.count(); row++) {
-                float rowPush = row == sticky.count() - 1 ? push : 0.0f;
-                gutter.drawNumber(canvas, sticky.header(row),
-                        stickyBaseline(row) + rowPush, columns.numbersRight());
-                // le chevron du pli épinglé : la rangée porte SON
-                // pli (l'en-tête EST une ouverture de pli — le
-                // chevron y vit comme au corps)
-                if (foldBounds.foldStartsAt(sticky.header(row))) {
-                    drawStickyFoldMarker(canvas, sticky.header(row),
-                            stickyBaseline(row) + rowPush,
-                            folds.isFolded(sticky.header(row)));
-                }
-            }
-        }
-        // LE TEXTE ÉPINGLÉ SE PEINT DANS LA TRANSLATION DU CORPS,
-        // DÉCOUPÉ À LA ZONE DE TEXTE (S2 du rapport) : le défilement
-        // horizontal y glisse le texte sous la bande opaque, la
-        // découpe le borne à sa zone — jamais sur la gouttière
-        int textSave = canvas.save();
-        canvas.translate(-scrollX, 0.0f);
-        canvas.clipRect(scrollX + gutterRight, 0.0f,
-                scrollX + getWidth(), bottom);
-        for (int row = 0; row < sticky.count(); row++) {
-            int line = sticky.header(row);
-            int start = buffer.getLineStart(line);
-            int end = buffer.getLineEnd(line);
-            if (end > start) {
-                float rowPush = row == sticky.count() - 1 ? push : 0.0f;
-                body.drawTokens(canvas, line, start, end,
-                        stickyBaseline(row) + rowPush);
-            }
-        }
-        canvas.restore();
-    }
-
-    /**
      * Le dernier rang épingle se POUSSERA-t-il au pixel partiel : la
      * rangée sous la bande vit à son tour une ouverture de pli (la
      * ligne encore visible ouvre un bloc) — l'en-tête qui arrive
      * s'y presse déjà, la poussée progressive l'y glisse.
      */
-    private boolean lastRowPushes(int first) {
+    boolean lastRowPushes(int first) {
         int below = lineOfVisibleIndex(
                 (int) ((scrollY + sticky.count() * lineHeight) / lineHeight));
         return below < buffer.getLineCount()
@@ -6618,27 +6432,9 @@ public final class EditorView extends View {
                 && !isHidden(below);
     }
 
-    /**
-     * Le chevron du pli d'une rangée épinglée : la rangée vit au
-     * sommet, hors défilement — son chevron y suit (le même dessin
-     * que la gouttière du corps : l'en-tête épinglé EST une
-     * ouverture de pli, son chevron ouvert y vit, SANS le filet —
-     * l'étendue du bloc se lit au corps).
-     */
-    private void drawStickyFoldMarker(Canvas canvas, int line, float baseline,
-            boolean isFolded) {
-        float mid = baseline + (fontMetrics.top + fontMetrics.bottom) / 2.0f;
-        float cx = columns.foldCenter(lineNumbersEnabled);
-        if (isFolded) {
-            gutter.drawFoldAnchor(canvas, Gutter.FOLD_COLLAPSED, cx, mid);
-        } else {
-            gutter.drawFoldAnchor(canvas, Gutter.FOLD_EXPANDED_TOP, cx, mid);
-        }
-    }
-
     /** La ligne de base d'une rangée épinglée (posée au sommet, sans
      * le défilement — l'épinglage y vit). */
-    private float stickyBaseline(int row) {
+    float stickyBaseline(int row) {
         return getPaddingTop() - fontMetrics.top + row * lineHeight;
     }
 
@@ -6870,7 +6666,7 @@ public final class EditorView extends View {
      * @param topLine la ligne du haut de la fenêtre
      * @return le texte de la bulle, la ligne seule hors déclaration
      */
-    private String scrubberBubbleText(int topLine) {
+    String scrubberBubbleText(int topLine) {
         StringBuilder chain = new StringBuilder();
         for (int want = 0; want <= 2; want++) {
             Minimap.Tick found = null;
@@ -9138,7 +8934,7 @@ public final class EditorView extends View {
      *
      * @return vrai quand le fantôme se masque
      */
-    private boolean ghostMaskedNow() {
+    boolean ghostMaskedNow() {
         if (!isEnabled()) {
             return true;
         }
@@ -9151,49 +8947,6 @@ public final class EditorView extends View {
         int line = buffer.lineOfOffset(
                 Math.min(selection.caret(), buffer.length()));
         return isHidden(line);
-    }
-
-    /**
-     * LE FANTÔME SE PEINT (B4) : au caret, APRÈS le texte — la
-     * première ligne y suit le curseur, les suivantes vivent aux
-     * lignes d'après (la proposition multi-lignes s'y devine
-     * entière). Les masques s'y éprouvent à CHAQUE trame (un texte
-     * qui bouge, un curseur qui bouge, un état qui masque : le
-     * fantôme meurt — sa proposition parlait du texte d'avant).
-     *
-     * @param canvas le canevas de la vue (la translation du défilement y vit)
-     */
-    private void drawGhostText(Canvas canvas) {
-        if (!ghost.isShown()) {
-            return;
-        }
-        if (buffer.getRevision() != ghostRevision
-                || selection.caret() != ghostOffset
-                || ghostMaskedNow()) {
-            // la proposition parlait du texte d'avant : elle meurt
-            ghost.masked();
-            ghostText = "";
-            return;
-        }
-        int line = buffer.lineOfOffset(Math.min(ghostOffset, buffer.length()));
-        if (line < firstVisibleLine() || line > lastVisibleLine()) {
-            return;
-        }
-        int column = ghostOffset - buffer.getLineStart(line);
-        float x = getPaddingLeft() + column * charWidth + caretWidth;
-        float baseline = lineBaseline(line);
-        String[] lines = ghostText.split("\n", -1);
-        for (int at = 0; at < lines.length; at++) {
-            float lineTop = getPaddingTop()
-                    + visibleIndexOf(line) * lineHeight - scrollY
-                    + at * lineHeight;
-            if (lineTop > getHeight()) {
-                break; // la proposition se coupe à la fenêtre
-            }
-            float lineX = at == 0 ? x : getPaddingLeft();
-            canvas.drawText(lines[at], lineX, baseline + at * lineHeight,
-                    ghostPaint);
-        }
     }
 
     /**
@@ -9223,15 +8976,6 @@ public final class EditorView extends View {
         // postInvalidate est LA voie fil-sûre, le champ volatile porte
         // la liste à la trame suivante
         postInvalidate();
-    }
-
-    /**
-     * La carte de complétion : les candidats du mot courant en rangées
-     * verticales au caret — la pose se recalcule au dessin, le caret la
-     * suit (le clavier délégué y navigue, le doigt y insère).
-     */
-    private void drawCompletionCard(Canvas canvas) {
-        completionCard.draw(canvas, popupMetrics());
     }
 
     /**
@@ -9326,7 +9070,7 @@ public final class EditorView extends View {
     }
 
     /** « non déposé » — le récit d'une ligne sans ligne sous elle (la localisation de l'hôte peut le poser). */
-    private String blameUncommittedWord = "non déposé";
+    String blameUncommittedWord = "non déposé";
 
     /** « Avant » — l'en-tête d'un étirement qui avait des lignes. */
     private String revertBeforeWord = "Avant";
@@ -9370,177 +9114,6 @@ public final class EditorView extends View {
     // ------------------------------------------------------------ interne
 
     /**
-     * LE BLAME EN LIGNE : le récit du dépôt (l'auteur, l'âge, le
-     * geste) se lit à la fin de la ligne où le caret REPOSE — 450 ms
-     * sans bouger (la marche du code ne le fait pas clignoter), la
-     * sélection le range. Une ligne DANS un étirement de changement
-     * n'a pas de ligne sous elle : le « non déposé » s'y lit. La
-     * ligne coupée par le repli doux ne le porte pas (sa fin
-     * visuelle n'est pas la fin de sa ligne).
-     */
-    private void drawInlineBlame(Canvas canvas) {
-        if (blameProvider == null || changeBase == null || hasSelection()) {
-            blameShownLine = -1;
-            return;
-        }
-        int line = caretLine();
-        if (line != blameTrackedLine) {
-            blameTrackedLine = line;
-            blameShownLine = -1;
-            removeCallbacks(blameRest);
-            postDelayed(blameRest, 450);
-        }
-        if (blameShownLine < 0 || blameShownLine != line
-                || line < firstVisibleLine() || line > lastVisibleLine()
-                || isHidden(line)) {
-            return;
-        }
-        // la ligne coupée ne porte pas de fin unique — le récit y
-        // attendrait sa dernière rangée
-        if (softWrap && wrapModel.rowsOf(line) > 1) {
-            return;
-        }
-        int baseLine = LineDiffer.baseLineOf(changeStretches, line);
-        String text = baseLine < 0 ? blameUncommittedWord
-                : blameProvider.blameOf(baseLine);
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = body.planOf(line, lineStart, lineEnd);
-        String[] pieces = plan.texts();
-        if (pieces.length == 0) {
-            return;
-        }
-        float[] xs = plan.xs();
-        float endX = getPaddingLeft() + xs[xs.length - 1]
-                + textPaint.measureText(pieces[pieces.length - 1])
-                - scrollX + dp(24);
-        canvas.drawText(text, endX, lineBaseline(line), blamePaint);
-    }
-
-    /**
-     * La loupe de précision : pendant le traînement d'une poignée OU du
-     * traîné-déposé, la ligne de la borne traînée (du point de dépôt)
-     * se redessine agrandie au-dessus du doigt — la colonne exacte se
-     * lit, le doigt ne la cache pas. Le contenu se peint sous
-     * homothétie dans une fenêtre découpée (la teinte de sélection, les
-     * jetons, le curseur — la borne traînée EST le curseur, le point
-     * de dépôt aussi), le cadre arrondi la borne par-dessus ; la loupe
-     * ne vit que le temps du traînement.
-     */
-    private void drawLoupe(Canvas canvas) {
-        if (!touch.isHandleDragging() && !touch.isTextDragging()) {
-            return;
-        }
-        if (touch.isTextDragging() && touch.dropOffset() < 0) {
-            return;
-        }
-        int offset = Math.min(
-                touch.isTextDragging() ? touch.dropOffset() : selection.caret(),
-                buffer.length());
-        int line = buffer.lineOfOffset(offset);
-        if (isHidden(line)) {
-            return;
-        }
-        int lineStart = buffer.getLineStart(line);
-        int column = offset - lineStart;
-        // la loupe se centre sur la borne (le contenu suit), fuit le
-        // doigt en hauteur (le doigt cache la ligne, jamais la loupe)
-        float centerX = getPaddingLeft() + column * charWidth - scrollX;
-        float lineTop = getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
-        float width = Math.min(getWidth() - getPaddingLeft() - getPaddingRight(),
-                dp(160));
-        float height = lineHeight * LOUPE_SCALE + dp(8);
-        float left = clampToRange(centerX - width / 2.0f, getPaddingLeft(),
-                Math.max(getPaddingLeft(), getWidth() - getPaddingRight() - width));
-        float top = touch.fingerY() - dp(12) - height;
-        if (top < getPaddingTop()) {
-            top = Math.min(touch.fingerY() + dp(12),
-                    Math.max(getPaddingTop(), getHeight() - getPaddingBottom() - height));
-        }
-        // le contenu : la ligne rendue UNE FOIS à l'échelle 1 (hors
-        // trame), blittée à l'échelle — le relevé 16 : le pire du
-        // geste de copie (16,55, ni moteur ni collecteur) venait des
-        // glyphes rastérisés à l'échelle 2 à chaque trame ; le blit
-        // ne paie plus que la texture, la première trame non plus
-        ensureLoupeLine(line, lineStart, lineTop);
-        float srcLeft = clampToRange(
-                centerX - width / (2.0f * LOUPE_SCALE), getPaddingLeft(),
-                Math.max(getPaddingLeft(),
-                        getPaddingLeft() + loupeLine.getWidth() - width / LOUPE_SCALE));
-        canvas.save();
-        canvas.clipRect(left, top, left + width, top + height);
-        // l'assiette : la couleur de fond du thème remplit la découpe
-        canvas.drawColor(themeBackground);
-        android.graphics.Rect source = new android.graphics.Rect(
-                (int) srcLeft, 0,
-                (int) (srcLeft + width / LOUPE_SCALE), (int) lineHeight);
-        android.graphics.RectF target = new android.graphics.RectF(
-                left, top + dp(4), left + width, top + height - dp(4));
-        canvas.drawBitmap(loupeLine, source, target, null);
-        // la teinte de sélection par-dessus (directe : la région
-        // source, à l'échelle)
-        if (hasSelection()) {
-            int selStart = Math.max(selectionStart(), lineStart);
-            int selEnd = Math.min(selectionEnd(), buffer.getLineEnd(line));
-            if (selEnd > selStart) {
-                float tintLeft = left + (getPaddingLeft()
-                        + (selStart - lineStart) * charWidth - srcLeft) * LOUPE_SCALE;
-                float tintRight = left + (getPaddingLeft()
-                        + (selEnd - lineStart) * charWidth - srcLeft) * LOUPE_SCALE;
-                canvas.drawRect(tintLeft, top + dp(4), tintRight,
-                        top + height - dp(4), layers.selectionPaint());
-            }
-        }
-        // la borne au centre (la loupe s'y centre par construction) :
-        // un trait direct, pas de texte à rastériser
-        float caretCenter = left + width / 2.0f;
-        canvas.drawRect(caretCenter - caretWidth * LOUPE_SCALE, top + dp(4),
-                caretCenter, top + height - dp(4), caretPaint);
-        canvas.restore();
-        canvas.drawRoundRect(left, top, left + width, top + height,
-                dp(6), dp(6), loupeBorder);
-    }
-
-    /**
-     * L'aperçu flottant du texte traîné : la première ligne de la
-     * sélection — raccourcie à une vingtaine de colonnes — flotte
-     * dans une pastille teintée SOUS le doigt (la loupe vit au-dessus
-     * : elle porte OÙ le texte se pose, la pastille porte QUOI il
-     * déplace). Les glyphes sont ceux du texte déjà rendu : le cache
-     * du traîné reste chaud, la trame ne paie qu'un drawText court.
-     */
-    private void drawDragPreview(Canvas canvas) {
-        if (!touch.isTextDragging() || !hasSelection()) {
-            return;
-        }
-        int start = selectionStart();
-        int firstLineEnd = Math.min(buffer.getLineEnd(buffer.lineOfOffset(start)),
-                selectionEnd());
-        String carried = buffer.getText(start, firstLineEnd).trim();
-        if (carried.isEmpty()) {
-            return;
-        }
-        String shown = carried.length() > 20
-                ? carried.substring(0, 19) + "…" : carried;
-        float chipWidth = shown.length() * charWidth + dp(16);
-        float chipHeight = lineHeight + dp(8);
-        float left = clampToRange(touch.fingerX() - chipWidth / 2.0f, getPaddingLeft(),
-                Math.max(getPaddingLeft(), getWidth() - getPaddingRight() - chipWidth));
-        float top = Math.min(touch.fingerY() + dp(10),
-                Math.max(getPaddingTop(), getHeight() - getPaddingBottom() - chipHeight));
-        canvas.drawRoundRect(left, top, left + chipWidth, top + chipHeight,
-                dp(6), dp(6), layers.selectionPaint());
-        // le texte de la pastille : la couleur par défaut du thème (le
-        // pinceau est partagé, ses drapeaux se posent avant l'usage)
-        textPaint.setColor(theme.defaultColor());
-        textPaint.setFakeBoldText(false);
-        canvas.drawText(shown, left + dp(8), top + dp(4) - fontMetrics.top, textPaint);
-    }
-
-    /**
      * Le doigt du traîné tient-il une zone du bord (haut ou bas) ? Le
      * défilement s'y programme : le point de dépôt se lit dans la
      * fenêtre visible pendant que la vue glisse (le dépôt hors
@@ -9557,7 +9130,7 @@ public final class EditorView extends View {
      * traînement ne change ni l'un ni l'autre, le rendu ne se paie
      * qu'aux traversées de ligne.
      */
-    private void ensureLoupeLine(int line, int lineStart, float lineTop) {
+    void ensureLoupeLine(int line, int lineStart, float lineTop) {
         if (loupeLine != null && loupeLineIndex == line
                 && loupeLineRevision == buffer.getRevision()) {
             return;
@@ -9891,7 +9464,7 @@ public final class EditorView extends View {
     }
 
     /** Borne haute du défilement : la dernière ligne visible en bas. */
-    private float maxScroll() {
+    float maxScroll() {
         float content = getPaddingTop() + visibleLineCount() * lineHeight
                 + getPaddingBottom();
         return Math.max(0.0f, content - getHeight());
@@ -9918,7 +9491,7 @@ public final class EditorView extends View {
     }
 
     /** Relance le fil de fond si du travail reste (dessin, édition, ouverture). */
-    private void ensureFill() {
+    void ensureFill() {
         documents.kickFill();
     }
 
@@ -10216,7 +9789,7 @@ public final class EditorView extends View {
         return Math.max(min, Math.min(max, value));
     }
 
-    private static float clampToRange(float value, float min, float max) {
+    static float clampToRange(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
     }
 
