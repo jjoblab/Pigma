@@ -86,6 +86,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
@@ -106,6 +107,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.CursorAnchorInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
@@ -154,7 +156,7 @@ public final class EditorView extends View {
     /** Colonnes au-delà desquelles le dessin d'une ligne s'arrête. */
     private static final int MAX_DRAWN_COLUMNS = 10_000;
 
-    /** Le journal du garde de langue null (chantier 160) : une ligne
+    /** Le journal du garde de langue null : une ligne
      * en tout, jamais la tempête. */
     private static final java.util.concurrent.atomic.AtomicBoolean
             unarmedLanguageLogged =
@@ -283,6 +285,39 @@ public final class EditorView extends View {
 
     private int composingStart = -1;
     private int composingEnd = -1;
+
+    /**
+     * LE MONITOR DU CLAVIER FLOTTANT (la facture IME de
+     * la référence) : le clavier a demandé l'ancre du curseur à
+     * CHAQUE mouvement (le drapeau monitor de requestCursorUpdates) —
+     * chaque rapport de sélection y porte aussi l'ancre, tant qu'il
+     * écoute. Un document neuf (le restartInput) l'efface : le
+     * clavier redemandera s'il veut encore écouter.
+     */
+    private boolean imeAnchorMonitored;
+
+    /** La matrice de l'ancre du clavier (la vue→l'écran, réutilisée). */
+    private final Matrix imeMatrix = new Matrix();
+
+    /** La position écran de la vue (la translation de l'ancre). */
+    private final int[] imeLocation = new int[2];
+
+    /**
+     * Le rapport de sélection part-il déjà en file ? La pose d'une
+     * borne, la région de composition qui bouge — tout s'y déduit en
+     * UN message par tournée de boucle (la pose de l'ancre PUIS celle
+     * du curseur d'un geste ne paient qu'un rapport).
+     */
+    private boolean imeReportScheduled;
+
+    /**
+     * Le rapport au clavier : la sélection, sa région
+     * candidates — et l'ancre si le monitor écoute.
+     */
+    private final Runnable imeReport = () -> {
+        imeReportScheduled = false;
+        reportImeState();
+    };
 
     /** L'état de sélection — le curseur et l'ancre au paquet selection/. */
     private final SelectionState selection = new SelectionState();
@@ -463,7 +498,7 @@ public final class EditorView extends View {
             return;
         }
         if (!softWrap) {
-            // LA COUPE S'ÉTEINT PROPREMENT (chantier 161) : le modèle
+            // LA COUPE S'ÉTEINT PROPREMENT : le modèle
             // de géométrie gardait la coupe de l'ancienne largeur —
             // les rangées y comptaient encore, les bornes mentaient
             layout.rebuildWrap(false, 0.0f);
@@ -1254,7 +1289,7 @@ public final class EditorView extends View {
 
     private long frameCount;
 
-    // ── LA GLISSADE DU DOIGT (chantier 161 — la recette de la
+    // ── LA GLISSADE DU DOIGT (la recette de la
     // référence : OverScroller + computeScroll rebouclé au vsync) ──
 
     /** Le pistage de la vitesse du doigt (la vélocité du dernier
@@ -1269,7 +1304,7 @@ public final class EditorView extends View {
     /** La glissade vit-elle ? */
     private boolean gliding;
 
-    // ── LA FENÊTRE DE LIGNE CACHÉE (chantier 161) : les passes
+    // ── LA FENÊTRE DE LIGNE CACHÉE : les passes
     // « chips de couleur » et « ligatures » relisaient la ligne au
     // tampon à CHAQUE trame (buffer.getText COPIE — ~60 String par
     // trame sur un document visible) : la fenêtre vit CACHÉE PAR
@@ -1301,7 +1336,7 @@ public final class EditorView extends View {
         return cached;
     }
 
-    /** Les lignes SERVIES par un jeton du serveur (chantier 161) :
+    /** Les lignes SERVIES par un jeton du serveur :
      * l'étiquette de fusion la lisait en balayant TOUS les jetons
      * pour CHAQUE ligne visible de CHAQUE trame — le drapeau vit
      * posé une fois par réponse du serveur, lu en O(1) par ligne. */
@@ -1321,17 +1356,24 @@ public final class EditorView extends View {
     private final SelectionState.Listener selectionSuggestListener =
             (caret, anchor) -> post(() -> updateSuggestions(false));
 
+    /**
+     * L'écouteur du rapport au clavier : la borne qui
+     * bouge se dit — sélection, région candidates, ancre au monitor.
+     */
+    private final SelectionState.Listener imeReportListener =
+            (caret, anchor) -> scheduleImeReport();
+
     private final TextListener modelListener = new TextListener() {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
                                 int insertedLength, int revision) {
-            // LA GÉOMÉTRIE MEURT À L'ÉDITION (chantier 161) : les
+            // LA GÉOMÉTRIE MEURT À L'ÉDITION : les
             // bornes mémoïsées et le préfixe des rangées repartent
             // nus — le défilement suivant ne lira plus des bornes
             // d'un texte qui n'existe plus
             layout.invalidateGeometry();
             editCommands.shiftSelection(start, removedLength, insertedLength);
-            // LA COMPOSITION SUIT L'ÉDITION (chantier 162, la
+            // LA COMPOSITION SUIT L'ÉDITION (la
             // facture IME de la référence — le miroir de son
             // ComposingText.shiftOnInsert/shiftOnDelete) : la région
             // du clavier se DÉCALE aux éditions externes (le correctif
@@ -1388,7 +1430,7 @@ public final class EditorView extends View {
     };
 
     /**
-     * La région de composition se DÉCALE aux éditions (chantier 162,
+     * La région de composition se DÉCALE aux éditions (la
      * la facture IME de la référence) : l'arithmétique du suivi
      * découplé — un indice DANS la plage remplacée se calle à sa
      * tête, un indice APRÈS suit le delta, un indice AVANT demeure.
@@ -1413,6 +1455,9 @@ public final class EditorView extends View {
         }
         composingStart = from;
         composingEnd = to;
+        // la région décalée se dit au clavier : la
+        // composition a suivi l'édition, ses bornes ont bougé
+        scheduleImeReport();
     }
 
     /**
@@ -1796,6 +1841,12 @@ public final class EditorView extends View {
         // trame de dessin (le tap, les flèches, la fin d'une édition :
         // tout passe par la pose du curseur).
         selection.addListener(selectionSuggestListener);
+        // LE RAPPORT AU CLAVIER : chaque mouvement du
+        // curseur ou de l'ancre se dit au clavier — la sélection et
+        // la région candidates y partent (en fin de message : la
+        // frappe y pose le texte PUIS le curseur, le rapport n'en
+        // paie qu'un)
+        selection.addListener(imeReportListener);
         // la gouttière resserrée (le retour du terrain : 78 dp y
         // volaient trop de l'écran) : la colonne des marqueurs
         // (erreur, avertissement, ampoule — 0 à 22), les numéros
@@ -3004,7 +3055,7 @@ public final class EditorView extends View {
      * rouvre au doigt — le porteur dit comment).
      *
      * @param language     le langage du document, {@code null} toléré (la
-     *                     famille neutre le remplace — le chantier 160)
+     *                     famille neutre le remplace)
      * @param text         le texte du document, {@code null} toléré (vide)
      * @param documentName le nom du document (l'étiquette du récent)
      * @param reopen       la réouverture du document (le récent y
@@ -3012,7 +3063,7 @@ public final class EditorView extends View {
      */
     public void openDocument(LanguageSyntax language, String text,
             String documentName, Runnable reopen) {
-        // LA FRONTIÈRE DE LA RÉFÉRENCE (chantier 160, le terrain du
+        // LA FRONTIÈRE DE LA RÉFÉRENCE (le terrain du
         // jour trois : « l'ouverture d'un type de fichier non supporté
         // crashe l'application ») : la langue null et le texte null
         // deviennent la famille neutre et le texte vide — JAMAIS une
@@ -3039,7 +3090,7 @@ public final class EditorView extends View {
      * annulable) et un nouveau document de coloration s'ouvre — le
      * haut du document s'affiche, le remplissage repart.
      *
-     * <p>LA FRONTIÈRE (chantier 160) : une langue {@code null} sert la
+     * <p>LA FRONTIÈRE : une langue {@code null} sert la
      * famille neutre ({@link Languages#PLAIN}) et un texte {@code null}
      * devient vide — l'ouverture d'un document inconnu ne crashe
      * JAMAIS l'atelier (la recette de la référence : la langue null
@@ -3051,7 +3102,7 @@ public final class EditorView extends View {
      * @param text     texte du document, {@code null} toléré (vide)
      */
     public void setLanguage(LanguageSyntax language, String text) {
-        // LA FRONTIÈRE DE LA RÉFÉRENCE (chantier 160) : un hôte qui
+        // LA FRONTIÈRE DE LA RÉFÉRENCE : un hôte qui
         // résout mal sa langue (extension inconnue, lecteur qui rend
         // null) ne crashe plus l'atelier — la famille neutre sert le
         // document, le journal le dit UNE fois (la leçon de sora : la
@@ -3222,6 +3273,11 @@ public final class EditorView extends View {
      * connexion fraîche (si la vue est attachée et porte le focus).
      */
     private void restartInputForNewDocument() {
+        // le monitor du clavier flottant ne survit pas à la connexion
+        // neuve : le clavier redemandera s'il veut
+        // encore écouter l'ancre
+        imeAnchorMonitored = false;
+        imeReportScheduled = false;
         if (isAttachedToWindow() && hasFocus()) {
             android.view.inputmethod.InputMethodManager imm =
                     (android.view.inputmethod.InputMethodManager)
@@ -3465,7 +3521,7 @@ public final class EditorView extends View {
     public void undo() {
         pendingEditLabel = "annulation";
         undoStack.undo();
-        // LA COMPOSITION MEURT À L'ANNULATION (chantier 162, la
+        // LA COMPOSITION MEURT À L'ANNULATION (la
         // facture IME de la référence) : le clavier ne poursuit
         // JAMAIS le document défait avec des offsets morts — la
         // composition se range, la connexion repart NEUVE (le
@@ -3481,7 +3537,7 @@ public final class EditorView extends View {
     public void redo() {
         pendingEditLabel = "rétablissement";
         undoStack.redo();
-        // LA COMPOSITION MEURT AU RÉTABLISSEMENT (chantier 162) : la
+        // LA COMPOSITION MEURT AU RÉTABLISSEMENT : la
         // même hygiène que l'annulation — le clavier repart neuf
         clearComposing();
         restartInputForNewDocument();
@@ -4845,11 +4901,11 @@ public final class EditorView extends View {
      * pour la naissance sans mot (le préfixe vide après le caractère) ;
      * null ou vide détache : le repli {@code .@} reprend.
      *
-     * @param caracteres les déclencheurs annoncés, ou null
+     * @param triggers les déclencheurs annoncés, ou null
      */
-    public void setSuggestionTriggers(String caracteres) {
+    public void setSuggestionTriggers(String triggers) {
         this.suggestionTriggersAnnonces =
-                caracteres == null || caracteres.isEmpty() ? null : caracteres;
+                triggers == null || triggers.isEmpty() ? null : triggers;
     }
 
     private SuggestionProvider suggestionProvider;
@@ -5637,7 +5693,7 @@ public final class EditorView extends View {
             if (touch.isDragging()) {
                 // le balayage se rend (son lâcher ne vaut pas un
                 // tap — le geste a grandi) ; LA GLISSADE D'INERTIE
-                // y naît (chantier 161 — le doigt qui lâche, le
+                // y naît (le doigt qui lâche, le
                 // texte continue : la recette de la référence)
                 touch.settle();
                 launchGlide();
@@ -5948,7 +6004,7 @@ public final class EditorView extends View {
                     suggestionWordStart = -1;
                 }
                 touch.slideTo(event.getX(), event.getY());
-                // LA TRAME S'ALIGNÉ AU VSYNC (chantier 161) : le
+                // LA TRAME S'ALIGNÉ AU VSYNC : le
                 // déplacement se coalesce à la prochaine trame
                 // d'animation — plusieurs ACTION_MOVE ne paient
                 // plus chacune leur trame (la leçon de la
@@ -5974,7 +6030,7 @@ public final class EditorView extends View {
      * @param event l'événement de la descente
      */
     /**
-     * LA GLISSADE D'INERTIE NAÎT (chantier 161) : le balayage assez
+     * LA GLISSADE D'INERTIE NAÎT : le balayage assez
      * rapide part en fling — {@link OverScroller} porte la physique,
      * la boucle {@link #computeScroll()} reboucle chaque trame au
      * vsync ({@code postInvalidateOnAnimation} — la leçon de la
@@ -6012,7 +6068,7 @@ public final class EditorView extends View {
     }
 
     /**
-     * LA BOUCLE DE LA GLISSADE (chantier 161) : chaque trame y lit
+     * LA BOUCLE DE LA GLISSADE : chaque trame y lit
      * la position de la physique, la borne y calle, la trame
      * suivante s'y réclame — la glissade finie (ou collée à sa
      * borne), le drapeau se rend. La carte née du TAP suit le sort
@@ -6148,8 +6204,7 @@ public final class EditorView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            // LA GLISSADE D'INERTIE MEURT AU CONTACT NEUF (chantier
-            // 161) : le doigt qui se pose reprend le défilement à sa
+            // LA GLISSADE D'INERTIE MEURT AU CONTACT NEUF : le doigt qui se pose reprend le défilement à sa
             // main — le pistage de vitesse naît propre
             glide.abortAnimation();
             gliding = false;
@@ -6210,7 +6265,7 @@ public final class EditorView extends View {
                 // et la barre de sélection ne naîtrait jamais (l'état
                 // de poignée tenue tuerait les deux) ; le pincement
                 // s'y range pareillement ; la glissade d'inertie
-                // aussi (chantier 161)
+                // aussi
                 glide.abortAnimation();
                 gliding = false;
                 if (velocity != null) {
@@ -7393,7 +7448,7 @@ public final class EditorView extends View {
      */
     public void setServerSemantics(List<LspSemanticToken> tokens) {
         serverSemantics = tokens == null ? List.of() : List.copyOf(tokens);
-        // LES LIGNES SERVIES SE POSENT UNE FOIS (chantier 161) : le
+        // LES LIGNES SERVIES SE POSENT UNE FOIS : le
         // drapeau de la fusion — l'étiquette ne balaye plus la liste
         // des jetons à chaque trame
         servedLines.clear();
@@ -7967,7 +8022,7 @@ public final class EditorView extends View {
      */
     private void rebuildFoldLayout() {
         foldBounds.rebuildFoldLayout();
-        // LA GÉOMÉTRIE MEURT AU PLI (chantier 161) : les lignes
+        // LA GÉOMÉTRIE MEURT AU PLI : les lignes
         // cachées changent les rangées visibles — les bornes
         // mémoïsées et le préfixe y meurent, la prochaine lecture
         // les rebâtit UNE fois
@@ -8276,11 +8331,21 @@ public final class EditorView extends View {
         @Override
         public void setComposingStart(int start) {
             composingStart = start;
+            // la région candidates se dit au clavier —
+            // la pose de l'ancre et celle de la fin ne paient qu'un
+            // rapport (le message se déduit)
+            scheduleImeReport();
         }
 
         @Override
         public void setComposingEnd(int end) {
             composingEnd = end;
+            scheduleImeReport();
+        }
+
+        @Override
+        public boolean reportCursorAnchor(int mode) {
+            return EditorView.this.reportCursorAnchor(mode);
         }
 
         @Override
@@ -8335,7 +8400,7 @@ public final class EditorView extends View {
 
         @Override
         public void beginBatch() {
-            // LE BATCH D'ANNULATION (chantier 162) : la composition
+            // LE BATCH D'ANNULATION : la composition
             // d'un clavier logiciel y vaut UNE unité — begin/
             // endBatchEdit du protocole IME y passent
             undoStack.beginBatchEdit();
@@ -12360,6 +12425,9 @@ public final class EditorView extends View {
         }
         composingStart = -1;
         composingEnd = -1;
+        // la région candidates morte se dit au clavier :
+        // le clavier relit sa région vide (−1, −1)
+        scheduleImeReport();
         invalidate();
     }
 
@@ -12370,6 +12438,125 @@ public final class EditorView extends View {
         if (manager != null) {
             manager.showSoftInput(this, 0);
         }
+    }
+
+    /**
+     * LE RAPPORT DE SÉLECTION AU CLAVIER (la facture IME
+     * de la référence — sora y appelle {@code updateSelection} à
+     * chaque mouvement, CodeEditor.java:4594-4612) : l'éditeur ne
+     * l'envoyait JAMAIS — le clavier vivait sourd sur la sélection et
+     * la région candidates (l'état que Gboard y lit pour surligner son
+     * mot). Le rapport part en fin de message (la pose de l'ancre puis
+     * celle du curseur d'un seul geste n'en paient qu'un) : le clavier
+     * y lit la sélection, la région de composition en candidates, et
+     * l'ancre du curseur s'il écoute au monitor.
+     */
+    private void reportImeState() {
+        InputMethodManager manager = imeManager();
+        if (manager == null) {
+            return;
+        }
+        int length = buffer.length();
+        int from = clampToRange(selection.start(), 0, length);
+        int to = clampToRange(selection.end(), 0, length);
+        // la région candidates : la composition vivante (−1 : aucune)
+        boolean composing = composingStart >= 0
+                && composingEnd > composingStart && composingEnd <= length;
+        manager.updateSelection(this, from, to,
+                composing ? composingStart : -1,
+                composing ? composingEnd : -1);
+        if (imeAnchorMonitored) {
+            reportImeAnchor(manager);
+        }
+    }
+
+    /**
+     * Le rapport se file (un par tournée de boucle — le geste qui pose
+     * deux bornes n'en paie qu'un).
+     */
+    private void scheduleImeReport() {
+        if (imeReportScheduled) {
+            return;
+        }
+        imeReportScheduled = true;
+        if (!post(imeReport)) {
+            // la vue détachée ne parle à personne : le drapeau se rend
+            imeReportScheduled = false;
+        }
+    }
+
+    /**
+     * L'ANCRE DU CURSEUR AU CLAVIER FLOTTANT : la
+     * matrice écran, la plage de sélection, le texte en composition,
+     * le repère d'insertion — le miroir de {@code updateCursorAnchor}
+     * de la référence (CodeEditor.java:1912-1949), le panneau flottant
+     * du clavier s'y accroche.
+     */
+    private void reportImeAnchor(InputMethodManager manager) {
+        if (!isAttachedToWindow()) {
+            return;
+        }
+        int length = buffer.length();
+        int caret = clampToRange(selection.caret(), 0, length);
+        int line = buffer.lineOfOffset(caret);
+        int column = caret - buffer.getLineStart(line);
+        CursorAnchorInfo.Builder builder = new CursorAnchorInfo.Builder();
+        imeMatrix.set(getMatrix());
+        getLocationOnScreen(imeLocation);
+        imeMatrix.postTranslate(imeLocation[0], imeLocation[1]);
+        builder.setMatrix(imeMatrix);
+        builder.setSelectionRange(clampToRange(selection.start(), 0, length),
+                clampToRange(selection.end(), 0, length));
+        if (composingStart >= 0 && composingEnd > composingStart
+                && composingEnd <= length) {
+            try {
+                builder.setComposingText(composingStart,
+                        buffer.getText(composingStart, composingEnd));
+            } catch (IndexOutOfBoundsException stale) {
+                // la région périmée d'un entre-deux : le repère part seul
+            }
+        }
+        // le repère d'insertion : la colonne du curseur à la chasse, la
+        // ligne du haut de la rangée — la visibilité dit si le repère
+        // vit à l'écran (hors fenêtre ou hors colonne : invisible)
+        float x = getPaddingLeft() + column * charWidth - scrollX;
+        float top = getPaddingTop() + visibleIndexOf(line) * lineHeight
+                - scrollY;
+        float baseline = top - fontMetrics.top;
+        float bottom = baseline + fontMetrics.bottom;
+        boolean visible = x >= 0 && x <= getWidth()
+                && line >= firstVisibleLine() && line <= lastVisibleLine()
+                && !folds.isFolded(line) && !isHidden(line);
+        x = clampToRange(x, 0, getWidth());
+        builder.setInsertionMarkerLocation(x, top, baseline, bottom,
+                visible ? CursorAnchorInfo.FLAG_HAS_VISIBLE_REGION
+                        : CursorAnchorInfo.FLAG_HAS_INVISIBLE_REGION);
+        manager.updateCursorAnchorInfo(this, builder.build());
+    }
+
+    /**
+     * LA DEMANDE DU CLAVIER FLOTTANT : le mode dit si
+     * l'ancre vit au mouvement (monitor) ou ne veut qu'un relevé — le
+     * relevé part ici, le monitor l'inscrit pour tous les rapports à
+     * venir.
+     *
+     * @param mode le mode demandé (les drapeaux de InputConnection)
+     * @return vrai (la demande se sert)
+     */
+    boolean reportCursorAnchor(int mode) {
+        imeAnchorMonitored =
+                (mode & InputConnection.CURSOR_UPDATE_MONITOR) != 0;
+        InputMethodManager manager = imeManager();
+        if (manager != null) {
+            reportImeAnchor(manager);
+        }
+        return true;
+    }
+
+    /** Le gestionnaire du clavier (null : aucun service). */
+    private InputMethodManager imeManager() {
+        return (InputMethodManager) getContext().getSystemService(
+                Context.INPUT_METHOD_SERVICE);
     }
 
     /**

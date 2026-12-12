@@ -74,7 +74,7 @@ public interface EditorContract {
     void applyEdit(int start, int end, CharSequence text);
 
     /**
-     * OUVRE le batch d'annulation (chantier 162, la facture IME de
+     * OUVRE le batch d'annulation (la facture IME de
      * la référence) : les éditions qui vivent jusqu'au end s'y
      * groupent — la composition entière d'un clavier vaut UNE unité
      * d'annulation (le terrain : l'annulation y défaisait la lettre
@@ -132,4 +132,21 @@ public interface EditorContract {
      * le serveur).
      */
     void armTyping();
+
+    /**
+     * LE CLAVIER FLOTTANT SITUE LE CURSEUR (la facture
+     * IME de la référence) : la demande {@code requestCursorUpdates}
+     * du protocole y arrive — le mode dit si le clavier veut l'ancre
+     * UNE fois (l'immédiat) ou à CHAQUE mouvement (le monitor). La
+     * vue y bâtit sa {@link android.view.inputmethod.CursorAnchorInfo}
+     * (la matrice écran, la plage de sélection, le texte en
+     * composition, le repère d'insertion) et la rend au cadre — le
+     * clavier flottant y accroche son panneau de candidats, le zoom
+     * du curseur s'y guide.
+     *
+     * @param mode le mode demandé (les drapeaux de InputConnection :
+     *             monitor, immédiat)
+     * @return vrai (la demande se sert)
+     */
+    boolean reportCursorAnchor(int mode);
 }
