@@ -78,6 +78,104 @@ public final class WrapModel {
     private int cutCount;
 
     /**
+     * Le compte de lignes servi par le dernier calcul (rebuild ou
+     * édition) — la vue y lit l'ancien compte à l'édition : la queue
+     * du découpage se décale du delta de lignes.
+     *
+     * @return le nombre de lignes du document servi
+     */
+    public int lineCount() {
+        return lineCount;
+    }
+
+    /**
+     * LA COUPE SUIT L'ÉDITION INCRÉMENTALEMENT : la frappe ne paie
+     * plus le document — la fenêtre de lignes de l'édition se
+     * re-mesure, la queue des rangées se décale du delta de lignes
+     * (jamais de second balayage du document, jamais de tableau neuf
+     * par frappe — la coupe mesurée au fil de la référence : sora y
+     * délègue la mesure à un exécuteur de fond, la coupe de Pigma
+     * vit en colonnes entières, sa mesure tient la frappe).
+     *
+     * <p>La fenêtre : les lignes d'avant {@code firstLine} ne
+     * changent pas ; celles de la fenêtre portent les mesures
+     * neuves ; celles de la queue (les lignes APRÈS l'ancienne
+     * fenêtre) se décalent du delta — leur contenu ne change pas,
+     * seul leur indice bouge. L'ancienne fenêtre compte
+     * {@code destroyed} lignes, la neuve en compte
+     * {@code windowLines}.</p>
+     *
+     * @param windowLengths la longueur des lignes de la fenêtre neuve,
+     *                      lue au tampon APRÈS l'édition
+     * @param windowIndents l'indent de suite des lignes de la fenêtre
+     * @param firstLine     la première ligne de la fenêtre
+     * @param windowLines   le compte de lignes NEUVES de la fenêtre
+     * @param destroyed     le compte de lignes ANCIENNES que l'édition
+     *                      a détruites (la queue s'y décale)
+     */
+    public void updateForEdit(int[] windowLengths, int[] windowIndents,
+            int firstLine, int windowLines, int destroyed) {
+        if (windowLines <= 0 && destroyed <= 0) {
+            return;
+        }
+        int oldCount = lineCount;
+        int newCount = oldCount - destroyed + windowLines;
+        int oldWindowEnd = firstLine + destroyed;
+        int newWindowEnd = firstLine + windowLines;
+        int tailLines = oldCount - oldWindowEnd;
+        // les coupes des lignes détruites se retirent AVANT la
+        // chirurgie (la queue les recouvrirait — le compte y vit
+        // exact, sinon la bascule isWrapped mentirait)
+        for (int line = firstLine; line < oldWindowEnd
+                && line < rowsPerLine.length; line++) {
+            cutCount -= Math.max(0, rowsPerLine[line] - 1);
+        }
+        if (rowsPerLine.length < newCount) {
+            // la capacité pousse (le double, l'amorti) : la tête et la
+            // queue migrent DIRECTEMENT à leur pose neuve, la fenêtre
+            // y attend ses mesures
+            int[] fresh = new int[Math.max(newCount, rowsPerLine.length * 2)];
+            System.arraycopy(rowsPerLine, 0, fresh, 0, firstLine);
+            if (tailLines > 0) {
+                System.arraycopy(rowsPerLine, oldWindowEnd,
+                        fresh, newWindowEnd, tailLines);
+            }
+            rowsPerLine = fresh;
+        } else if (tailLines > 0) {
+            System.arraycopy(rowsPerLine, oldWindowEnd,
+                    rowsPerLine, newWindowEnd, tailLines);
+        }
+        if (newCount < oldCount) {
+            // la queue rendue vide se tait (une valeur morte n'y ment
+            // plus à la prochaine lecture)
+            java.util.Arrays.fill(rowsPerLine, newCount, oldCount, 0);
+        }
+        // la fenêtre se re-mesure — la même recette que rebuild
+        for (int at = 0; at < windowLines; at++) {
+            int length = windowLengths[at];
+            if (wrapColumns <= 0 || length <= wrapColumns) {
+                rowsPerLine[firstLine + at] = 1;
+                continue;
+            }
+            // la coupe : la suite s'indente au premier non-blanc de la
+            // ligne (les rangées suivantes y démarrent)
+            int indent = Math.min(windowIndents[at], wrapColumns - 8);
+            int rows = 1;
+            int cut = wrapColumns;
+            while (cut < length) {
+                rows++;
+                cutCount++;
+                cut += Math.max(8, wrapColumns - indent);
+            }
+            rowsPerLine[firstLine + at] = rows;
+        }
+        if (cutColumns.length < cutCount) {
+            cutColumns = new int[Math.max(cutCount, cutColumns.length * 2)];
+        }
+        lineCount = newCount;
+    }
+
+    /**
      * Le wrap vit-il ? (le plafond pose et le recalcul a vécu)
      *
      * @return vrai quand au moins une ligne se coupe

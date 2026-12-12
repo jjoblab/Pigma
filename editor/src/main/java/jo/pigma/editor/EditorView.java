@@ -533,6 +533,70 @@ public final class EditorView extends View {
     }
 
     /**
+     * LA COUPE SUIT L'ÉDITION INCRÉMENTALEMENT (la coupe mesurée au
+     * fil de la référence — la recette de sora délègue la mesure à
+     * un exécuteur de fond ; la coupe de Pigma vit en colonnes
+     * entières, sa mesure tient la frappe) : la fenêtre de lignes de
+     * l'édition se re-mesure au tampon, la queue des longueurs se
+     * décale du delta de lignes — la frappe ne paie plus le second
+     * balayage du document (le rebuild complet y passait DEUX
+     * passages et SIX tableaux neufs par frappe sous coupe). Le
+     * document entier ne se re-balaye qu'aux bascules : l'ouverture
+     * (le remplacement entier y passe SA fenêtre, qui est alors le
+     * document — le prix d'une ouverture, pas d'une frappe), la
+     * largeur, le corps.
+     *
+     * <p>La fenêtre vit APRÈS l'édition (le tampon se lit neuf) ;
+     * les lignes d'avant {@code firstLine} ne changent pas, la queue
+     * (au-delà de l'ancienne fenêtre) ne change que d'INDICE — les
+     * tableaux partagés des deux modèles s'y chirurgient en place,
+     * la capacité y pousse à l'amorti.</p>
+     *
+     * @param start          l'offset de début de l'édition
+     * @param insertedLength le compte d'unités insérées
+     */
+    private void wrapEdited(int start, int insertedLength) {
+        if (charWidth <= 0.0f) {
+            return;
+        }
+        int bound = buffer.length();
+        int firstLine = buffer.lineOfOffset(Math.min(start, bound));
+        int lastLine = buffer.lineOfOffset(
+                Math.min(start + insertedLength, bound));
+        int windowLines = lastLine - firstLine + 1;
+        if (windowLines > editWindowLengths.length) {
+            int capacity = Math.max(windowLines, editWindowLengths.length * 2);
+            editWindowLengths = new int[capacity];
+            editWindowIndents = new int[capacity];
+        }
+        for (int line = firstLine, at = 0; at < windowLines; line++, at++) {
+            int lineStart = buffer.getLineStart(line);
+            int lineEnd = buffer.getLineEnd(line);
+            editWindowLengths[at] = lineEnd - lineStart;
+            int indent = 0;
+            while (lineStart + indent < lineEnd
+                    && buffer.charAt(lineStart + indent) == ' ') {
+                indent++;
+            }
+            editWindowIndents[at] = indent;
+        }
+        int oldCount = wrapModel.lineCount();
+        int newCount = buffer.getLineCount();
+        int destroyed = windowLines - (newCount - oldCount);
+        wrapModel.updateForEdit(editWindowLengths, editWindowIndents,
+                firstLine, windowLines, destroyed);
+        layout.updateForEdit(editWindowLengths, editWindowIndents,
+                firstLine, windowLines, destroyed);
+    }
+
+    /** La fenêtre de mesure d'une édition (les longueurs — réutilisée,
+     * la capacité pousse à l'amorti, jamais allouée par frappe). */
+    private int[] editWindowLengths = new int[16];
+
+    /** La fenêtre de mesure d'une édition (les indents). */
+    private int[] editWindowIndents = new int[16];
+
+    /**
      * L'ÉTAT DU TOUCHER (le composant du découpage — R1, la suite du
      * pincement) : QUI possède le contact. L'appui naît puis GRANDIT —
      * tap, balayage, appui long, poignée de sélection, traîné-déposé,
@@ -1396,11 +1460,15 @@ public final class EditorView extends View {
             if (search != null) {
                 search.forget();
             }
-            // LE WRAP suit l'édition : la ligne coupée d'avant peut
-            // s'allonger ou raccourcir — le recalcul suivra (borné aux
-            // fenêtres, jamais le document pour une frappe)
+            // LE WRAP SUIT L'ÉDITION INCRÉMENTALEMENT (la coupe
+            // mesurée au fil de la référence) : la fenêtre de lignes
+            // de l'édition se re-mesure, la queue des longueurs se
+            // décale du delta de lignes — la frappe ne paie plus le
+            // document (le second balayage du rebuild et ses tableaux
+            // neufs y mouraient : six tableaux et deux passages
+            // complets PAR FRAPPE sous coupe)
             if (softWrap) {
-                rebuildWrapModel();
+                wrapEdited(start, insertedLength);
             }
             dismissInfoPopup();
             // LA PASTILLE DU DIAGNOSTIC (A1) : l'édition déplace les

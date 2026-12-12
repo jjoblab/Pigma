@@ -3,6 +3,7 @@ package jo.pigma.editor.internal.layout;
 import static org.junit.Assert.assertEquals;
 
 import jo.pigma.core.TextBuffer;
+import jo.pigma.core.UndoStack;
 import jo.pigma.editor.folding.FoldModel;
 import org.junit.Test;
 
@@ -47,6 +48,12 @@ public class LayoutModelTest {
         LayoutModel model = new LayoutModel(buffer, folds);
         model.metrics(new LayoutModel.Metrics(0.0f, 10.0f, 10.0f, 100.0f));
         return model;
+    }
+
+    /** L'édition publique : la transaction du tampon (l'ordre réel —
+     * l'événement part APRÈS l'application, la coupe y lit neuf). */
+    private static void edit(TextBuffer buffer, int start, int end, String text) {
+        new UndoStack(buffer).newTransaction().replace(start, end, text);
     }
 
     /** Sans pli ni coupe : chaque ligne tient une rangée, l'indice suit. */
@@ -338,5 +345,111 @@ public class LayoutModelTest {
         assertEquals(4, model.lineOfVisibleIndex(4));
         assertEquals(4, model.lineOfVisibleIndex(5));
         assertEquals(4, model.lineOfVisibleIndex(99));
+    }
+
+    /** LA COUPE SUIT L'ÉDITION INCRÉMENTALEMENT : la frappe sur la
+     * ligne coupée re-mesure SA fenêtre, la queue se décale — le
+     * modèle répond EXACTEMENT comme un rebuild complet du même
+     * document (les rangées, les indices, la bascule, la borne). */
+    @Test
+    public void incrementalEditMatchesFullRebuildUnderWrap() {
+        TextBuffer buffer = TextBuffer.create(
+                "aaaaaaaaaa\nbbbb\ncccccccccccccccccccc\ndd");
+        LayoutModel edited = model(buffer, new FoldModel());
+        edited.rebuildWrap(true, 100.0f);
+        // la frappe allonge « bbbb » de six colonnes (10 colonnes au
+        // plafond, charWidth 10) : la ligne 2 (20 colonnes) coupe
+        // toujours, la queue ne bouge pas
+        edit(buffer, 15, 15, "xxxxxx");
+        // la fenêtre : la ligne de l'édition (1), neuve et ancienne
+        edited.updateForEdit(new int[] {10}, new int[] {0}, 1, 1, 1);
+        // le miroir : le même texte, rebuild complet
+        TextBuffer same = TextBuffer.create(
+                "aaaaaaaaaa\nbbbbxxxxxx\ncccccccccccccccccccc\ndd");
+        LayoutModel rebuilt = model(same, new FoldModel());
+        rebuilt.rebuildWrap(true, 100.0f);
+        for (int line = 0; line < 3; line++) {
+            assertEquals(rebuilt.rowsOf(line), edited.rowsOf(line));
+        }
+        assertEquals(rebuilt.visibleRowCount(), edited.visibleRowCount());
+        for (int index = 0; index < 5; index++) {
+            assertEquals(rebuilt.lineOfVisibleIndex(index),
+                    edited.lineOfVisibleIndex(index));
+        }
+    }
+
+    /** L'ENTRÉE AU MILIEU D'UNE LIGNE COUPÉE : la queue se décale du
+     * delta de lignes — l'indice d'une ligne d'après y reste juste. */
+    @Test
+    public void enterInsideWrappedLineShiftsTheTail() {
+        TextBuffer buffer = TextBuffer.create(
+                "cccccccccccccccccccc\ndd");
+        LayoutModel edited = model(buffer, new FoldModel());
+        edited.rebuildWrap(true, 100.0f);
+        // le plafond coupe la ligne 0 en DEUX rangées (20 colonnes,
+        // coupe à 10 puis 10) : 2 + 1 = 3 rangées
+        assertEquals(3, edited.visibleRowCount());
+        // l'Entrée au milieu de la coupée : deux lignes de 10 et 10
+        edit(buffer, 10, 10, "\n");
+        edited.updateForEdit(new int[] {10, 10}, new int[] {0, 0}, 0, 2, 1);
+        TextBuffer same = TextBuffer.create(
+                "cccccccccc\ncccccccccc\ndd");
+        LayoutModel rebuilt = model(same, new FoldModel());
+        rebuilt.rebuildWrap(true, 100.0f);
+        for (int line = 0; line < 3; line++) {
+            assertEquals(rebuilt.rowsOf(line), edited.rowsOf(line));
+        }
+        assertEquals(rebuilt.visibleRowCount(), edited.visibleRowCount());
+        assertEquals(rebuilt.visibleIndexOf(2), edited.visibleIndexOf(2));
+        assertEquals(rebuilt.lineOfVisibleIndex(2), edited.lineOfVisibleIndex(2));
+    }
+
+    /** LA LIGNE COUPÉE MEURT : la queue remonte, la bascule
+     * S'ÉTEINT (la valeur morte ne ment plus — la queue rendue vide
+     * se tait). */
+    @Test
+    public void deletingTheWrappedLineKillsTheToggle() {
+        TextBuffer buffer = TextBuffer.create(
+                "cccccccccccccccccccc\ndd");
+        LayoutModel edited = model(buffer, new FoldModel());
+        edited.rebuildWrap(true, 100.0f);
+        assertEquals(2, edited.rowsOf(0));
+        // la ligne coupée meurt entière (sa fin de ligne comprise)
+        edit(buffer, 0, 21, "");
+        edited.updateForEdit(new int[] {2}, new int[] {0}, 0, 1, 2);
+        // le document tient « dd » seul : une rangée, rien ne coupe
+        assertEquals(1, edited.rowsOf(0));
+        assertEquals(1, edited.visibleRowCount());
+        assertEquals(0.0f, edited.maxScrollX(100.0f), 0.0f);
+        // la géométrie morte se rebâtit : l'indice reste juste
+        assertEquals(0, edited.lineOfVisibleIndex(0));
+    }
+
+    /** LA CAPACITÉ POUSSE (le collé multi-lignes) : la coupe se
+     * REBRANCHE aux tableaux neufs, la fenêtre s'y pose. */
+    @Test
+    public void multiLinePasteGrowsThroughRebind() {
+        TextBuffer buffer = TextBuffer.create("aa\nbb");
+        LayoutModel edited = model(buffer, new FoldModel());
+        edited.rebuildWrap(true, 100.0f);
+        assertEquals(2, edited.visibleRowCount());
+        // le collé multi-lignes à la fin de « bb » : six lignes
+        // neuves, la capacité (deux) pousse — la coupe se rebranche
+        // aux tableaux neufs, la queue vide se tait
+        edit(buffer, 5, 5, "\ncccccccccccccccc\nee\nff\ngg\nhh");
+        edited.updateForEdit(new int[] {2, 16, 2, 2, 2, 2},
+                new int[] {0, 0, 0, 0, 0, 0}, 1, 6, 1);
+        // le miroir : le même texte, rebuild complet (la ligne de
+        // 16 colonnes coupe en DEUX rangées — 8 rangées au total)
+        TextBuffer same = TextBuffer.create(
+                "aa\nbb\ncccccccccccccccc\nee\nff\ngg\nhh");
+        LayoutModel rebuilt = model(same, new FoldModel());
+        rebuilt.rebuildWrap(true, 100.0f);
+        assertEquals(8, rebuilt.visibleRowCount());
+        for (int line = 0; line < 7; line++) {
+            assertEquals(rebuilt.rowsOf(line), edited.rowsOf(line));
+        }
+        assertEquals(rebuilt.visibleRowCount(), edited.visibleRowCount());
+        assertEquals(rebuilt.visibleIndexOf(3), edited.visibleIndexOf(3));
     }
 }
