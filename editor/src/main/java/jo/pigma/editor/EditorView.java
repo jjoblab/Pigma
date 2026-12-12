@@ -33,6 +33,7 @@ import jo.pigma.editor.popups.BulbIcon;
 import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
+import jo.pigma.editor.internal.diag.FrameOdometer;
 import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.render.GutterPainter;
@@ -45,7 +46,6 @@ import jo.pigma.editor.internal.popups.PopupCoordinator;
 import jo.pigma.editor.popups.PopupStyle;
 import jo.pigma.editor.popups.QuickActionCard;
 import jo.pigma.editor.popups.RenameCard;
-import jo.pigma.editor.render.RenderCache;
 import jo.pigma.editor.render.LinePlan;
 import jo.pigma.editor.internal.render.Painter;
 import jo.pigma.editor.internal.search.SearchController;
@@ -1327,38 +1327,9 @@ public final class EditorView extends View {
     private volatile List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics
             = List.of();
 
-    private final RenderCache<LinePlan> renderCache = new RenderCache<>(SHARED_PLANS);
-
-    /** Durée de la dernière trame (budget par image, diagnostic). */
-    private long lastFrameNanos;
-
-    /** Part moteur de la dernière trame : le temps passé dans lineTokens. */
-    private long lastFrameEngineNanos;
-
-    /** Pire trame depuis le dernier scénario (l'odomètre du budget). */
-    private long worstFrameNanos;
-
-    /** Part moteur de la pire trame (l'odomètre nomme le coupable). */
-    private long worstFrameEngineNanos;
-
-    /**
-     * Mémoire rendue pendant la pire trame (octets, positif si un
-     * ramasse-miettes y a couru) : la pause du collecteur se lit dans
-     * la trame qu'elle a allongée.
-     */
-    private long worstFrameMemoryDelta;
-
-    /**
-     * L'ancre de mémoire libre : relue à une trame sur
-     * {@link #MEMORY_ANCHOR_INTERVAL} (la trame ordinaire ne paie
-     * plus la lecture, la pire s'y compare).
-     */
-    private long memoryAnchor;
-
-    /** L'intervalle d'échantillonnage de l'ancre mémoire (puissance de deux). */
-    private static final int MEMORY_ANCHOR_INTERVAL = 32;
-
-    private long frameCount;
+    /** L'odomètre des trames : la montre du budget, le cache des plans
+     * qu'il compte. */
+    private final FrameOdometer odometer = new FrameOdometer(SHARED_PLANS);
 
     // ── LA GLISSADE DU DOIGT (la recette de la
     // référence : OverScroller + computeScroll rebouclé au vsync) ──
@@ -2056,7 +2027,7 @@ public final class EditorView extends View {
         painter.applyMeasures(charWidth, fontMetrics.ascent,
                 fontMetrics.descent);
         syncLayoutMetrics();
-        renderCache.invalidate();
+        odometer.invalidatePlans();
         scrollY = clampToRange(scrollY, 0.0f, maxScroll());
         scrollX = clampToRange(scrollX, 0.0f, maxScrollX());
         invalidate();
@@ -3004,7 +2975,7 @@ public final class EditorView extends View {
      * @return la durée en nanosecondes, 0 avant le premier dessin
      */
     public long lastFrameNanos() {
-        return lastFrameNanos;
+        return odometer.lastFrameNanos();
     }
 
     /**
@@ -3015,7 +2986,7 @@ public final class EditorView extends View {
      * @return la durée moteur en nanosecondes, 0 avant le premier dessin
      */
     public long lastFrameEngineNanos() {
-        return lastFrameEngineNanos;
+        return odometer.lastFrameEngineNanos();
     }
 
     /**
@@ -3025,7 +2996,7 @@ public final class EditorView extends View {
      * @return la durée en nanosecondes, 0 avant le premier dessin
      */
     public long worstFrameNanos() {
-        return worstFrameNanos;
+        return odometer.worstFrameNanos();
     }
 
     /**
@@ -3035,7 +3006,7 @@ public final class EditorView extends View {
      * @return la durée moteur en nanosecondes, 0 si la pire n'a pas couru
      */
     public long worstFrameEngineNanos() {
-        return worstFrameEngineNanos;
+        return odometer.worstFrameEngineNanos();
     }
 
     /**
@@ -3046,7 +3017,7 @@ public final class EditorView extends View {
      * @return le delta en octets, 0 si la pire n'a pas couru
      */
     public long worstFrameMemoryDelta() {
-        return worstFrameMemoryDelta;
+        return odometer.worstFrameMemoryDelta();
     }
 
     /**
@@ -3074,9 +3045,7 @@ public final class EditorView extends View {
      * attribution (moteur, mémoire) repart avec elle.
      */
     public void resetFrameStats() {
-        worstFrameNanos = 0L;
-        worstFrameEngineNanos = 0L;
-        worstFrameMemoryDelta = 0L;
+        odometer.resetWorstFrame();
     }
 
     /**
@@ -3085,7 +3054,7 @@ public final class EditorView extends View {
      * @return le nombre de dessins
      */
     public long frameCount() {
-        return frameCount;
+        return odometer.frameCount();
     }
 
     /**
@@ -3095,7 +3064,7 @@ public final class EditorView extends View {
      * @return le nombre de cuissons
      */
     public long renderCacheBakes() {
-        return renderCache.bakes();
+        return odometer.renderCacheBakes();
     }
 
     /**
@@ -3105,7 +3074,7 @@ public final class EditorView extends View {
      * @return le nombre de reprises
      */
     public long renderCacheKeyHits() {
-        return renderCache.keyHits();
+        return odometer.renderCacheKeyHits();
     }
 
     /**
@@ -3115,7 +3084,7 @@ public final class EditorView extends View {
      * @return le nombre de passages
      */
     public long renderCacheSlotHits() {
-        return renderCache.slotHits();
+        return odometer.renderCacheSlotHits();
     }
 
     /**
@@ -3295,7 +3264,7 @@ public final class EditorView extends View {
         resetFrameStats();
         // autre langage : les plans portent des couleurs résolues, tout
         // recuit (sans retokeniser — le nouveau document lexe à la demande)
-        renderCache.invalidate();
+        odometer.invalidatePlans();
         scrollY = 0.0f;
         scrollX = 0.0f;
         // T5 : UN FICHIER NEUF PART DU DÉBUT — le caret posé à 0
@@ -3532,7 +3501,7 @@ public final class EditorView extends View {
         painter.applyTheme(newTheme.defaultColor());
         // les plans portent des couleurs résolues : re-rendu, jamais
         // retokenisation (la première coloration du panneau ne bouge pas)
-        renderCache.invalidate();
+        odometer.invalidatePlans();
         // le rendu de la loupe porte les couleurs du thème aussi
         loupeLine = null;
         loupeLineIndex = -1;
@@ -6574,15 +6543,7 @@ public final class EditorView extends View {
             lastSeenCaretOffset = caretNow;
             caretActivityAtMs = android.os.SystemClock.uptimeMillis();
         }
-        lastFrameEngineNanos = 0L;
-        // l'ancre de mémoire libre se relit à une trame sur
-        // l'intervalle MEMORY_ANCHOR_INTERVAL (le rapport a montré deux lectures
-        // de l'environnement à CHAQUE image pour la pire trame —
-        // l'échantillon suffit au relevé, la trame ordinaire n'en
-        // paie plus aucune)
-        if ((frameCount & (MEMORY_ANCHOR_INTERVAL - 1)) == 0) {
-            memoryAnchor = Runtime.getRuntime().freeMemory();
-        }
+        odometer.beginFrame();
         super.onDraw(canvas);
         canvas.drawColor(themeBackground);
         int count = buffer.getLineCount();
@@ -7081,18 +7042,7 @@ public final class EditorView extends View {
         }
         // la fenêtre visible est payée : le reste remplit au fil de fond
         ensureFill();
-        lastFrameNanos = System.nanoTime() - frameBegin;
-        if (lastFrameNanos > worstFrameNanos) {
-            worstFrameNanos = lastFrameNanos;
-            worstFrameEngineNanos = lastFrameEngineNanos;
-            // la mémoire rendue pendant la trame : un ramasse-miettes
-            // qui y court laisse sa signature (un bond de mémoire
-            // libre) — comparée à l'ancre échantillonnée, pas à
-            // une lecture par image
-            worstFrameMemoryDelta =
-                    Runtime.getRuntime().freeMemory() - memoryAnchor;
-        }
-        frameCount++;
+        odometer.endFrame(System.nanoTime() - frameBegin);
     }
 
     /**
@@ -7546,7 +7496,7 @@ public final class EditorView extends View {
                 servedLines.set(line);
             }
         }
-        renderCache.invalidate();
+        odometer.invalidatePlans();
         invalidate();
     }
 
@@ -9278,9 +9228,9 @@ public final class EditorView extends View {
             int fromCol, int toCol, float baseline, int indentCols) {
         long engineBegin = System.nanoTime();
         SyntaxDocument.LineTokens entry = syntax.lineTokens(line);
-        lastFrameEngineNanos += System.nanoTime() - engineBegin;
+        odometer.addEngineNanos(System.nanoTime() - engineBegin);
         int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = renderCache.frame(line, entry, fusionLabel(line),
+        LinePlan plan = odometer.frame(line, entry, fusionLabel(line),
                 () -> buffer.getText(start, lineEnd), this::bakeLine);
         painter.drawTokenRange(canvas, plan, fromCol, toCol,
                 getPaddingLeft() + indentCols * charWidth, baseline);
@@ -9455,9 +9405,9 @@ public final class EditorView extends View {
             float baseline) {
         long engineBegin = System.nanoTime();
         SyntaxDocument.LineTokens entry = syntax.lineTokens(line);
-        lastFrameEngineNanos += System.nanoTime() - engineBegin;
+        odometer.addEngineNanos(System.nanoTime() - engineBegin);
         int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = renderCache.frame(line, entry, fusionLabel(line),
+        LinePlan plan = odometer.frame(line, entry, fusionLabel(line),
                 () -> buffer.getText(start, lineEnd), this::bakeLine);
         // LA COUPE DU PLI S'APPLIQUE VRAIMENT (le retour de terrain
         // sur les plis : les segments au-delà de l'ouvrant ne se
@@ -11048,8 +10998,8 @@ public final class EditorView extends View {
      */
     private boolean clipboardHasText() {
         if (clipboardProbeFrame < 0
-                || frameCount - clipboardProbeFrame > 15) {
-            clipboardProbeFrame = frameCount;
+                || odometer.frameCount() - clipboardProbeFrame > 15) {
+            clipboardProbeFrame = odometer.frameCount();
             clipboardHasText = clipboardText() != null;
         }
         return clipboardHasText;
@@ -11850,7 +11800,7 @@ public final class EditorView extends View {
         }
         int lineStart = buffer.getLineStart(line);
         int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = renderCache.frame(line, syntax.lineTokens(line),
+        LinePlan plan = odometer.frame(line, syntax.lineTokens(line),
                 fusionLabel(line),
                 () -> buffer.getText(lineStart, lineEnd), this::bakeLine);
         String[] pieces = plan.texts();
