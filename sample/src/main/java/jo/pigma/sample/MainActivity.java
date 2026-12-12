@@ -36,6 +36,7 @@ import jo.pigma.core.TextPosition;
 import jo.pigma.core.UndoStack;
 import jo.pigma.sample.di.DemoGraph;
 import jo.pigma.sample.domain.LanguageRegistry;
+import jo.pigma.sample.ui.drawer.DrawerMenu;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
 import jo.pigma.syntax.LanguageSyntax;
@@ -64,7 +65,8 @@ import jo.pigma.syntax.SyntaxTheme;
  * le journal du scénario — le bouton de copie y vit, le relevé appareil
  * de {@code docs/perf.md} se colle depuis la feuille ouverte.</p>
  */
-public final class MainActivity extends Activity implements MetricsSheet.Host {
+public final class MainActivity extends Activity
+        implements MetricsSheet.Host, DrawerMenu.Host {
 
     /** Délai entre deux rafraîchissements du panneau pendant le remplissage. */
     private static final long DIAGNOSTIC_WATCH_MS = 200L;
@@ -163,6 +165,12 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
      */
     private MetricsSheet sheet;
 
+    /**
+     * LE MENU COULISSANT (phase 1b — les rangées de boutons vivent
+     * hors de l'écran, l'écran ne tient que le tiroir du cadre).
+     */
+    private DrawerMenu drawer;
+
     /** LE MOTEUR DE DÉMONSTRATION (B6) : l'« IA de démonstration » —
      * jamais un fournisseur, déterministe, sans réseau. */
     private FakeAiBackend demoBackend;
@@ -252,6 +260,7 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
         editorView = new EditorView(this);
         statusView = new TextView(this);
         sheet = new MetricsSheet(this, this);
+        drawer = new DrawerMenu(this, this);
         undoButton = new Button(this);
         redoButton = new Button(this);
         undoButton.setText("Annuler");
@@ -461,7 +470,7 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
     /** ALLUME OU ÉTEINT l'IA de démonstration (le harnais y passe —
      * le bouton du menu prend le même chemin). */
     void harnessToggleDemoAi() {
-        toggleDemoAi();
+        onToggleDemoAi();
     }
 
     /** Le moteur de démonstration (null : éteint — le harnais le
@@ -686,31 +695,11 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
                 com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HALF_EXPANDED);
 
         // le menu coulissant : thème, hors normes, serveurs de langage
-        LinearLayout menuColumn = new LinearLayout(this);
-        menuColumn.setOrientation(LinearLayout.VERTICAL);
-        menuColumn.addView(row(margin,
-                themeButton("Clair", EditorThemes.LIGHT, EditorThemes.LIGHT_BACKGROUND),
-                themeButton("Sombre", EditorThemes.DARK, EditorThemes.DARK_BACKGROUND)));
-        // les quatre palettes de plus (papier chaud, vert profond, bleu
-        // nuit, brun chaud) : le tiroir les porte à la rangée suivante
-        menuColumn.addView(row(margin,
-                themeButton("Solaire", EditorThemes.SOLAR, EditorThemes.SOLAR_BACKGROUND),
-                themeButton("Forêt", EditorThemes.FOREST, EditorThemes.FOREST_BACKGROUND)));
-        menuColumn.addView(row(margin,
-                themeButton("Océan", EditorThemes.OCEAN, EditorThemes.OCEAN_BACKGROUND),
-                themeButton("Café", EditorThemes.COFFEE, EditorThemes.COFFEE_BACKGROUND)));
-        menuColumn.addView(row(margin,
-                languageButton("Gros", Languages.JAVA, DemoTexts.bigFile()),
-                languageButton("50k l.", Languages.JAVA, DemoTexts.hugeFile()),
-                hugeCycleButton()));
-        menuColumn.addView(row(margin, undoButton, redoButton));
-        menuColumn.addView(row(margin, lspButton, lspLuaButton));
-        menuColumn.addView(row(margin, duoButton()));
-        menuColumn.addView(row(margin, journalButton()));
-        // L'IA DE DÉMONSTRATION (B6) : l'interrupteur (éteinte par
-        // défaut — aucune action d'IA ne se propose sans lui) et les
-        // états joués (les phrases de panne s'y éprouvent)
-        menuColumn.addView(row(margin, demoAiButton(), demoAiModeButton()));
+        // (le CONTENU vient du tiroir lui-même — l'écran ne tient que
+        // la disposition du cadre ; ses propres boutons d'annulation
+        // et de serveurs y passent, leurs machines restent ici)
+        LinearLayout menuColumn = drawer.buildContent(
+                undoButton, redoButton, lspButton, lspLuaButton);
 
         // le drawer : le contenu et la feuille dessous, le menu par-
         // dessus depuis la gauche (le cadre porte le voile, le geste
@@ -742,48 +731,19 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
         }
     }
 
-    private LinearLayout row(int margin, Button... buttons) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        for (Button button : buttons) {
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
-            row.addView(button, params);
-        }
-        return row;
-    }
-
     /**
-     * L'INTERRUPTEUR DE L'IA DE DÉMONSTRATION (B6) : éteinte par
-     * défaut — aucune action d'IA ne se propose sans lui (la preuve
-     * du « désactivé par défaut » du plan) ; allumée, le moteur de
-     * démonstration se branche (déterministe, sans réseau, jamais un
-     * fournisseur) : les entrées naissent des tâches qu'il déclare,
-     * le test écrit se rend à l'hôte (un toast le dit — lui seul
-     * sait où créer un fichier), la complétion en ligne s'arme.
+     * LA BASCULE de l'IA de démonstration (le tiroir y mène —
+     * [DrawerMenu.Host]) : allumée, le moteur faux se branche (les
+     * entrées naissent des tâches qu'il déclare, le test écrit se
+     * rend à l'hôte — un toast le dit, lui seul sait où créer le
+     * fichier —, la complétion en ligne s'arme, le budget généreux
+     * de la démonstration lit les extraits entiers) ; éteinte, tout
+     * se range (la preuve du « désactivé par défaut »).
      *
-     * @return le bouton, posé au menu
+     * @return l'état NOUVEAU de l'IA (allumée ?)
      */
-    private Button demoAiButton() {
-        Button button = new Button(this);
-        button.setText("IA de démo : éteinte");
-        button.setOnClickListener(view -> {
-            toggleDemoAi();
-            button.setText(demoAssistant == null
-                    ? "IA de démo : éteinte" : "IA de démo : allumée");
-        });
-        return button;
-    }
-
-    /**
-     * LA BASCULE de l'IA de démonstration : allumée, le moteur faux
-     * se branche (les entrées naissent des tâches qu'il déclare, le
-     * test écrit se rend à l'hôte — un toast le dit, lui seul sait
-     * où créer le fichier —, la complétion en ligne s'arme, le
-     * budget généreux de la démonstration lit les extraits entiers) ;
-     * éteinte, tout se range (la preuve du « désactivé par défaut »).
-     */
-    private void toggleDemoAi() {
+    @Override
+    public boolean onToggleDemoAi() {
         if (demoAssistant == null) {
             demoBackend = new FakeAiBackend();
             demoAssistant = new AiAssistant(editorView, demoBackend,
@@ -810,101 +770,89 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
             demoAssistant = null;
             demoBackend = null;
         }
+        return demoAssistant != null;
     }
 
     /**
-     * LES ÉTATS JOUÉS du moteur de démonstration (B6) : normale,
-     * indisponible, délai, refus, muette, démesurée — les phrases de
-     * panne de l'assistant s'y éprouvent au doigt (le bouton
-     * n'agit que moteur allumé ; la étiquette dit l'état courant).
+     * LES ÉTATS JOUÉS du moteur de démonstration (le tiroir y mène —
+     * [DrawerMenu.Host]) : normale, indisponible, délai, refus,
+     * muette, démesurée — les phrases de panne de l'assistant s'y
+     * éprouvent au doigt (le bouton n'agit que moteur allumé).
      *
-     * @return le bouton, posé au menu
+     * @return le nom du mode joué, null si l'IA est éteinte
      */
-    private Button demoAiModeButton() {
-        Button button = new Button(this);
-        button.setText("Démo : normale");
-        button.setOnClickListener(view -> {
-            if (demoBackend == null) {
-                Toast.makeText(this,
-                        "Allumez l'IA de démo d'abord", Toast.LENGTH_SHORT)
-                        .show();
-                return;
-            }
-            FakeAiBackend.Mode[] played = FakeAiBackend.Mode.values();
-            FakeAiBackend.Mode next = played[
-                    (demoBackend.mode().ordinal() + 1) % played.length];
-            demoBackend.setMode(next);
-            button.setText("Démo : " + next.name().toLowerCase(Locale.ROOT));
-        });
-        return button;
+    @Override
+    public String onCycleDemoAiMode() {
+        if (demoBackend == null) {
+            return null;
+        }
+        FakeAiBackend.Mode[] played = FakeAiBackend.Mode.values();
+        FakeAiBackend.Mode next = played[
+                (demoBackend.mode().ordinal() + 1) % played.length];
+        demoBackend.setMode(next);
+        return next.name().toLowerCase(Locale.ROOT);
     }
 
     /**
-     * Le bouton du journal des crashs : les plantages capturés s'y
-     * relisent à la demande (la pile au complet, la section où
-     * chacun est arrivé) et s'effacent d'un clic — la consultation
-     * manuelle complète l'annonce automatique à la réouverture.
-     *
-     * @return le bouton, posé au menu
+     * Le journal des crashs se consulte (le tiroir y mène —
+     * [DrawerMenu.Host]) : les plantages capturés s'y relisent à la
+     * demande (la pile au complet, la section où chacun est arrivé)
+     * et s'effacent d'un clic — la consultation manuelle complète
+     * l'annonce automatique à la réouverture.
      */
-    private Button journalButton() {
-        Button button = new Button(this);
-        button.setText("Journal des crashs");
-        button.setOnClickListener(view -> {
-            java.util.List<String> crashes =
-                    CrashJournal.pendingCrashes(getFilesDir());
-            CrashJournal.setSection("journal des crashs");
-            if (crashes.isEmpty()) {
-                Toast.makeText(this, "aucun plantage au journal — "
-                        + "la section courante est « "
-                        + CrashJournal.currentSection() + " »",
-                        Toast.LENGTH_LONG).show();
-                return;
-            }
-            StringBuilder body = new StringBuilder();
-            for (String crash : crashes) {
-                body.append(crash.trim()).append("\n\n");
-            }
-            android.app.AlertDialog.Builder dialog =
-                    new android.app.AlertDialog.Builder(this);
-            dialog.setTitle(crashes.size() + " plantage(s) capturé(s)");
-            android.widget.TextView crashView = new android.widget.TextView(this);
-            crashView.setTypeface(Typeface.MONOSPACE);
-            crashView.setTextSize(11.0f);
-            crashView.setText(body.toString().trim());
-            crashView.setPadding(dp(12), dp(8), dp(12), dp(8));
-            dialog.setView(crashView);
-            dialog.setPositiveButton("Copier les logs", (which, whichButton) ->
-                    copyText(body.toString().trim()));
-            dialog.setNeutralButton("Effacer", (which, whichButton) -> {
-                CrashJournal.clear(getFilesDir());
-                Toast.makeText(this, "journal effacé", Toast.LENGTH_SHORT)
-                        .show();
-            });
-            dialog.show();
+    @Override
+    public void onOpenCrashJournal() {
+        java.util.List<String> crashes =
+                CrashJournal.pendingCrashes(getFilesDir());
+        CrashJournal.setSection("journal des crashs");
+        if (crashes.isEmpty()) {
+            Toast.makeText(this, "aucun plantage au journal — "
+                    + "la section courante est « "
+                    + CrashJournal.currentSection() + " »",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        StringBuilder body = new StringBuilder();
+        for (String crash : crashes) {
+            body.append(crash.trim()).append("\n\n");
+        }
+        android.app.AlertDialog.Builder dialog =
+                new android.app.AlertDialog.Builder(this);
+        dialog.setTitle(crashes.size() + " plantage(s) capturé(s)");
+        android.widget.TextView crashView = new android.widget.TextView(this);
+        crashView.setTypeface(Typeface.MONOSPACE);
+        crashView.setTextSize(11.0f);
+        crashView.setText(body.toString().trim());
+        crashView.setPadding(dp(12), dp(8), dp(12), dp(8));
+        dialog.setView(crashView);
+        dialog.setPositiveButton("Copier les logs", (which, whichButton) ->
+                copyText(body.toString().trim()));
+        dialog.setNeutralButton("Effacer", (which, whichButton) -> {
+            CrashJournal.clear(getFilesDir());
+            Toast.makeText(this, "journal effacé", Toast.LENGTH_SHORT)
+                    .show();
         });
-        return button;
+        dialog.show();
     }
 
-    private Button languageButton(String label, LanguageSyntax language, String text) {
-
-        Button button = new Button(this);
-        button.setText(label);
-        button.setOnClickListener(view -> {
-            editorView.setLanguage(language, text);
-            // le document ouvert n'est plus celui d'un onglet : l'état
-            // des onglets y demeure, le prochain passage ne
-            // sauvegardera pas le hors normes sous un nom d'onglet
-            model.leaveCurrentDocument(
-                    "Gros".equals(label) ? "gros fichier Java"
-                    : "50k l.".equals(label) ? "fichier 52 000 lignes"
-                    : label + " (démo)");
-            CrashJournal.setSection(model.currentScenario());
-            model.setLoggedFirstColoration(false);
-            updateStatus();
-            sheet.watchDiagnostics();
-        });
-        return button;
+    /**
+     * Un GROS DOCUMENT prend la vue (le tiroir y mène —
+     * [DrawerMenu.Host]) : le gros fichier Java, le hors normes.
+     */
+    @Override
+    public void onOpenBigDocument(String label, LanguageSyntax language, String text) {
+        editorView.setLanguage(language, text);
+        // le document ouvert n'est plus celui d'un onglet : l'état
+        // des onglets y demeure, le prochain passage ne
+        // sauvegardera pas le hors normes sous un nom d'onglet
+        model.leaveCurrentDocument(
+                "Gros".equals(label) ? "gros fichier Java"
+                : "50k l.".equals(label) ? "fichier 52 000 lignes"
+                : label + " (démo)");
+        CrashJournal.setSection(model.currentScenario());
+        model.setLoggedFirstColoration(false);
+        updateStatus();
+        sheet.watchDiagnostics();
     }
 
     /** La consolidation : le cycle des langages du hors normes. */
@@ -914,47 +862,41 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
     private int hugeCycleAt;
 
     /**
-     * Le bouton du hors normes par langage : chaque clic ouvre le
-     * langage suivant du cycle (XML, JSON, Kotlin, SQL, Java…) — le
-     * texte se génère au clic (jamais à l'ouverture de
-     * l'application), la consolidation y éprouve le moteur sur
-     * chacun.
+     * Le hors normes par langage AVANCE (le tiroir y mène —
+     * [DrawerMenu.Host]) : chaque clic ouvre le langage suivant du
+     * cycle (XML, JSON, Kotlin, SQL, Java…) — le texte se génère au
+     * clic (jamais à l'ouverture de l'application), la consolidation
+     * y éprouve le moteur sur chacun.
      */
-    private Button hugeCycleButton() {
-        Button button = new Button(this);
-        button.setText("50k ⨯");
-        button.setOnClickListener(view -> {
-            String key = HUGE_CYCLE[hugeCycleAt % HUGE_CYCLE.length];
-            hugeCycleAt++;
-            editorView.setLanguage(languages.languageOf(key),
-                    DemoTexts.hugeFile(key));
-            model.leaveCurrentDocument("fichier 52 000 lignes (" + key + ")");
-            CrashJournal.setSection("fichier 52 000 lignes (" + key + ")");
-            model.setLoggedFirstColoration(false);
-            updateStatus();
-            sheet.watchDiagnostics();
-        });
-        return button;
+    @Override
+    public void onHugeCycleNext() {
+        String key = HUGE_CYCLE[hugeCycleAt % HUGE_CYCLE.length];
+        hugeCycleAt++;
+        editorView.setLanguage(languages.languageOf(key),
+                DemoTexts.hugeFile(key));
+        model.leaveCurrentDocument("fichier 52 000 lignes (" + key + ")");
+        CrashJournal.setSection("fichier 52 000 lignes (" + key + ")");
+        model.setLoggedFirstColoration(false);
+        updateStatus();
+        sheet.watchDiagnostics();
     }
 
     /**
-     * Le bouton Duo : deux éditeurs, UN serveur (le registre partagé
-     * de l'espace de travail — la leçon de l'éditeur de référence). Le premier éditeur
-     * monte le serveur, le second s'y RACCROCHE : la poignée de main
-     * ne court qu'une fois, l'avis du document A n'atteint que
-     * l'éditeur A (le dispatch par URI). Le re-tap détache tout.
+     * Le DUO s'attache ou se détache (le tiroir y mène —
+     * [DrawerMenu.Host]) : deux éditeurs, UN serveur (le registre
+     * partagé de l'espace de travail — la leçon de l'éditeur de
+     * référence). Le premier éditeur monte le serveur, le second
+     * s'y RACCROCHE : la poignée de main ne court qu'une fois, l'avis
+     * du document A n'atteint que l'éditeur A (le dispatch par URI).
+     * Le re-tap détache tout.
      */
-    private Button duoButton() {
-        Button button = new Button(this);
-        button.setText("Duo");
-        button.setOnClickListener(view -> {
-            if (duo != null) {
-                detachDuo();
-                return;
-            }
-            attachDuo();
-        });
-        return button;
+    @Override
+    public void onToggleDuo() {
+        if (duo != null) {
+            detachDuo();
+            return;
+        }
+        attachDuo();
     }
 
     /**
@@ -1042,18 +984,6 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
                 }
             }
         }
-    }
-
-    private Button themeButton(String label, SyntaxTheme theme, int background) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setOnClickListener(view -> {
-            editorView.applyTheme(theme, background);
-            // aucune retokenisation : la ligne au journal le prouve
-            // (la première coloration ne bouge pas)
-            sheet.logScenario("thème " + label);
-        });
-        return button;
     }
 
     private void onUndoClicked(View button) {
@@ -1331,6 +1261,11 @@ public final class MainActivity extends Activity implements MetricsSheet.Host {
     @Override
     public MainViewModel model() {
         return model;
+    }
+
+    @Override
+    public MetricsSheet sheet() {
+        return sheet;
     }
 
     @Override
