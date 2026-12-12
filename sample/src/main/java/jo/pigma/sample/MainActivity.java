@@ -26,6 +26,7 @@ import jo.pigma.sample.ui.drawer.DrawerMenu;
 import jo.pigma.sample.ui.editor.EditorHost;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
+import jo.pigma.sample.ui.widgets.EditorStatusBar;
 import jo.pigma.syntax.LanguageSyntax;
 
 /**
@@ -104,14 +105,13 @@ public final class MainActivity extends Activity
     private void setupAccessibility() {
         editorView.setContentDescription("Éditeur de code Pigma");
         toolbar.setNavigationContentDescription("Ouvrir le menu");
-        statusView.setContentDescription("Statut de l'éditeur");
+        binding.status.setContentDescription("Statut de l'éditeur");
     }
 
     /** Le binding de la mise en page (les vues s'y gonflent). */
     private ActivityMainBinding binding;
 
     private EditorView editorView;
-    private TextView statusView;
     private TabLayout tabLayout;
     private com.google.android.material.appbar.MaterialToolbar toolbar;
     private androidx.drawerlayout.widget.DrawerLayout drawerLayout;
@@ -152,8 +152,12 @@ public final class MainActivity extends Activity
     /** La colonne du contenu (le second éditeur du Duo s'y pose). */
     private LinearLayout contentColumn;
     private BottomSheetBehavior<LinearLayout> sheetBehavior;
-    private Button undoButton;
-    private Button redoButton;
+
+    /**
+     * LA BARRE D'ÉTAT (la ligne du bas, les deux boutons
+     * d'annulation) — [EditorStatusBar] la porte depuis la phase 1.
+     */
+    private EditorStatusBar statusBar;
 
     private final TextListener statusListener = new TextListener() {
         @Override
@@ -176,7 +180,7 @@ public final class MainActivity extends Activity
 
     /** La feuille se rafraîchit : statut, mesures, veilleur. */
     private void runStatusSync() {
-        updateStatus();
+        statusBar.refresh(editorView);
         sheet.watchDiagnostics();
     }
 
@@ -197,7 +201,6 @@ public final class MainActivity extends Activity
         // statut, la barre, les onglets, le coordinateur, le tiroir
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         editorView = binding.editor;
-        statusView = binding.status;
         toolbar = binding.toolbar;
         tabLayout = binding.tabLayout;
         contentColumn = binding.contentColumn;
@@ -210,14 +213,9 @@ public final class MainActivity extends Activity
         editorHost = new EditorHost(this, editorView, languages, model,
                 sheet, this::runStatusSync);
         editorHost.attach();
-        undoButton = new Button(this);
-        redoButton = new Button(this);
-        undoButton.setText("Annuler");
-        undoButton.setContentDescription("Annuler la dernière édition");
-        redoButton.setText("Rétablir");
-        redoButton.setContentDescription("Rétablir l'édition annulée");
-        undoButton.setOnClickListener(this::onUndoClicked);
-        redoButton.setOnClickListener(this::onRedoClicked);
+        // la barre d'état (la ligne du bas, les boutons d'annulation)
+        // vit au widget — le tiroir en reçoit les boutons
+        statusBar = EditorStatusBar.create(this, binding.status, editorView);
 
         setContentView(binding.getRoot());
         // LES CONTENUS CONSTRUITS prennent la place de leurs
@@ -258,7 +256,7 @@ public final class MainActivity extends Activity
         // des barres, la flèche des tests, le style des popups —
         // l'hôte de l'éditeur le porte)
         editorHost.startup();
-        updateStatus();
+        statusBar.refresh(editorView);
         sheet.updateDiagnostics();
         // la première coloration est paresseuse (au premier dessin) et
         // le remplissage avance par tranches : la feuille suit
@@ -379,7 +377,7 @@ public final class MainActivity extends Activity
         int menuAt = drawerLayout.indexOfChild(menuHost);
         drawerLayout.removeViewAt(menuAt);
         LinearLayout menuColumn = drawer.buildContent(
-                undoButton, redoButton,
+                statusBar.undoButton(), statusBar.redoButton(),
                 editorHost.lspButton(), editorHost.lspLuaButton());
         drawerLayout.addView(menuColumn, menuAt, menuParams);
         drawerMenu = menuColumn;
@@ -458,18 +456,6 @@ public final class MainActivity extends Activity
     @Override
     public void onToggleDuo() {
         editorHost.toggleDuo();
-    }
-
-    private void onUndoClicked(View button) {
-        // le bouton passe par la vue : le geste porte son étiquette à
-        // l'historique local (annulation)
-        editorView.undo();
-        updateStatus();
-    }
-
-    private void onRedoClicked(View button) {
-        editorView.redo();
-        updateStatus();
     }
 
     /**
@@ -558,17 +544,6 @@ public final class MainActivity extends Activity
      * mesures vivent à la FEUILLE depuis la phase 1b — l'écran y
      * délègue ([MetricsSheet]).
      */
-
-    private void updateStatus() {
-        UndoStack stack = editorView.getUndoStack();
-        TextBuffer buffer = editorView.getBuffer();
-        int offset = Math.min(editorView.getCaretOffset(), buffer.length());
-        TextPosition position = buffer.positionOfOffset(offset);
-        statusView.setText("rév. " + buffer.getRevision() + " · ligne " + (position.line() + 1)
-                + ", col. " + (position.column() + 1) + " · " + buffer.length() + " car.");
-        undoButton.setEnabled(stack.canUndo());
-        redoButton.setEnabled(stack.canRedo());
-    }
 
     // ── L'hôte de la feuille (MetricsSheet.Host) ────────────────────
 
