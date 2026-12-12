@@ -1250,6 +1250,31 @@ public final class EditorView extends View {
     }
 
     /**
+     * Le constructeur DES MISES EN PAGE XML : le gonfleur l'appelle à
+     * deux arguments ({@code <jo.pigma.editor.EditorView/>} dans un
+     * fichier de mise en page). La vue ne déclare AUCUN attribut XML
+     * propre — sa configuration vit dans ses méthodes (le langage,
+     * le thème, le style des popups) —, les attributs posés par le
+     * cadre (l'identifiant, les marges, la gravité) sont lus par le
+     * constructeur de base : la naissance est celle du constructeur
+     * ordinaire, au même ordre près.
+     *
+     * @param context le contexte de l'écran
+     * @param attrs   les attributs du XML (aucun n'est propre à la vue)
+     */
+    public EditorView(Context context, android.util.AttributeSet attrs) {
+        super(context, attrs);
+        buffer = TextBuffer.create(INITIAL_TEXT);
+        undoStack = new UndoStack(buffer);
+        layout = new LayoutModel(buffer, folds);
+        initDocuments();
+        initControllers();
+        initPaints();
+        initPopups();
+        initChrome();
+    }
+
+    /**
      * LES DOCUMENTS : le modèle de mise en page, les analyses
      * (syntaxe, structure, sémantique) et le remplissage en
      * arrière-plan.

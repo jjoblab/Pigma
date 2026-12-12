@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LA MISE EN PAGE de l'écran principal (phase 1 de la refonte —
+     l'écran la construisait à la main en Java) : le tiroir porte le
+     coordinateur (le contenu : app-bar, éditeur, statut) et la
+     feuille ; le tiroir porte aussi le menu à gauche. Les deux
+     PANNEAUX-HÔTES (feuille, menu) sont REMPLACÉS à l'ouverture par
+     leurs contenus construits (MetricsSheet, DrawerMenu) — l'arbre
+     des vues demeure celui de l'écran d'avant, au trait près. -->
+<androidx.drawerlayout.widget.DrawerLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- le coordinateur porte le contenu et la feuille (le
+         comportement de feuille se pose dans les paramètres du
+         panneau) -->
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/coordinator"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- le contenu : l'app-bar au sommet, l'éditeur plein écran
+             dessous, le statut au bas -->
+        <LinearLayout
+            android:id="@+id/contentColumn"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <com.google.android.material.appbar.AppBarLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <com.google.android.material.appbar.MaterialToolbar
+                    android:id="@+id/toolbar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:title="Pigma"
+                    app:navigationIcon="@drawable/abc_ic_ab_back_material"
+                    app:navigationContentDescription="Ouvrir le menu" />
+
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/tabLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </com.google.android.material.appbar.AppBarLayout>
+
+            <jo.pigma.editor.EditorView
+                android:id="@+id/editor"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp" />
+        </LinearLayout>
+
+        <!-- le panneau-hôte de la feuille : son contenu construit le
+             remplace (les paramètres — le comportement de feuille
+             inclus — passent au contenu) -->
+        <LinearLayout
+            android:id="@+id/sheetHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior" />
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- le panneau-hôte du menu : les rangées construites le
+         remplacent (les paramètres du tiroir passent au contenu) -->
+    <LinearLayout
+        android:id="@+id/menuHost"
+        android:layout_width="280dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="left"
+        android:orientation="vertical" />
+</androidx.drawerlayout.widget.DrawerLayout>
