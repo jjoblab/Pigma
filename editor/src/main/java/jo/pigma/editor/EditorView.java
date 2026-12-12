@@ -4569,6 +4569,21 @@ public final class EditorView extends View {
         suggestionProvider = provider;
     }
 
+    /**
+     * Pose les déclencheurs de complétion ANNONCÉS PAR LE SERVEUR (le
+     * chantier des plans de parité XML/Java de l'atelier : le constat
+     * « le consommateur ne lit pas les triggerCharacters » y vivait
+     * depuis le plan Kotlin §3.3). La liste remplace le repli natif
+     * pour la naissance sans mot (le préfixe vide après le caractère) ;
+     * null ou vide détache : le repli {@code .@} reprend.
+     *
+     * @param caracteres les déclencheurs annoncés, ou null
+     */
+    public void setSuggestionTriggers(String caracteres) {
+        this.suggestionTriggersAnnonces =
+                caracteres == null || caracteres.isEmpty() ? null : caracteres;
+    }
+
     private SuggestionProvider suggestionProvider;
 
     /** Les cibles de navigation du code que le serveur de langage sait résoudre. */
@@ -4622,6 +4637,18 @@ public final class EditorView extends View {
      * annotations, le déclencheur @ du plan de l'atelier).
      */
     private static final String SUGGESTION_TRIGGERS = ".@";
+
+    /**
+     * Les déclencheurs ANNONCÉS PAR LE SERVEUR (la façade y pose les
+     * {@code triggerCharacters} de sa déclaration de complétion — le
+     * protocole parle, l'éditeur écoute : la carte s'ouvre sur CE que
+     * le serveur sait compléter ; le XML y frappe {@code <}, {@code /},
+     * {@code :}, {@code =} que la liste en dur ignorait). Null tant
+     * qu'aucun serveur n'a parlé : le repli SUGGESTION_TRIGGERS vaut —
+     * une vue sans serveur garde ses déclencheurs natifs, la carte ne
+     * meurt pas au premier détachement.
+     */
+    private volatile String suggestionTriggersAnnonces;
 
     /**
      * Le GARDIEN DE L'ACCEPTATION d'un candidat : la façade du serveur
@@ -9126,8 +9153,10 @@ public final class EditorView extends View {
         // aucun mot n'est tapé — la complétion des membres et des
         // paquets d'un import ne naissait jamais) : le serveur est
         // questionné au curseur, le préfixe vide
+        String triggers = suggestionTriggersAnnonces != null
+                ? suggestionTriggersAnnonces : SUGGESTION_TRIGGERS;
         if (wordStart < 0 && caret > 0 && suggestionProvider != null
-                && SUGGESTION_TRIGGERS.indexOf(buffer.charAt(caret - 1)) >= 0) {
+                && triggers.indexOf(buffer.charAt(caret - 1)) >= 0) {
             wordStart = caret;
         }
         if (wordStart < 0) {
