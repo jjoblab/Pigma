@@ -16,7 +16,6 @@ import jo.pigma.editor.input.EditorContract;
 import jo.pigma.editor.input.EditorInputConnection;
 import jo.pigma.editor.selection.SelectionState;
 
-
 import jo.pigma.editor.ai.GhostTextState;
 import jo.pigma.editor.popups.KeyboardCard;
 import jo.pigma.editor.popups.GotoBar;
@@ -196,8 +195,8 @@ public final class EditorView extends View {
      */
     private static final int SEARCH_MATCH_LIMIT = SearchController.MATCH_LIMIT;
 
-    private final TextBuffer buffer;
-    private final UndoStack undoStack;
+    final TextBuffer buffer;
+    final UndoStack undoStack;
     /** Le peintre du corps des lignes (le composant de DESSIN du
      * découpage — R1 : les glyphes du plan cuit, les chips, les
      * ligatures, le placeholder, le soulignement de composition). */
@@ -207,10 +206,10 @@ public final class EditorView extends View {
      * mesure y lisent le même objet — un seul réglage). */
     private Paint textPaint;
     private final Paint caretPaint = new Paint();
-    private Paint.FontMetrics fontMetrics;
-    private float charWidth;
-    private float lineHeight;
-    private float caretWidth;
+    Paint.FontMetrics fontMetrics;
+    float charWidth;
+    float lineHeight;
+    float caretWidth;
 
     // --------------------------------------------------- le clignotement du curseur
 
@@ -245,7 +244,7 @@ public final class EditorView extends View {
      *
      * @return vrai quand la barre se peint à cette trame
      */
-    private boolean caretLit() {
+    boolean caretLit() {
         if (!isFocused() || hasSelection()) {
             return false;
         }
@@ -267,17 +266,17 @@ public final class EditorView extends View {
      * foyer, la ligne sous le foyer y demeure). */
     private PinchController pinch;
 
-    private SyntaxTheme theme = EditorThemes.LIGHT;
+    SyntaxTheme theme = EditorThemes.LIGHT;
     private int themeBackground = EditorThemes.LIGHT_BACKGROUND;
 
     /** Les en-têtes épinglés au sommet (le « sticky line » du défilement). */
     private final StickyLines sticky = new StickyLines();
 
     /** Les en-têtes épinglés se posent-ils au sommet de la vue. */
-    private boolean stickyLinesShown = true;
+    boolean stickyLinesShown = true;
 
-    private int composingStart = -1;
-    private int composingEnd = -1;
+    int composingStart = -1;
+    int composingEnd = -1;
 
     /**
      * LE MONITOR DU CLAVIER FLOTTANT (la facture IME de
@@ -313,11 +312,11 @@ public final class EditorView extends View {
     };
 
     /** L'état de sélection — le curseur et l'ancre au paquet selection/. */
-    private final SelectionState selection = new SelectionState();
+    final SelectionState selection = new SelectionState();
 
     /** Le chercheur (le composant du découpage — R1 : la requête, les
      * correspondances, le cycle qui boucle). */
-    private SearchController search;
+    SearchController search;
 
     /** La popup d'info ancrée — état et dessin au paquet des popups. */
     private InfoPopup infoPopup;
@@ -341,7 +340,7 @@ public final class EditorView extends View {
      * occurrences du symbole au curseur (le surlignage du protocole,
      * la teinte s'y distingue de la recherche).
      */
-    private List<LspRange> serverHighlights = List.of();
+    List<LspRange> serverHighlights = List.of();
 
     /**
      * Les lignes en point d'arrêt (la gouttière les pose et les
@@ -355,14 +354,14 @@ public final class EditorView extends View {
      * foldingRange) : les bornes composées s'y lisent par-dessus
      * celles du lexer — la gouttière y porte leurs marqueurs.
      */
-    private List<LspFoldingRange> serverFolds = List.of();
+    List<LspFoldingRange> serverFolds = List.of();
 
     /**
      * Les indices posés dans le texte par le serveur (le protocole
      * inlayHint) : l'étiquette se dessine au bout du contenu de la
      * ligne, l'encre secondaire — le texte n'en bouge pas.
      */
-    private List<LspInlayHint> inlayHints = List.of();
+    List<LspInlayHint> inlayHints = List.of();
 
     /**
      * Les jetons sémantiques du serveur (le protocole
@@ -371,21 +370,21 @@ public final class EditorView extends View {
      * couleur (le genre à la palette), la déclaration y porte le
      * gras.
      */
-    private List<LspSemanticToken> serverSemantics = List.of();
+    List<LspSemanticToken> serverSemantics = List.of();
 
     /** Les bornes des plis composées : le lexer d'abord, le serveur par-dessus. */
     /** Le peintre des surcouches du curseur (le curseur, les poignées, l'âme ondulée). */
     private final OverlayPainter overlayPainter =
-            new OverlayPainter(new OverlayHost(), caretPaint);
+            new OverlayPainter(new OverlayHost(this), caretPaint);
 
     /** Le peintre de la gouttière (le panneau, les marqueurs, les barres). */
     private final GutterPainter gutterPainter =
-            new GutterPainter(new GutterHost());
+            new GutterPainter(new GutterHost(this));
 
     /** Les couches du texte (portée, sélection, recherche, serveur,
      * structure, diagnostics) — pinceaux propres à elles. */
     private final LayersPainter layers =
-            new LayersPainter(new LayersHost(), overlayPainter,
+            new LayersPainter(new LayersHost(this), overlayPainter,
                     CARET_COLOR, dp(1));
 
     /** Le corps du texte (jetons, chips, ligatures, coupe du soft
@@ -393,12 +392,12 @@ public final class EditorView extends View {
     private TextBodyPainter body;
 
     /** Le curseur et la fenêtre (les déplacements et les conversions). */
-    private final CaretAndViewport caretViewport =
-            new CaretAndViewport(new ViewportHost());
+    final CaretAndViewport caretViewport =
+            new CaretAndViewport(new ViewportHost(this));
 
     /** Le contrôleur des plis (les bornes composées et leurs gestes). */
-    private final FoldingController foldBounds =
-            new FoldingController(new FoldsHost());
+    final FoldingController foldBounds =
+            new FoldingController(new FoldsHost(this));
 
     /** Le doigt est-il tombé sur une carte ouverte ? — le geste entier lui revient. */
     private boolean downOnCard;
@@ -432,7 +431,7 @@ public final class EditorView extends View {
     private boolean softWrap;
 
     /** Le modèle du retour à la ligne doux (les rangées visuelles par ligne). */
-    private final WrapModel wrapModel = new WrapModel();
+    final WrapModel wrapModel = new WrapModel();
 
     /**
      * Pose le RETOUR À LA LIGNE DOUX (la leçon de la référence : ses
@@ -605,22 +604,22 @@ public final class EditorView extends View {
      * le tap en suit-il un autre, le doigt a-t-il franchi le seuil,
      * le lâcher vaut-il un tap plat.
      */
-    private final TouchController touch = new TouchController();
+    final TouchController touch = new TouchController();
 
-    private float scrollY;
+    float scrollY;
 
     /**
      * Le décalage horizontal du texte (le pincement l'agrandit, la
      * ligne longue s'y révèle — le traîné de sélection y défile
      * aussi). Positif quand le texte défile à gauche.
      */
-    private float scrollX;
+    float scrollX;
 
     /** L'identité du document courant côté hôte (A3) : un objet OPAQUE
      * que l'hôte pose (un URI, une clé de base) — la vue ne
      * l'interprète jamais, l'état de document le transporte et le
      * rend au retour d'onglet. */
-    private Object hostDocument;
+    Object hostDocument;
 
     /** L'écouteur du CHANGEMENT de document (A4) : la façade du
      * serveur de langage y apprend que le document qu'elle sert a
@@ -645,16 +644,16 @@ public final class EditorView extends View {
 
     /** Le changement de document : la langue et le triplet de
      * documents y vivent (le fil de fond avec). */
-    private DocumentSwitcher documents;
+    DocumentSwitcher documents;
 
     /** L'index de symboles (complétion de base), rafraîchi au ralenti. */
-    private SymbolIndex symbolIndex;
+    SymbolIndex symbolIndex;
 
     /** Les diagnostics d'appariement, rafraîchis au ralenti. */
-    private DiagnosticsDocument diagnostics;
+    DiagnosticsDocument diagnostics;
 
     /** Révision de l'index et des diagnostics courants. */
-    private int analysisRevision = -1;
+    int analysisRevision = -1;
 
     /** Horodatage du dernier rafraîchissement d'analyse (le ralenti). */
     private long lastAnalysisNanos;
@@ -701,9 +700,9 @@ public final class EditorView extends View {
     private final Runnable ghostTimeout = this::ghostTimeoutFired;
 
     /** Les bâtisseurs de la passe d'analyse en cours (par tranches postées). */
-    private SymbolIndex.Builder indexBuilder;
+    SymbolIndex.Builder indexBuilder;
 
-    private DiagnosticsDocument.Builder diagnosticsBuilder;
+    DiagnosticsDocument.Builder diagnosticsBuilder;
 
     /** La ligne où la passe en cours reprend. */
     private int analysisPendingLine;
@@ -712,16 +711,16 @@ public final class EditorView extends View {
     private int analysisBuildRevision;
 
     /** Horodatage du dernier DÉMARRAGE de passe (le ralenti tient même à froid). */
-    private long lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
+    long lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
 
     /** La passe est suspendue : les documents ne sont pas ceux du texte courant. */
-    private boolean analysisSuspended;
+    boolean analysisSuspended;
 
     /** La taille d'une tranche d'analyse (lignes avalées par post). */
     private static final int ANALYSIS_SLICE_LINES = 256;
 
     /** La carte de complétion au caret — état et dessin au paquet des popups. */
-    private CompletionCard completionCard;
+    CompletionCard completionCard;
 
     /** La carte de signature au caret — l'aide aux paramètres d'un appel. */
     private SignatureCard signatureCard;
@@ -746,14 +745,14 @@ public final class EditorView extends View {
     private OverflowCard overflowCard;
 
     /** L'historique local — chaque écriture y laisse sa trace. */
-    private LocalHistory localHistory;
+    LocalHistory localHistory;
 
     /** La carte de l'historique local — l'histoire d'une plage de lignes. */
     private HistoryCard historyCard;
 
     /** La carte de retour d'un changement (les anciennes lignes, la
      * restauration en une unité d'annulation). */
-    private RevertCard revertCard;
+    RevertCard revertCard;
 
     /** La carte des usages — les références d'un symbole. */
     private UsageCard usageCard;
@@ -903,7 +902,7 @@ public final class EditorView extends View {
      * contexte qui range TOUT, l'annonce des ouvertures (la source
      * unique de l'accessibilité).
      */
-    private final PopupHost popups = new PopupHost();
+    final PopupHost popups = new PopupHost();
 
     /** Le style des popups posé par l'hôte (fond translucide, tailles, forme). */
     private PopupStyle popupStyle = PopupStyle.defaults();
@@ -913,7 +912,7 @@ public final class EditorView extends View {
      * compteurs — la source unique localisée ; les défauts portent le
      * français courant, l'hôte n'y change que ce qu'il veut).
      */
-    private PopupStrings popupStrings = PopupStrings.defaults();
+    PopupStrings popupStrings = PopupStrings.defaults();
 
     /**
      * LE REGISTRE DES ACTIONS D'ÉDITION (R-A du rapport des popups) :
@@ -927,11 +926,11 @@ public final class EditorView extends View {
      */
     /** La vie du document (la sauvegarde et la restauration d'état). */
     private final DocumentSession documentSession =
-            new DocumentSession(new SessionHost());
+            new DocumentSession(new SessionHost(this));
 
     /** Les commandes d'édition (le commentaire, l'entourage, les insertions). */
-    private final EditCommands editCommands =
-            new EditCommands(new EditHost());
+    final EditCommands editCommands =
+            new EditCommands(new EditHost(this));
 
     private final ActionRegistry editActions = new ActionRegistry()
             .add("Commenter / décommenter", QuickActionCard.Glyph.COMMENT,
@@ -947,18 +946,18 @@ public final class EditorView extends View {
                     this::deleteLines, () -> true);
 
     /** Le fournisseur de diagnostics de l'hôte (le LSP y monte ses erreurs). */
-    private DiagnosticProvider diagnosticProvider;
+    DiagnosticProvider diagnosticProvider;
 
     /** Le fournisseur d'actions rapides de l'hôte (l'ampoule les porte). */
     private QuickActionProvider quickActionProvider;
 
     /** Le fournisseur d'actions rapides du serveur de langage (la façade y pose les fonctions du protocole). */
-    private QuickActionProvider serverQuickActionProvider;
+    QuickActionProvider serverQuickActionProvider;
 
     /** Le fournisseur de l'assistant de l'hôte (la façade de l'IA y
      * pose ses entrées — l'ampoule et l'étage des correctifs les
      * portent APRÈS celles du serveur). */
-    private AssistantProvider assistantProvider;
+    AssistantProvider assistantProvider;
 
     /** L'action d'annulation de la popup d'info armée (le vol de
      * l'assistant s'y coupe au doigt — le tap sur le bouton
@@ -966,13 +965,13 @@ public final class EditorView extends View {
     private Runnable infoCancelAction;
 
     /** Les actions rapides vivantes de la ligne du curseur (l'ampoule en vit). */
-    private List<QuickActionCard.Entry> quickActions = List.of();
+    List<QuickActionCard.Entry> quickActions = List.of();
 
     /** La ligne des actions rapides courantes (-1 : jamais calculées). */
     private int quickActionsLine = -1;
 
     /** La révision des actions rapides courantes. */
-    private int quickActionsRevision = -1;
+    int quickActionsRevision = -1;
 
     /** Le caret des actions rapides courantes. */
     private int quickActionsCaret = -1;
@@ -986,10 +985,10 @@ public final class EditorView extends View {
      * trace : collage, complétion, remplacement… null : le geste par
      * défaut se calcule de la transaction).
      */
-    private String pendingEditLabel;
+    String pendingEditLabel;
 
     /** La trame de la dernière sonde du presse-papiers (la sonde s'amortit). */
-    private long clipboardProbeFrame = -1;
+    long clipboardProbeFrame = -1;
 
     /** Le presse-papiers portait-il du texte à la dernière sonde ? */
     private boolean clipboardHasText;
@@ -1014,14 +1013,14 @@ public final class EditorView extends View {
     private static final int CHANGE_MAX_LINES = 50_000;
 
     /** La gouttière — les numéros de ligne, au paquet du même nom. */
-    private Gutter gutter;
+    Gutter gutter;
 
     /**
      * La géométrie délimitée des colonnes de la gouttière : la
      * source unique des bornes — le padding de la vue, la colonne de
      * chaque dessin, la zone de chaque geste.
      */
-    private GutterColumns columns;
+    GutterColumns columns;
 
     /** Le registre des styles et des chaînes des popups. */
     private final PopupCoordinator popupRegistry =
@@ -1029,17 +1028,17 @@ public final class EditorView extends View {
 
     /** Le contrôleur des diagnostics (la fusion des avis et des actions). */
     private final DiagnosticController diagnosticController =
-            new DiagnosticController(new DiagnosticsHost());
+            new DiagnosticController(new DiagnosticsHost(this));
 
     /** Le contrôleur des suggestions (la fusion des candidats). */
-    private final SuggestionController suggestionController =
-            new SuggestionController(new SuggestionsHost());
+    final SuggestionController suggestionController =
+            new SuggestionController(new SuggestionsHost(this));
 
     /** Le texte de RÉFÉRENCE des barres de changement (null : aucune barre). */
-    private String changeBase;
+    String changeBase;
 
     /** Les étirements changés contre la référence, peints à l'interstice. */
-    private volatile List<LineChange> changeStretches = List.of();
+    volatile List<LineChange> changeStretches = List.of();
 
     /** LE BLAME D'UNE LIGNE DE LA RÉFÉRENCE : l'hôte le lit à son
      * dépôt (l'auteur, l'âge, le récit du geste) — la vue le pose
@@ -1083,7 +1082,7 @@ public final class EditorView extends View {
     private final Paint stickyBorderPaint = new Paint();
 
     /** Le recalcul différé des étirements (la pause de frappe l'arme). */
-    private final Runnable changeRecompute = this::recomputeChangeStretches;
+    final Runnable changeRecompute = this::recomputeChangeStretches;
 
     /** LE FIL DU DIFF des étirements : le diff de la pause de frappe
      * y court (mesuré : 5-25 ms sur 50 000 lignes — un à deux
@@ -1128,13 +1127,13 @@ public final class EditorView extends View {
      * les guides de L2 s'y alignent, le formatage du serveur y règle
      * ses tabulations). La constante vit au berceau, le réglage
      * n'y touche jamais. */
-    private int tabColumns = DEFAULT_TAB_COLUMNS;
+    int tabColumns = DEFAULT_TAB_COLUMNS;
 
     /** Les numéros de ligne se dessinent-ils dans la gouttière (le
      * réglage de l'hôte — les marqueurs et les plis y restent : la
      * gouttière garde ses colonnes vivantes, seule la NUMÉROTATION
      * se retire). */
-    private boolean lineNumbersEnabled = true;
+    boolean lineNumbersEnabled = true;
 
     /** Le pont d'accessibilité (le service qui parle y lit la vue — D5). */
     private final jo.pigma.editor.accessibility.EditorAccessibility accessibility =
@@ -1145,7 +1144,7 @@ public final class EditorView extends View {
             jo.pigma.editor.accessibility.PopupAccessibility.of(this);
 
     /** La borne de début du mot courant (l'insertion remplace le préfixe). */
-    private int suggestionWordStart = -1;
+    int suggestionWordStart = -1;
 
     /**
      * La complétion et la signature ne naissent que d'une VRAIE
@@ -1157,7 +1156,7 @@ public final class EditorView extends View {
      * revenait au bout d'un mot — le changement d'onglet au curseur
      * restauré rouvrait la carte et interrogeait le serveur.
      */
-    private boolean suggestionsArmed;
+    boolean suggestionsArmed;
 
     /**
      * L'ORIGINE de la carte de complétion (§9 du rapport) : la
@@ -1167,10 +1166,10 @@ public final class EditorView extends View {
      * choix). L'origine porte la durée d'inactivité qui range la
      * carte.
      */
-    private int completionOrigin = COMPLETION_ORIGIN_TYPED;
+    int completionOrigin = COMPLETION_ORIGIN_TYPED;
 
     /** L'origine « la frappe » (la carte vit huit secondes d'inactivité). */
-    private static final int COMPLETION_ORIGIN_TYPED = 0;
+    static final int COMPLETION_ORIGIN_TYPED = 0;
 
     /** L'origine « le toucher » (la carte vit trois et demie secondes). */
     private static final int COMPLETION_ORIGIN_TAP = 1;
@@ -1204,17 +1203,17 @@ public final class EditorView extends View {
     private boolean tapCompletionEnabled = true;
 
     /** La paire d'appariement du curseur (L2), null si rien n'adjace. */
-    private StructureDocument.BracketPair bracketPair;
+    StructureDocument.BracketPair bracketPair;
 
     /** La portée du curseur (L2), null au niveau racine. */
-    private StructureDocument.BlockRange scopeRange;
+    StructureDocument.BlockRange scopeRange;
 
     private int pairCaret = -1;
 
     private int pairRevision = -1;
 
     /** Les plis — l'état et ses caches au paquet folding/. */
-    private final FoldModel folds = new FoldModel();
+    final FoldModel folds = new FoldModel();
     /**
      * La géométrie texte EXTRAITE de la vue (le découpage) : la
      * correspondance offset ↔ pixel, les plis, la coupe et les bornes
@@ -1222,20 +1221,19 @@ public final class EditorView extends View {
      * câblage et les pinceaux. Né au CONSTRUCTEUR (le tampon et les
      * plis y sont prêts).
      */
-    private final LayoutModel layout;
+    final LayoutModel layout;
 
     /** Le pont du clavier (contrat interne du paquet input, hors API). */
     private EditorContract inputContract;
 
     /** Nombre de lignes au dernier avis du tampon (décale les plis à l'édition). */
-    private int trackedLineCount;
-
+    int trackedLineCount;
 
     /** Le corps d'une poignée de sélection (le cercle sous la borne). */
-    private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Le cœur blanc d'une poignée (le point de visibilité). */
-    private final Paint handleCorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint handleCorePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Le cadre arrondi de la loupe de précision. */
     private final Paint loupeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1245,7 +1243,7 @@ public final class EditorView extends View {
      * pinceau du trait sinueux — une demi-période par glyphe, la
      * corde vit sous la ligne de base.
      */
-    private final Paint squigglePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint squigglePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * Les diagnostics du SERVEUR de langage (§3.3 du rapport) : les
@@ -1254,12 +1252,12 @@ public final class EditorView extends View {
      * l'information en discret), la carte au toucher y lit ses
      * lignes. Vide par défaut : rien ne se peint sans serveur.
      */
-    private volatile List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics
+    volatile List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics
             = List.of();
 
     /** L'odomètre des trames : la montre du budget, le cache des plans
      * qu'il compte. */
-    private final FrameOdometer odometer = new FrameOdometer(SHARED_PLANS);
+    final FrameOdometer odometer = new FrameOdometer(SHARED_PLANS);
 
     // ── LA GLISSADE DU DOIGT (la recette de la
     // référence : OverScroller + computeScroll rebouclé au vsync) ──
@@ -1280,7 +1278,7 @@ public final class EditorView extends View {
      * l'étiquette de fusion la lisait en balayant TOUS les jetons
      * pour CHAQUE ligne visible de CHAQUE trame — le drapeau vit
      * posé une fois par réponse du serveur, lu en O(1) par ligne. */
-    private final java.util.BitSet servedLines = new java.util.BitSet();
+    final java.util.BitSet servedLines = new java.util.BitSet();
 
     /**
      * LE MOUVEMENT DU CURSEUR EST UN ÉVÉNEMENT (la migration événementielle — P0-4 :
@@ -1470,7 +1468,7 @@ public final class EditorView extends View {
      * arrière-plan.
      */
     private void initDocuments() {
-        documents = new DocumentSwitcher(new SwitchHost());
+        documents = new DocumentSwitcher(new SwitchHost(this));
         documents.open(Languages.JAVA);
     }
 
@@ -1485,7 +1483,7 @@ public final class EditorView extends View {
         painter = new Painter(dp(1));
         textPaint = painter.textPaint();
         painter.applyTheme(theme.defaultColor());
-        body = new TextBodyPainter(new BodyHost(), painter, odometer);
+        body = new TextBodyPainter(new BodyHost(this), painter, odometer);
         // LE CHERCHEUR (le composant du découpage — R1) : la vue y
         // branche le texte, le curseur et l'aller-à (la teinte et les
         // remplacements y lisent le chercheur directement)
@@ -2019,7 +2017,6 @@ public final class EditorView extends View {
         return scrollX;
     }
 
-
     /**
      * Branche l'écouteur des mouvements du curseur et de l'ancre : la
      * façade du serveur de langage y suit le curseur (le surlignage
@@ -2440,7 +2437,7 @@ public final class EditorView extends View {
      * SOUS LES YEUX (le souligné meurt, le marqueur disparaît), pas
      * 300 ms plus tard.
      */
-    private void releaseAnalysisThrottle() {
+    void releaseAnalysisThrottle() {
         lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
     }
 
@@ -3025,7 +3022,7 @@ public final class EditorView extends View {
      * {@code popups.contextLost()} range déjà (les cartes et la
      * popup d'info) n'y figure pas.
      */
-    private void resetTransientUi() {
+    void resetTransientUi() {
         clearComposing();
         touch.releaseHandle();
         dismissGhost();
@@ -3046,7 +3043,7 @@ public final class EditorView extends View {
      * correspondaient pas — {@code restartInput} lui redemande une
      * connexion fraîche (si la vue est attachée et porte le focus).
      */
-    private void restartInputForNewDocument() {
+    void restartInputForNewDocument() {
         // le monitor du clavier flottant ne survit pas à la connexion
         // neuve : le clavier redemandera s'il veut
         // encore écouter l'ancre
@@ -3070,7 +3067,7 @@ public final class EditorView extends View {
      * défilement repartent, comme à toute ouverture. Le fond, s'il
      * court encore, continue : il remplit déjà ce document.
      */
-    private void reopenSameDocument() {
+    void reopenSameDocument() {
         selection.setAnchor(-1);
         touch.releaseHandle();
         search.forget();
@@ -3094,8 +3091,6 @@ public final class EditorView extends View {
         caretViewport.ensureCaretVisible();
         invalidate();
     }
-
-
 
     /**
      * T6 DU PROMPT ONGLETS — RÉACTIVER L'ONGLET COURANT SANS LE
@@ -3155,7 +3150,7 @@ public final class EditorView extends View {
 
     /** Le document vient de changer : l'écouteur y court (nul s'il
      * n'en vit pas). */
-    private void tellDocumentChanged() {
+    void tellDocumentChanged() {
         if (documentChangeListener != null) {
             documentChangeListener.run();
         }
@@ -4372,7 +4367,7 @@ public final class EditorView extends View {
      * dessinées dans la vue) : la recherche, l'aller-à ou le
      * renommage montrés, aucune sinon.
      */
-    private KeyboardCard openCard() {
+    KeyboardCard openCard() {
         if (searchBar != null && searchBar.isShown()) {
             return searchBar;
         }
@@ -4682,7 +4677,7 @@ public final class EditorView extends View {
                 triggers == null || triggers.isEmpty() ? null : triggers;
     }
 
-    private SuggestionProvider suggestionProvider;
+    SuggestionProvider suggestionProvider;
 
     /** Les cibles de navigation du code que le serveur de langage sait résoudre. */
     public enum CodeTarget {
@@ -4793,7 +4788,7 @@ public final class EditorView extends View {
         completionDocResolver = resolver;
     }
 
-    private CompletionDocResolver completionDocResolver;
+    CompletionDocResolver completionDocResolver;
 
     /**
      * Le fournisseur d'aide aux paramètres : l'hôte y branche une
@@ -5008,7 +5003,6 @@ public final class EditorView extends View {
         accessibility.fillNode(node);
     }
 
-
     /**
      * LE TRI DES CARTES À LA DESCENTE DU DOIGT : les cartes vivantes,
      * dessinées dans la vue — le doigt qui tombe SUR une carte lui
@@ -5214,7 +5208,6 @@ public final class EditorView extends View {
         return false;
     }
 
-
     /**
      * LE GESTE APPARTIENT À SA CARTE : les MOVE y suivent le doigt
      * (le champ et la bande du sélecteur de couleur y vivent — la
@@ -5361,7 +5354,6 @@ public final class EditorView extends View {
             cardDragged = false;
         }
     }
-
 
     /**
      * LE RELÂCHEMENT DU DOIGT : chaque geste vivant y clôt — le
@@ -5623,7 +5615,6 @@ public final class EditorView extends View {
             touch.rememberTap(event.getX(), event.getY());
     }
 
-
     /**
      * LE MOUVEMENT DU DOIGT : le geste vivant y suit — le corps
      * défilé de la popup d'info, le pincement à deux doigts, le
@@ -5786,9 +5777,6 @@ public final class EditorView extends View {
                 postInvalidateOnAnimation();
             }
     }
-
-
-
 
     /**
      * LA DESCENTE DU DOIGT SUR L'ÉDITEUR : le geste naît PROPRE (le
@@ -5974,7 +5962,6 @@ public final class EditorView extends View {
         return new EditorInputConnection(this, inputContract);
     }
 
-
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -6155,13 +6142,12 @@ public final class EditorView extends View {
         return moved;
     }
 
-
     /**
      * Le centre d'une poignée de sélection : sous la borne (le cercle
      * du bas de ligne), au-dessus si la ligne touche le bas de la vue
      * — le dessin et la saisie partagent la géométrie.
      */
-    private float[] handleCenter(int offset) {
+    float[] handleCenter(int offset) {
         int line = buffer.lineOfOffset(offset);
         int column = offset - buffer.getLineStart(line);
         float x = getPaddingLeft() + column * charWidth - scrollX;
@@ -7168,8 +7154,6 @@ public final class EditorView extends View {
                 dp(16), dp(16), dp(16));
     }
 
-
-
     /**
      * Le texte de la BULLE de la réglette : la chaîne des
      * déclarations qui entourent la ligne du haut de la fenêtre («
@@ -7220,7 +7204,7 @@ public final class EditorView extends View {
      * @param caretLine l'indice de la ligne du curseur
      * @return le code du marqueur, zéro quand la colonne reste vide
      */
-    private int gutterGlyph(int line, int caretLine) {
+    int gutterGlyph(int line, int caretLine) {
         if (breakpoints.contains(line)) {
             return Gutter.MARKER_BREAKPOINT;
         }
@@ -7252,7 +7236,6 @@ public final class EditorView extends View {
         }
         return 0;
     }
-
 
     /**
      * Le cadre d'une borne de la paire du curseur — retourne sa
@@ -7454,7 +7437,7 @@ public final class EditorView extends View {
      * Le curseur ne vit jamais dans une ligne cachée : le pli le plus
      * interne qui le cache s'ouvre (l'édition y arrive).
      */
-    private void revealCaret() {
+    void revealCaret() {
         foldBounds.revealCaret();
     }
 
@@ -7463,7 +7446,7 @@ public final class EditorView extends View {
      * courants (une passe en O(lignes), aux changements de plis et aux
      * éditions — jamais par trame).
      */
-    private void rebuildFoldLayout() {
+    void rebuildFoldLayout() {
         foldBounds.rebuildFoldLayout();
         // LA GÉOMÉTRIE MEURT AU PLI : les lignes
         // cachées changent les rangées visibles — les bornes
@@ -7484,9 +7467,8 @@ public final class EditorView extends View {
      * demeure la seule à parler à l'hôte des touches.
      */
     private EditorContract createInputContract() {
-        return new InputBridge(new InputHost());
+        return new InputBridge(new InputHost(this));
     }
-
 
     /**
      * Sauvegarde l'état du document OUVERT (le texte et son langage,
@@ -7505,7 +7487,6 @@ public final class EditorView extends View {
     public void restoreState(DocumentState state) {
         documentSession.restoreState(state);
     }
-
 
     /**
      * Le curseur va au décalage (la sélection se range, la fenêtre
@@ -7594,1318 +7575,13 @@ public final class EditorView extends View {
         editCommands.deleteAround(leftLength, rightLength);
     }
 
-    /** L'hôte des commandes d'édition (la vue y dit son état). */
-    private final class EditHost implements EditCommands.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public UndoStack undoStack() {
-            return undoStack;
-        }
-
-        @Override
-        public LocalHistory localHistory() {
-            return localHistory;
-        }
-
-        @Override
-        public int selectionStart() {
-            return EditorView.this.selectionStart();
-        }
-
-        @Override
-        public int selectionEnd() {
-            return EditorView.this.selectionEnd();
-        }
-
-        @Override
-        public CharSequence selectedText() {
-            return EditorView.this.selectedText();
-        }
-
-        @Override
-        public boolean hasSelection() {
-            return EditorView.this.hasSelection();
-        }
-
-        @Override
-        public int caret() {
-            return selection.caret();
-        }
-
-        @Override
-        public int suggestionWordStart() {
-            return suggestionWordStart;
-        }
-
-        @Override
-        public LanguageSyntax language() {
-            return documents.language();
-        }
-
-        @Override
-        public String pendingEditLabel() {
-            return pendingEditLabel;
-        }
-
-        @Override
-        public void setPendingEditLabel(String label) {
-            pendingEditLabel = label;
-        }
-
-        @Override
-        public CharSequence clipboardText() {
-            return EditorView.this.clipboardText();
-        }
-
-        @Override
-        public void placeClipboard(String label, CharSequence text) {
-            EditorView.this.placeClipboard(label, text);
-        }
-
-        @Override
-        public void forgetClipboardProbeFrame() {
-            clipboardProbeFrame = -1;
-        }
-
-        @Override
-        public boolean applyTextEdits(List<jo.pigma.lsp.LspTextEdit> edits) {
-            return EditorView.this.applyTextEdits(edits);
-        }
-
-        @Override
-        public void setSelection(int start, int end) {
-            EditorView.this.setSelection(start, end);
-        }
-
-        @Override
-        public void setCaret(int offset) {
-            selection.setCaret(offset);
-        }
-
-        @Override
-        public void setAnchor(int offset) {
-            selection.setAnchor(offset);
-        }
-
-        @Override
-        public int anchor() {
-            return selection.anchor();
-        }
-
-        @Override
-        public void clearComposing() {
-            EditorView.this.clearComposing();
-        }
-
-        @Override
-        public void invalidate() {
-            EditorView.this.invalidate();
-        }
-    }
-
-    /** L'hôte du contrôleur des suggestions (la vue y dit son état). */
-    private final class SuggestionsHost
-            implements SuggestionController.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public CompletionCard completionCard() {
-            return completionCard;
-        }
-
-        @Override
-        public LanguageSyntax language() {
-            return documents.language();
-        }
-
-        @Override
-        public SymbolIndex symbolIndex() {
-            return symbolIndex;
-        }
-
-        @Override
-        public SuggestionProvider suggestionProvider() {
-            return suggestionProvider;
-        }
-
-        @Override
-        public CompletionDocResolver completionDocResolver() {
-            return completionDocResolver;
-        }
-
-        @Override
-        public void post(Runnable action) {
-            EditorView.this.post(action);
-        }
-
-        @Override
-        public void invalidate() {
-            EditorView.this.invalidate();
-        }
-    }
-
-    /** L'hôte du pont du clavier (la vue y dit son état). */
-    private final class InputHost implements InputBridge.Host {
-
-        @Override
-        public int caret() {
-            return selection.caret();
-        }
-
-        @Override
-        public int composingStart() {
-            return composingStart;
-        }
-
-        @Override
-        public int composingEnd() {
-            return composingEnd;
-        }
-
-        @Override
-        public void setComposingStart(int start) {
-            composingStart = start;
-            // la région candidates se dit au clavier —
-            // la pose de l'ancre et celle de la fin ne paient qu'un
-            // rapport (le message se déduit)
-            scheduleImeReport();
-        }
-
-        @Override
-        public void setComposingEnd(int end) {
-            composingEnd = end;
-            scheduleImeReport();
-        }
-
-        @Override
-        public boolean reportCursorAnchor(int mode) {
-            return EditorView.this.reportCursorAnchor(mode);
-        }
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public KeyboardCard openCard() {
-            return EditorView.this.openCard();
-        }
-
-        @Override
-        public CompletionCard completionCard() {
-            return completionCard;
-        }
-
-        @Override
-        public void askChosenDocumentation() {
-            EditorView.this.askChosenDocumentation();
-        }
-
-        @Override
-        public boolean acceptGhostText() {
-            return EditorView.this.acceptGhostText();
-        }
-
-        @Override
-        public boolean hasSelection() {
-            return EditorView.this.hasSelection();
-        }
-
-        @Override
-        public int selectionStart() {
-            return EditorView.this.selectionStart();
-        }
-
-        @Override
-        public int selectionEnd() {
-            return EditorView.this.selectionEnd();
-        }
-
-        @Override
-        public CharSequence selectedText() {
-            return EditorView.this.selectedText();
-        }
-
-        @Override
-        public void applyEdit(int start, int end, CharSequence text) {
-            editCommands.applyEdit(start, end, text);
-        }
-
-        @Override
-        public void beginBatch() {
-            // LE BATCH D'ANNULATION : la composition
-            // d'un clavier logiciel y vaut UNE unité — begin/
-            // endBatchEdit du protocole IME y passent
-            undoStack.beginBatchEdit();
-        }
-
-        @Override
-        public void endBatch() {
-            undoStack.endBatchEdit();
-        }
-
-        @Override
-        public void clearComposing() {
-            EditorView.this.clearComposing();
-        }
-
-        @Override
-        public void deleteAround(int left, int right) {
-            editCommands.deleteAround(left, right);
-        }
-
-        @Override
-        public void moveCaret(int delta) {
-            caretViewport.moveCaret(delta);
-        }
-
-        @Override
-        public void moveCaretVertically(int delta) {
-            caretViewport.moveCaretVertically(delta);
-        }
-
-        @Override
-        public void setSelection(int start, int end) {
-            EditorView.this.setSelection(start, end);
-        }
-
-        @Override
-        public void armTypingOrigin() {
-            completionOrigin = COMPLETION_ORIGIN_TYPED;
-        }
-
-        @Override
-        public void armSuggestions() {
-            suggestionsArmed = true;
-            // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : l'armement de la saisie est UN
-            // ÉVÉNEMENT — la carte s'y re-filtre à SA survenue (la
-            // mutation a PRÉCÉDÉ l'armement : ses événements ont
-            // re-filtré DÉSARMÉS, la re-naissance armée se fait ici)
-            updateSuggestions();
-        }
-    }
-
-    /** L'hôte du changement de document (la chirurgie d'état y vit). */
-    private final class SwitchHost implements DocumentSwitcher.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public void reopenSameDocument() {
-            EditorView.this.reopenSameDocument();
-        }
-
-        @Override
-        public void clearChangeBars() {
-            removeCallbacks(changeRecompute);
-            changeBase = null;
-            changeStretches = List.of();
-            revertCard.close();
-        }
-
-        @Override
-        public void suspendAnalysis() {
-            analysisSuspended = true;
-        }
-
-        @Override
-        public void analysisLost() {
-            symbolIndex = null;
-            diagnostics = null;
-            indexBuilder = null;
-            diagnosticsBuilder = null;
-            analysisRevision = -1;
-            lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
-            suggestionWordStart = -1;
-        }
-
-        @Override
-        public void resetTransientUi() {
-            EditorView.this.resetTransientUi();
-        }
-
-        @Override
-        public void popupsContextLost() {
-            popups.contextLost();
-        }
-
-        @Override
-        public void tellDocumentChanged() {
-            EditorView.this.tellDocumentChanged();
-        }
-
-        @Override
-        public void clearServerViews() {
-            setServerHighlights(List.of());
-            setInlayHints(List.of());
-            setServerFoldRegions(null);
-            setServerSemantics(List.of());
-            quickActionsRevision = -1;
-            quickActions = List.of();
-        }
-
-        @Override
-        public void clearLocalHistory() {
-            localHistory.clear();
-        }
-
-        @Override
-        public void forgetSelectionAndSearch() {
-            selection.setAnchor(-1);
-            search.forget();
-        }
-
-        @Override
-        public void replaceWholeText(String text) {
-            try (TextTransaction transaction = undoStack.newTransaction()) {
-                transaction.replace(0, buffer.length(), text);
-            }
-            // le chargement n'est pas une édition à défaire : l'histoire
-            // repart vide (les unités de l'ancien texte y désigneraient
-            // des décalages sans sens dans le nouveau)
-            undoStack.clear();
-        }
-
-        @Override
-        public void resumeAnalysis() {
-            analysisSuspended = false;
-        }
-
-        @Override
-        public void clearFolds() {
-            folds.clear();
-            rebuildFoldLayout();
-        }
-
-        @Override
-        public void resetFrameStats() {
-            EditorView.this.resetFrameStats();
-        }
-
-        @Override
-        public void invalidatePlans() {
-            odometer.invalidatePlans();
-        }
-
-        @Override
-        public void resetScroll() {
-            scrollY = 0.0f;
-            scrollX = 0.0f;
-        }
-
-        @Override
-        public void moveCaretToStart() {
-            selection.setAnchor(-1);
-            selection.setCaret(0);
-            caretViewport.clampCaret();
-            caretViewport.ensureCaretVisible();
-        }
-
-        @Override
-        public void restartInput() {
-            restartInputForNewDocument();
-        }
-
-        @Override
-        public void invalidate() {
-            EditorView.this.invalidate();
-        }
-    }
-
-    /** L'hôte de la vie du document (la vue y dit son état). */
-    private final class SessionHost implements DocumentSession.Host {
-
-        @Override
-        public LanguageSyntax language() {
-            return documents.language();
-        }
-
-        @Override
-        public String text() {
-            return buffer.toString();
-        }
-
-        @Override
-        public int length() {
-            return buffer.length();
-        }
-
-        @Override
-        public int lineCount() {
-            return buffer.getLineCount();
-        }
-
-        @Override
-        public int caret() {
-            return selection.caret();
-        }
-
-        @Override
-        public int anchor() {
-            return selection.anchor();
-        }
-
-        @Override
-        public float scrollX() {
-            return scrollX;
-        }
-
-        @Override
-        public float scrollY() {
-            return scrollY;
-        }
-
-        @Override
-        public Object hostDocument() {
-            return hostDocument;
-        }
-
-        @Override
-        public java.util.SortedSet<Integer> foldedHeaders() {
-            return folds.foldedHeaders();
-        }
-
-        @Override
-        public UndoStack.History exportHistory() {
-            return undoStack.exportHistory();
-        }
-
-        @Override
-        public void loadDocument(LanguageSyntax lang, String text) {
-            setLanguage(lang, text);
-        }
-
-        @Override
-        public void setHostDocument(Object identity) {
-            EditorView.this.setHostDocument(identity);
-        }
-
-        @Override
-        public void importHistory(UndoStack.History history) {
-            undoStack.importHistory(history);
-        }
-
-        @Override
-        public void foldLine(int header) {
-            folds.fold(header);
-        }
-
-        @Override
-        public void rebuildFoldLayout() {
-            EditorView.this.rebuildFoldLayout();
-        }
-
-        @Override
-        public void setSelection(int start, int end) {
-            EditorView.this.setSelection(start, end);
-        }
-
-        @Override
-        public void clearSelectionAnchor() {
-            selection.setAnchor(-1);
-        }
-
-        @Override
-        public void setCaret(int offset) {
-            selection.setCaret(offset);
-        }
-
-        @Override
-        public void setScroll(float x, float y) {
-            scrollX = x;
-            scrollY = y;
-        }
-
-        @Override
-        public void clampCaret() {
-            caretViewport.clampCaret();
-        }
-
-        @Override
-        public void closeCompletionCard() {
-            completionCard.set(List.of(), "");
-        }
-
-        @Override
-        public void forgetSuggestionWord() {
-            suggestionWordStart = -1;
-        }
-
-        @Override
-        public void invalidate() {
-            EditorView.this.invalidate();
-        }
-
-        @Override
-        public void forgetPendingDocumentation() {
-            suggestionController.forgetPendingDocumentation();
-        }
-    }
-
-    /** L'hôte du contrôleur des plis (la vue y dit son état). */
-    private final class FoldsHost implements FoldingController.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public FoldModel folds() {
-            return folds;
-        }
-
-        @Override
-        public StructureDocument structure() {
-            return documents.structure();
-        }
-
-        @Override
-        public List<LspFoldingRange> serverFolds() {
-            return serverFolds;
-        }
-
-        @Override
-        public int caret() {
-            return selection.caret();
-        }
-
-        @Override
-        public int trackedLineCount() {
-            return trackedLineCount;
-        }
-
-        @Override
-        public void setTrackedLineCount(int count) {
-            trackedLineCount = count;
-        }
-
-        @Override
-        public void setCaret(int offset) {
-            selection.setCaret(offset);
-        }
-
-        @Override
-        public void ensureCaretVisible() {
-            caretViewport.ensureCaretVisible();
-        }
-
-        @Override
-        public void rebuildFoldLayout() {
-            EditorView.this.rebuildFoldLayout();
-        }
-
-        @Override
-        public void invalidate() {
-            EditorView.this.invalidate();
-        }
-    }
-
-    /** L'hôte du curseur et de la fenêtre (la vue y dit son état). */
-    private final class ViewportHost implements CaretAndViewport.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public int caret() {
-            return selection.caret();
-        }
-
-        @Override
-        public void setCaret(int offset) {
-            selection.setCaret(offset);
-        }
-
-        @Override
-        public void clearSelectionAnchor() {
-            selection.setAnchor(-1);
-        }
-
-        @Override
-        public void revealCaret() {
-            EditorView.this.revealCaret();
-        }
-
-        @Override
-        public void moveCaretVertically(int lines) {
-            caretViewport.moveCaretVertically(lines);
-        }
-
-        @Override
-        public void ensureCaretVisible() {
-            caretViewport.ensureCaretVisible();
-        }
-
-        @Override
-        public void invalidate() {
-            EditorView.this.invalidate();
-        }
-
-        @Override
-        public void syncLayoutMetrics() {
-            EditorView.this.syncLayoutMetrics();
-        }
-
-        @Override
-        public float revealLine(int line, float topInset) {
-            float inset = stickyLinesShown ? topInset : 0.0f;
-            return layout.revealLine(line, scrollY, inset);
-        }
-
-        @Override
-        public void setScrollY(float value) {
-            scrollY = value;
-        }
-
-        @Override
-        public float stickyBandBottom() {
-            return EditorView.this.stickyBandBottom();
-        }
-
-        @Override
-        public float scrollX() {
-            return scrollX;
-        }
-
-        @Override
-        public float scrollY() {
-            return scrollY;
-        }
-
-        @Override
-        public float lineHeight() {
-            return lineHeight;
-        }
-
-        @Override
-        public float charWidth() {
-            return charWidth;
-        }
-
-        @Override
-        public float paddingTop() {
-            return getPaddingTop();
-        }
-
-        @Override
-        public float paddingLeft() {
-            return getPaddingLeft();
-        }
-
-        @Override
-        public int lineOfVisibleIndex(int index) {
-            return EditorView.this.lineOfVisibleIndex(index);
-        }
-    }
-
-    /** L'hôte du peintre de la gouttière (la vue y dit son état). */
-    private final class GutterHost implements GutterPainter.Host {
-
-        @Override
-        public Gutter gutter() {
-            return gutter;
-        }
-
-        @Override
-        public GutterColumns columns() {
-            return columns;
-        }
-
-        @Override
-        public FoldBounds foldBounds() {
-            return foldBounds;
-        }
-
-        @Override
-        public FoldModel folds() {
-            return folds;
-        }
-
-        @Override
-        public List<LineChange> changeStretches() {
-            return changeStretches;
-        }
-
-        @Override
-        public int gutterGlyph(int line, int caretLine) {
-            return EditorView.this.gutterGlyph(line, caretLine);
-        }
-
-        @Override
-        public int caretLine() {
-            return EditorView.this.caretLine();
-        }
-
-        @Override
-        public int lineCount() {
-            return buffer.getLineCount();
-        }
-
-        @Override
-        public boolean isHidden(int line) {
-            return EditorView.this.isHidden(line);
-        }
-
-        @Override
-        public int visibleIndexOf(int line) {
-            return EditorView.this.visibleIndexOf(line);
-        }
-
-        @Override
-        public boolean lineNumbersEnabled() {
-            return lineNumbersEnabled;
-        }
-
-        @Override
-        public float lineBaseline(int line) {
-            return EditorView.this.lineBaseline(line);
-        }
-
-        @Override
-        public float lineHeight() {
-            return lineHeight;
-        }
-
-        @Override
-        public float fontTop() {
-            return fontMetrics.top;
-        }
-
-        @Override
-        public float fontBottom() {
-            return fontMetrics.bottom;
-        }
-
-        @Override
-        public float viewHeight() {
-            return getHeight();
-        }
-
-        @Override
-        public float scrollY() {
-            return scrollY;
-        }
-
-        @Override
-        public float paddingTop() {
-            return getPaddingTop();
-        }
-
-        @Override
-        public float paddingLeft() {
-            return getPaddingLeft();
-        }
-
-        @Override
-        public float dp(int value) {
-            return EditorView.this.dp(value);
-        }
-    }
-
-    /** L'hôte des couches du texte (l'état y se lit au moment de peindre). */
-    private final class LayersHost implements LayersPainter.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public boolean hasSelection() {
-            return EditorView.this.hasSelection();
-        }
-
-        @Override
-        public int selectionStart() {
-            return EditorView.this.selectionStart();
-        }
-
-        @Override
-        public int selectionEnd() {
-            return EditorView.this.selectionEnd();
-        }
-
-        @Override
-        public int selectionCaret() {
-            return selection.caret();
-        }
-
-        @Override
-        public String searchQuery() {
-            return search.query();
-        }
-
-        @Override
-        public int[] searchMatches() {
-            return search.matches();
-        }
-
-        @Override
-        public int searchCurrentIndex() {
-            return search.currentIndex();
-        }
-
-        @Override
-        public List<LspRange> serverHighlights() {
-            return serverHighlights;
-        }
-
-        @Override
-        public List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics() {
-            return serverDiagnostics;
-        }
-
-        @Override
-        public DiagnosticsDocument diagnostics() {
-            return diagnostics;
-        }
-
-        @Override
-        public int analysisRevision() {
-            return analysisRevision;
-        }
-
-        @Override
-        public StructureDocument.BlockRange scopeRange() {
-            return scopeRange;
-        }
-
-        @Override
-        public StructureDocument.BracketPair bracketPair() {
-            return bracketPair;
-        }
-
-        @Override
-        public int caretLine() {
-            return EditorView.this.caretLine();
-        }
-
-        @Override
-        public int tabColumns() {
-            return tabColumns;
-        }
-
-        @Override
-        public boolean isHidden(int line) {
-            return EditorView.this.isHidden(line);
-        }
-
-        @Override
-        public int visibleIndexOf(int line) {
-            return EditorView.this.visibleIndexOf(line);
-        }
-
-        @Override
-        public int visibleLineCount() {
-            return EditorView.this.visibleLineCount();
-        }
-
-        @Override
-        public float lineBaseline(int line) {
-            return EditorView.this.lineBaseline(line);
-        }
-
-        @Override
-        public float paddingLeft() {
-            return getPaddingLeft();
-        }
-
-        @Override
-        public float paddingTop() {
-            return getPaddingTop();
-        }
-
-        @Override
-        public float paddingRight() {
-            return getPaddingRight();
-        }
-
-        @Override
-        public int viewWidth() {
-            return getWidth();
-        }
-
-        @Override
-        public float scrollX() {
-            return scrollX;
-        }
-
-        @Override
-        public float scrollY() {
-            return scrollY;
-        }
-
-        @Override
-        public float lineHeight() {
-            return lineHeight;
-        }
-
-        @Override
-        public float charWidth() {
-            return charWidth;
-        }
-
-        @Override
-        public float dp(int units) {
-            return EditorView.this.dp(units);
-        }
-
-        @Override
-        public float fontTop() {
-            return fontMetrics.top;
-        }
-
-        @Override
-        public float fontBottom() {
-            return fontMetrics.bottom;
-        }
-
-        @Override
-        public SyntaxDocument syntaxDocument() {
-            return documents.syntax();
-        }
-
-        @Override
-        public StructureDocument structureDocument() {
-            return documents.structure();
-        }
-    }
-
-    /** L'hôte du corps du texte (l'état y se lit au moment de peindre). */
-    private final class BodyHost implements TextBodyPainter.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public SyntaxDocument syntaxDocument() {
-            return documents.syntax();
-        }
-
-        @Override
-        public SemanticDocument semanticDocument() {
-            return documents.semantic();
-        }
-
-        @Override
-        public List<LspSemanticToken> serverSemantics() {
-            return serverSemantics;
-        }
-
-        @Override
-        public java.util.BitSet servedLines() {
-            return servedLines;
-        }
-
-        @Override
-        public List<LspInlayHint> inlayHints() {
-            return inlayHints;
-        }
-
-        @Override
-        public SyntaxTheme theme() {
-            return theme;
-        }
-
-        @Override
-        public int composingStart() {
-            return composingStart;
-        }
-
-        @Override
-        public int composingEnd() {
-            return composingEnd;
-        }
-
-        @Override
-        public float charWidth() {
-            return charWidth;
-        }
-
-        @Override
-        public float lineHeight() {
-            return lineHeight;
-        }
-
-        @Override
-        public float paddingLeft() {
-            return getPaddingLeft();
-        }
-
-        @Override
-        public float paddingRight() {
-            return getPaddingRight();
-        }
-
-        @Override
-        public int viewWidth() {
-            return getWidth();
-        }
-
-        @Override
-        public float dp(int units) {
-            return EditorView.this.dp(units);
-        }
-
-        @Override
-        public int wrapRowStartColumn(int line, int row) {
-            return wrapModel.rowStartColumn(line, row);
-        }
-
-        @Override
-        public int foldEndLine(int line) {
-            return foldBounds.foldEndLine(line);
-        }
-    }
-
-    private final class OverlayHost implements OverlayPainter.Host {
-
-        @Override
-        public int caret() {
-            return selection.caret();
-        }
-
-        @Override
-        public int length() {
-            return buffer.length();
-        }
-
-        @Override
-        public int selectionStart() {
-            return EditorView.this.selectionStart();
-        }
-
-        @Override
-        public int selectionEnd() {
-            return EditorView.this.selectionEnd();
-        }
-
-        @Override
-        public boolean hasSelection() {
-            return EditorView.this.hasSelection();
-        }
-
-        @Override
-        public boolean isTextDragging() {
-            return touch.isTextDragging();
-        }
-
-        @Override
-        public int dropOffset() {
-            return touch.dropOffset();
-        }
-
-        @Override
-        public int lineOfOffset(int offset) {
-            return buffer.lineOfOffset(offset);
-        }
-
-        @Override
-        public int lineStart(int line) {
-            return buffer.getLineStart(line);
-        }
-
-        @Override
-        public boolean isHidden(int line) {
-            return EditorView.this.isHidden(line);
-        }
-
-        @Override
-        public int firstVisibleLine() {
-            return EditorView.this.firstVisibleLine();
-        }
-
-        @Override
-        public int lastVisibleLine() {
-            return EditorView.this.lastVisibleLine();
-        }
-
-        @Override
-        public int visibleIndexOf(int line) {
-            return EditorView.this.visibleIndexOf(line);
-        }
-
-        @Override
-        public float[] handleCenter(int offset) {
-            return EditorView.this.handleCenter(offset);
-        }
-
-        @Override
-        public Paint squigglePaint() {
-            return squigglePaint;
-        }
-
-        @Override
-        public float squiggleBottom(float baseline) {
-            // la facture de la référence : l'onde vit à dp(2) SOUS le
-            // BAS DE LA LIGNE — baseline + fontMetrics.bottom est le bas
-            // de la police, lineHeight - 2 est le bas de la ligne
-            float lineBottom = baseline + fontMetrics.bottom;
-            float rowBottom = baseline - fontMetrics.top + lineHeight;
-            return Math.min(lineBottom + hostDp(2), rowBottom - hostDp(2));
-        }
-
-        /** Le dp local à la vue (le hôte interne n'a pas dp()). */
-        private float hostDp(int value) {
-            return EditorView.this.dp(value);
-        }
-
-        @Override
-        public Paint handlePaint() {
-            return handlePaint;
-        }
-
-        @Override
-        public Paint handleCorePaint() {
-            return handleCorePaint;
-        }
-
-        @Override
-        public float caretWidth() {
-            return caretWidth;
-        }
-
-        @Override
-        public boolean caretLit() {
-            return EditorView.this.caretLit();
-        }
-
-        @Override
-        public float fontBottom() {
-            return fontMetrics.bottom;
-        }
-
-        @Override
-        public float charWidth() {
-            return charWidth;
-        }
-
-        @Override
-        public float lineHeight() {
-            return lineHeight;
-        }
-
-        @Override
-        public float fontTop() {
-            return fontMetrics.top;
-        }
-
-        @Override
-        public float scrollX() {
-            return scrollX;
-        }
-
-        @Override
-        public float scrollY() {
-            return scrollY;
-        }
-
-        @Override
-        public float paddingTop() {
-            return getPaddingTop();
-        }
-
-        @Override
-        public float paddingLeft() {
-            return getPaddingLeft();
-        }
-
-        @Override
-        public float dp(int value) {
-            return EditorView.this.dp(value);
-        }
-
-        @Override
-        public float viewportWidth() {
-            return getWidth();
-        }
-    }
-
-    /** L'hôte du contrôleur des diagnostics (la vue y dit son état). */
-    private final class DiagnosticsHost
-            implements DiagnosticController.Host {
-
-        @Override
-        public TextBuffer buffer() {
-            return buffer;
-        }
-
-        @Override
-        public DiagnosticsDocument diagnostics() {
-            return EditorView.this.diagnostics;
-        }
-
-        @Override
-        public int analysisRevision() {
-            return analysisRevision;
-        }
-
-        @Override
-        public DiagnosticProvider diagnosticProvider() {
-            return diagnosticProvider;
-        }
-
-        @Override
-        public QuickActionProvider serverQuickActionProvider() {
-            return serverQuickActionProvider;
-        }
-
-        @Override
-        public AssistantProvider assistantProvider() {
-            return assistantProvider;
-        }
-
-        @Override
-        public List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics() {
-            return serverDiagnostics;
-        }
-
-        @Override
-        public PopupStrings popupStrings() {
-            return popupStrings;
-        }
-
-        @Override
-        public void applyEdit(int start, int end, String text) {
-            EditorView.this.applyEdit(start, end, text);
-        }
-
-        @Override
-        public void releaseAnalysisThrottle() {
-            EditorView.this.releaseAnalysisThrottle();
-        }
-
-        @Override
-        public void caretTo(int offset) {
-            EditorView.this.caretTo(offset);
-        }
-    }
-
     /** La ligne est-elle cachée par un pli. */
-    private boolean isHidden(int line) {
+    boolean isHidden(int line) {
         return folds.isHidden(line);
     }
 
     /** L'indice visible d'une ligne (les plis compactent la hauteur). */
-    private int visibleIndexOf(int line) {
+    int visibleIndexOf(int line) {
         return layout.visibleIndexOf(line);
     }
 
@@ -8914,14 +7590,14 @@ public final class EditorView extends View {
      * géométrie (le bord haut, l'interligne, la colonne, la hauteur
      * visible) — au zoom comme à la taille.
      */
-    private void syncLayoutMetrics() {
+    void syncLayoutMetrics() {
         layout.metrics(new LayoutModel.Metrics(getPaddingTop(),
                 lineHeight, charWidth,
                 getHeight() - getPaddingTop() - getPaddingBottom()));
     }
 
     /** Nombre de lignes visibles (le document moins les cachées, plus les rangées du wrap). */
-    private int visibleLineCount() {
+    int visibleLineCount() {
         return layout.visibleRowCount();
     }
 
@@ -8930,12 +7606,12 @@ public final class EditorView extends View {
      * l'indice visible la précède ou l'égale (les cachées partagent
      * l'indice de la visible qui les suit).
      */
-    private int lineOfVisibleIndex(int index) {
+    int lineOfVisibleIndex(int index) {
         return layout.lineOfVisibleIndex(index);
     }
 
     /** Ligne de base d'une ligne VISIBLE (le mapping des plis s'applique). */
-    private float lineBaseline(int line) {
+    float lineBaseline(int line) {
         int visible = folds.visibleIndexOf(line);
         return getPaddingTop() - fontMetrics.top + visible * lineHeight - scrollY;
     }
@@ -9129,7 +7805,7 @@ public final class EditorView extends View {
         updateSuggestions();
     }
 
-    private void updateSuggestions() {
+    void updateSuggestions() {
         updateSuggestions(true);
     }
 
@@ -9241,11 +7917,9 @@ public final class EditorView extends View {
      * (le panneau se range — la carte ne meurt pas d'un panneau
      * absent).
      */
-    private void askChosenDocumentation() {
+    void askChosenDocumentation() {
         suggestionController.askChosenDocumentation();
     }
-
-
 
     /**
      * L'aide aux paramètres du curseur : le fournisseur de l'hôte
@@ -9310,7 +7984,6 @@ public final class EditorView extends View {
         return overloads;
     }
 
-
     /**
      * La barre de sélection (le harnais la lit) : les actions de la
      * sélection en pastilles.
@@ -9354,9 +8027,6 @@ public final class EditorView extends View {
     public OverflowCard overflowCard() {
         return overflowCard;
     }
-
-
-
 
     /**
      * La documentation rapide du mot sélectionné : la popup d'info
@@ -9615,8 +8285,6 @@ public final class EditorView extends View {
         hostSelectionActions.clear();
         invalidate();
     }
-
-
 
     /**
      * La sélection passe en MAJUSCULES — une unité d'annulation, un
@@ -10200,10 +8868,6 @@ public final class EditorView extends View {
         return surroundCard;
     }
 
-
-
-
-
     /**
      * LES EXTRAITS (les extraits du rapport des popups — les « live
      * templates ») : la carte liste le registre (l'abréviation, l'
@@ -10236,7 +8900,6 @@ public final class EditorView extends View {
     public SnippetRegistry snippetRegistry() {
         return snippetRegistry;
     }
-
 
     /**
      * Ouvre le SÉLECTEUR DE COULEUR au littéral du caret (la leçon
@@ -10412,7 +9075,7 @@ public final class EditorView extends View {
     }
 
     /** Pose le texte au presse-papiers du système, tronqué au plafond. */
-    private void placeClipboard(String label, CharSequence text) {
+    void placeClipboard(String label, CharSequence text) {
         Object service = getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if (!(service instanceof ClipboardManager manager)) {
             return;
@@ -10432,7 +9095,7 @@ public final class EditorView extends View {
      * Le texte du presse-papiers du système, ou null (vide, ou pas du
      * texte).
      */
-    private String clipboardText() {
+    String clipboardText() {
         Object service = getContext().getSystemService(Context.CLIPBOARD_SERVICE);
         if (!(service instanceof ClipboardManager manager)) {
             return null;
@@ -10541,7 +9204,6 @@ public final class EditorView extends View {
         }
         selectionBar.draw(canvas, top, bottom, centerX, popupMetrics());
     }
-
 
     /**
      * Ralentit l'analyse (l'index de symboles et les diagnostics) : au
@@ -10950,7 +9612,6 @@ public final class EditorView extends View {
         postInvalidate();
     }
 
-
     /**
      * La carte de signature : l'aide aux paramètres au caret — la
      * pose se recalcule au dessin, le caret la suit.
@@ -10999,9 +9660,6 @@ public final class EditorView extends View {
     private void drawCompletionCard(Canvas canvas) {
         completionCard.draw(canvas, popupMetrics());
     }
-
-
-
 
     /**
      * Les candidats courants de la carte (le harnais les vérifie, l'hôte
@@ -11188,9 +9846,6 @@ public final class EditorView extends View {
                 - scrollX + dp(24);
         canvas.drawText(text, endX, lineBaseline(line), blamePaint);
     }
-
-
-
 
     /**
      * La loupe de précision : pendant le traînement d'une poignée OU du
@@ -11828,14 +10483,11 @@ public final class EditorView extends View {
         return documents.awaitFill(timeoutMillis);
     }
 
-
-
-
     /** Déplace le curseur d'un caractère (les flèches du clavier). */
 
     /** Déplace le curseur d'une ligne, colonne conservée au plus près. */
 
-    private void clearComposing() {
+    void clearComposing() {
         if (composingStart < 0) {
             return;
         }
@@ -11846,7 +10498,6 @@ public final class EditorView extends View {
         scheduleImeReport();
         invalidate();
     }
-
 
     private void showSoftInput() {
         InputMethodManager manager =
@@ -11890,7 +10541,7 @@ public final class EditorView extends View {
      * Le rapport se file (un par tournée de boucle — le geste qui pose
      * deux bornes n'en paie qu'un).
      */
-    private void scheduleImeReport() {
+    void scheduleImeReport() {
         if (imeReportScheduled) {
             return;
         }
@@ -11996,7 +10647,7 @@ public final class EditorView extends View {
         return Math.max(min, Math.min(max, value));
     }
 
-    private int dp(int value) {
+    int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density);
     }
 
