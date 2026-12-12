@@ -927,6 +927,7 @@ public final class LspEditor {
                 LspSession alive = LspEditor.this.session;
                 if (alive != null) {
                     capabilities = alive.capabilities();
+                    poserTriggersAnnonces();
                     documentOpened = true;
                 }
                 moveTo(ConnectionStatus.CONNECTED, null);
@@ -941,6 +942,7 @@ public final class LspEditor {
         // événement ne reviendra la dire
         if (registry.isAlive(languageId)) {
             capabilities = shared.capabilities();
+            poserTriggersAnnonces();
             documentOpened = true;
             moveTo(ConnectionStatus.CONNECTED, null);
         }
@@ -1119,6 +1121,9 @@ public final class LspEditor {
             // savoir — demander une fonction non déclarée offense le
             // protocole (la leçon de la référence)
             capabilities = LspCapabilities.fromResult(result);
+            // les déclencheurs ANNONCÉS atteignent la vue (la carte
+            // naît sur CE que le serveur sait compléter)
+            poserTriggersAnnonces();
             // l'aller au symbole vit de la capacité déclarée : sans
             // elle le fournisseur se retire (le débordement n'y
             // propose rien — le câblage AVANT la négociation l'avait
@@ -1377,6 +1382,7 @@ public final class LspEditor {
                     definition = used;
                 }
                 capabilities = shared.capabilities();
+                poserTriggersAnnonces();
                 documentOpened = true;
             } else {
                 // AUCUN serveur connu pour le langage qui arrive :
@@ -1401,6 +1407,9 @@ public final class LspEditor {
             uri = newUri;
             languageId = newLanguageId;
             session.didOpen(uri, view.getBuffer().toString(), languageId);
+            // le MÊME serveur vivant garde ses déclencheurs annoncés
+            // (resetProviders les a détachés en tête de passage)
+            poserTriggersAnnonces();
         } else {
             // la liaison ne porte aucun document ouvert : le changement
             // se réduit au rebasage (le didOpen suivra à la connexion)
@@ -1437,6 +1446,11 @@ public final class LspEditor {
         diagnostics = List.of();
         view.setServerDiagnostics(List.of());
         resetProviders();
+        // le serveur VIVANT garde ses déclencheurs annoncés (la
+        // remise à zéro les retire avec la requête en vol)
+        if (session != null) {
+            poserTriggersAnnonces();
+        }
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
     }
@@ -2000,6 +2014,29 @@ public final class LspEditor {
                         sayAtCaret("rien à formater (dit le serveur)");
                     }
                 }));
+    }
+
+    /**
+     * Pose sur la vue les déclencheurs de complétion ANNONCÉS PAR LE
+     * SERVEUR (les {@code triggerCharacters} de sa déclaration — le
+     * chantier des plans de parité XML/Java de l'atelier : le constat
+     * « le consommateur ne lit pas les triggerCharacters » y vivait
+     * depuis le plan Kotlin §3.3 ; le XML frappe {@code <}, {@code /},
+     * {@code :}, {@code =} que la liste en dur ignorait — la carte y
+     * naît désormais sur CE que le serveur dit savoir compléter). La
+     * liste vide retombe sur le repli natif {@code .@} de la vue (une
+     * vue sans serveur garde ses déclencheurs). Le record a déjà
+     * DÉDUPLIQUÉ par égalité en gardant l'ordre : ici ne reste que le
+     * filtre null/vide, jamais une seconde dédup.
+     */
+    private void poserTriggersAnnonces() {
+        StringBuilder caracteres = new StringBuilder();
+        for (String annonce : capabilities.completionTriggers()) {
+            if (annonce != null && !annonce.isEmpty()) {
+                caracteres.append(annonce);
+            }
+        }
+        view.setSuggestionTriggers(caracteres.length() == 0 ? null : caracteres.toString());
     }
 
     /**
@@ -3096,6 +3133,13 @@ public final class LspEditor {
         documentDirty = false;
         if (sendDocument()) {
             resetProviders();
+            // les DÉCLENCHEURS ANNONCÉS survivent à la frappe : la
+            // remise à zéro ci-dessus les a détachés avec la requête
+            // en vol, le serveur VIVANT les repose (un didChange par
+            // frappe amortie ne les retire jamais — sinon la carte
+            // XML perdrait < / : = au premier envoi, le contre-sens
+            // exact du chantier)
+            poserTriggersAnnonces();
             // le surlignage se range à la frappe (le tampon), la demande
             // amortie en repose des fraîches : le didChange part avant
             // elle (pushHighlightToServer le vide d'abord)
@@ -3227,6 +3271,10 @@ public final class LspEditor {
     private void resetProviders() {
         completionPrefix = null;
         completionAnchor = null;
+        // les déclencheurs du serveur se détachent avec lui : la vue
+        // reprend son repli natif (.@) — une carte sans serveur ne
+        // meurt pas pour autant
+        view.setSuggestionTriggers(null);
         // L'ANTI-REBOND DU POPUP : le minuteur se retire, la
         // requête en vol se retire ($/cancelRequest part au serveur)
         if (completionTimer != null) {
