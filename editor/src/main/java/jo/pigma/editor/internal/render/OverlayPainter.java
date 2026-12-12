@@ -3,6 +3,7 @@ package jo.pigma.editor.internal.render;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 
 /**
  * LE PEINTRE DES SURCOUCHES DU CURSEUR : le curseur (au point de
@@ -88,6 +89,65 @@ public final class OverlayPainter {
         float glyphBottom = baseline + host.fontBottom() - host.dp(2);
         canvas.drawRect(x, glyphTop, x + host.caretWidth(),
                 glyphBottom, caretPaint);
+    }
+
+    /**
+     * LES BORNES DU CLIGNOTEMENT : le rectangle du curseur aux
+     * coordonnées de la VUE — le demi-cycle du clignotement
+     * n'invalide QUE lui (la gouttière, la minimap, la sélection
+     * et les cartes ne se repeignent plus au rythme du curseur,
+     * la facture de la référence : le rectangle sale dit à la
+     * vue ce qu'elle repeint). La géométrie y est celle du
+     * dessin ({@link #drawCaret(Canvas)}) : le curseur du point
+     * de dépôt pendant le traîné, le caret sinon, la hauteur du
+     * glyphe — la translation du défilement s'y retire (les
+     * bornes vivent chez la vue, le dessin vit dans sa
+     * translation).
+     *
+     * <p>La phase ne s'y lit pas : le rectangle couvre le curseur
+     * ALLUMÉ comme ÉTEINT (le demi-cycle repeint l'un par
+     * l'autre) — c'est l'appelant qui sait si le clignotement
+     * vit (le focus, l'absence de sélection).</p>
+     *
+     * @param out le rectangle à remplir (l'appelant le détient,
+     *            jamais alloué à la trame)
+     * @return vrai quand le curseur vit à l'écran (les bornes y
+     *         se peignent) ; faux sinon (il est défilé hors
+     *         fenêtre ou caché par un pli)
+     */
+    public boolean caretDirtyBounds(Rect out) {
+        int offset = Math.min(
+                host.isTextDragging() ? host.dropOffset() : host.caret(),
+                host.length());
+        if (offset < 0) {
+            return false;
+        }
+        int line = host.lineOfOffset(offset);
+        if (line < host.firstVisibleLine() || line > host.lastVisibleLine()
+                || host.isHidden(line)) {
+            return false;
+        }
+        int column = offset - host.lineStart(line);
+        // les bornes aux coordonnées de la vue : la translation du
+        // défilement horizontal s'y retire (le dessin vit dedans)
+        float x = host.paddingLeft() + column * host.charWidth()
+                - host.scrollX();
+        float top = host.paddingTop() + host.visibleIndexOf(line)
+                * host.lineHeight() - host.scrollY();
+        float baseline = top - host.fontTop();
+        float glyphTop = baseline + host.fontTop() + host.dp(2);
+        float glyphBottom = baseline + host.fontBottom() - host.dp(2);
+        float right = x + host.caretWidth();
+        // le curseur entièrement défilé hors du cadre horizontal ne
+        // rapporte rien à repeindre (la borne vide n'y sert pas)
+        if (right <= 0.0f || x >= host.viewportWidth()) {
+            return false;
+        }
+        out.left = Math.max(0, (int) Math.floor(x - 1.0f));
+        out.top = (int) Math.floor(glyphTop);
+        out.right = (int) Math.ceil(right + 1.0f);
+        out.bottom = (int) Math.ceil(glyphBottom);
+        return true;
     }
 
     /**
@@ -263,5 +323,10 @@ public final class OverlayPainter {
 
         /** La conversion dp → px. */
         float dp(int value);
+
+        /** La largeur du cadre de la vue (les bornes du
+         * clignotement s'y bornent — le curseur défilé hors du
+         * cadre horizontal ne rapporte rien à repeindre). */
+        float viewportWidth();
     }
 }

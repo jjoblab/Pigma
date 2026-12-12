@@ -98,6 +98,11 @@ public class View {
     private int visibility = VISIBLE;
     private boolean enabled = true;
     private boolean invalidated;
+    private boolean invalidateBounded;
+    private int dirtyLeft;
+    private int dirtyTop;
+    private int dirtyRight;
+    private int dirtyBottom;
     private OnClickListener clickListener;
     private View parent;
 
@@ -214,6 +219,23 @@ public class View {
     }
 
     /**
+     * Programme un invalide BORNÉ à échéance (à l'horloge virtuelle)
+     * — le demi-cycle du clignotement du curseur n'y repeint que
+     * son rectangle (la gouttière, la minimap et la sélection y
+     * demeurent).
+     *
+     * @param delayMillis l'échéance en millisecondes
+     * @param left   la borne gauche du rectangle sale
+     * @param top    la borne haute
+     * @param right  la borne droite
+     * @param bottom la borne basse
+     */
+    public void postInvalidateDelayed(long delayMillis, int left, int top,
+            int right, int bottom) {
+        postDelayed(() -> invalidate(left, top, right, bottom), delayMillis);
+    }
+
+    /**
      * Retire les programmations d'une suite (en O(k), k ses
      * instances vivantes — l'index y sert, la file ne se balaye
      * plus : les retraits y deviennent des pierres tombales, le
@@ -241,6 +263,27 @@ public class View {
     /** Demande un redessin : se compte, le harnais dessine lui-même. */
     public void invalidate() {
         invalidated = true;
+        invalidateBounded = false;
+    }
+
+    /**
+     * Demande le redessin D'UN RECTANGLE SEUL (l'invalidate borné
+     * du clignotement : la vue n'y repeint que le rectangle sale —
+     * le harnais y lit les bornes pour dire si le clignotement
+     * invalide le curseur seul, plus la vue entière).
+     *
+     * @param left   la borne gauche (coordonnées de la vue)
+     * @param top    la borne haute
+     * @param right  la borne droite
+     * @param bottom la borne basse
+     */
+    public void invalidate(int left, int top, int right, int bottom) {
+        invalidated = true;
+        invalidateBounded = true;
+        dirtyLeft = left;
+        dirtyTop = top;
+        dirtyRight = right;
+        dirtyBottom = bottom;
     }
 
     /** Le redessin fut-il demandé depuis la remise à zéro ? */
@@ -248,9 +291,25 @@ public class View {
         return invalidated;
     }
 
-    /** Remet le compteur de redessin demandé. */
+    /** Remet le compteur de redessin demandé (et le borné avec —
+     * la mesure d'un scénario part d'une page vierge). */
     public void harnessClearInvalidated() {
         invalidated = false;
+        invalidateBounded = false;
+    }
+
+    /** Le dernier redessin demandé fut-il BORNÉ (un rectangle
+     * seul — le clignotement du curseur) ? Faux pour un
+     * redessin plein. */
+    public boolean harnessInvalidateBounded() {
+        return invalidateBounded;
+    }
+
+    /** Les bornes du dernier redessin borné (null si plein). */
+    public int[] harnessDirtyBounds() {
+        return invalidateBounded
+                ? new int[] {dirtyLeft, dirtyTop, dirtyRight, dirtyBottom}
+                : null;
     }
 
     /**
