@@ -6,7 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 
 /**
- * LA FRONTIÈRE DU CHANTIER 160 (le terrain du jour trois : « l'ouverture
+ * LA FRONTIÈRE (le terrain : « l'ouverture
  * d'un type de fichier non supporté crashe l'application ») : le registre
  * rend JAMAIS null — une extension inconnue sert la famille neutre, la
  * recette de la référence (sora-editor : la langue introuvable devient

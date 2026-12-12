@@ -24,14 +24,14 @@ import java.nio.file.StandardCopyOption;
  */
 public final class DocumentStore {
 
-    /** Le plafond d'un fichier éditable (chantier 160) : au-delà, la
+    /** Le plafond d'un fichier éditable : au-delà, la
      * lecture se REFUSE honnêtement (IOException lisible) au lieu
      * de monter un texte géant dans la mémoire de l'atelier — un
      * mobile n'y édite pas, il y ANR. La référence s'y refuse aussi
      * (la démo sora ouvre son gros échantillon par pages dédiées). */
     public static final long MAX_EDITABLE_BYTES = 2L * 1024 * 1024;
 
-    /** La fenêtre du reniflement binaire (chantier 160) : un octet
+    /** La fenêtre du reniflement binaire : un octet
      * NUL dans l'en-tête dit le binaire — le mojibake n'entre
      * JAMAIS dans l'éditeur. */
     private static final int BINARY_SNIFF_BYTES = 8192;
@@ -73,7 +73,7 @@ public final class DocumentStore {
      * @throws IOException le fichier ne se lit pas
      */
     public static Loaded read(File file) throws IOException {
-        // LA FRONTIÈRE (chantier 160, le terrain du jour trois : «
+        // LA FRONTIÈRE (le terrain : «
         // l'ouverture d'un type de fichier non supporté crashe ») :
         // le GROS se refuse AVANT l'octet lu (file.length est à prix
         // nul — jamais le readAllBytes de l'OOM), le BINAIRE se

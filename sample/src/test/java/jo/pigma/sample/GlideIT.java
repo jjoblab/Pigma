@@ -20,11 +20,11 @@ import jo.pigma.editor.EditorView;
 import jo.pigma.syntax.Languages;
 
 /**
- * LA GLISSADE DU DOIGT (chantier 161, le terrain du jour trois : «
+ * LA GLISSADE DU DOIGT (le terrain : «
  * Pigma manque fluidité, parfois quand je fais scroller je ressens
  * des lags ») : le balayage qui lâche CONTINUE — l'inertie de la
- * référence (OverScroller + computeScroll rebouclé au vsync). Avant
- * le chantier, le défilement s'arrêtait NET au lever du doigt.
+ * référence (OverScroller + computeScroll rebouclé au vsync). Sans
+ * l'inertie, le défilement s'arrêtait NET au lever du doigt.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)

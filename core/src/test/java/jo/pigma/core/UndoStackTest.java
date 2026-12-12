@@ -172,7 +172,7 @@ public class UndoStackTest {
         }
     }
 
-    /** LE BATCH D'ANNULATION (chantier 162, la facture IME de la
+    /** LE BATCH D'ANNULATION (la facture IME de la
      * référence — sora y regroupe la composition en MultiAction
      * atomique) : les éditions qui vivent entre begin et end
      * s'engagent en UNE unité — la composition entière d'un clavier

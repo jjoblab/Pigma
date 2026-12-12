@@ -175,7 +175,7 @@ public final class DocumentStoreTest {
     }
 
     /**
-     * LA FRONTIÈRE DU CHANTIER 160 — LE BINAIRE SE REFUSE AU
+     * LA FRONTIÈRE — LE BINAIRE SE REFUSE AU
      * RENIFLEMENT : un octet NUL dans l'en-tête d'un fichier UTF-8
      * dit le .png/.jar/.so — le mojibake n'entre pas dans l'atelier,
      * la lecture lève un message LISIBLE (le toast de l'hôte le
@@ -206,7 +206,7 @@ public final class DocumentStoreTest {
     }
 
     /**
-     * LE PLAFOND DU CHANTIER 160 — LE GROS SE REFUSE AVANT L'OCTET
+     * LE PLAFOND — LE GROS SE REFUSE AVANT L'OCTET
      * LU : un fichier au-delà du plafond ne monte JAMAIS dans la
      * mémoire (file.length() se lit à prix nul — le readAllBytes de
      * l'OOM n'arrive pas).

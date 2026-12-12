@@ -35,7 +35,7 @@ public final class UndoStack {
     private int limit;
     private TextTransaction openTransaction;
 
-    // ── LE BATCH D'ANNULATION (chantier 162, la facture IME de la
+    // ── LE BATCH D'ANNULATION (la facture IME de la
     // référence) : une composition de clavier — Gboard y compose
     // lettre par lettre — vaut UNE unité d'annulation (sora : les
     // batchs imbriqués y deviennent des MultiActions atomiques,
@@ -149,7 +149,7 @@ public final class UndoStack {
     }
 
     /**
-     * OUVRE LE BATCH D'ANNULATION (chantier 162) : les éditions qui
+     * OUVRE LE BATCH D'ANNULATION : les éditions qui
      * vivent jusqu'au {@link #endBatchEdit()} s'engagent en UNE
      * unité — la composition d'un clavier logiciel s'y défait d'un
      * seul geste (le terrain : l'annulation y défaisait lettre par
@@ -164,7 +164,7 @@ public final class UndoStack {
     }
 
     /**
-     * FERME LE BATCH D'ANNULATION (chantier 162) : la sortie du
+     * FERME LE BATCH D'ANNULATION : la sortie du
      * dernier niveau ENGAGE l'unité groupée (toutes les éditions du
      * batch, une annulation) ; l'échec de l'engagement ROULE la
      * transaction entière en arrière et remonte.
@@ -185,7 +185,7 @@ public final class UndoStack {
     }
 
     /**
-     * Le batch vivant se rend TOUT ENTIER (chantier 162) : le geste
+     * Le batch vivant se rend TOUT ENTIER : le geste
      * de l'hôte qui vient (annuler, rétablir, changer de document)
      * n'y trouve plus de transaction ouverte — l'engagement groupé
      * s'y pose d'abord.
@@ -200,7 +200,7 @@ public final class UndoStack {
     }
 
     /**
-     * La transaction d'une édition directe (chantier 162) : le BATCH
+     * La transaction d'une édition directe : le BATCH
      * OUVERT la sert — l'édition s'y groupe — sinon une transaction
      * neuve s'ouvre (l'unité d'annulation d'un seul geste).
      *
@@ -211,7 +211,7 @@ public final class UndoStack {
     }
 
     /**
-     * La transaction d'édition se rend (chantier 162) : la
+     * La transaction d'édition se rend : la
      * transaction PARTAGÉE du batch vit (elle s'engage à sa sortie),
      * la neuve s'y engage.
      *
@@ -263,7 +263,7 @@ public final class UndoStack {
      *         l'ordre où ils ont été appliqués ; liste vide si rien à annuler
      */
     public List<TextChange> undo() {
-        // le batch vivant se rend d'abord (chantier 162) : une
+        // le batch vivant se rend d'abord : une
         // annulation pendant une composition ENGAGE le geste composé
         // — jamais l'état ouvert ne bloque la pile
         endAllBatches();

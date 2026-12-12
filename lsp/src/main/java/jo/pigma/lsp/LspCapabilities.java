@@ -131,9 +131,9 @@ public record LspCapabilities(boolean hover, boolean completion,
             return List.of();
         }
         List<String> annonces = new ArrayList<>();
-        for (String caractere : capabilities.getCompletionProvider().getTriggerCharacters()) {
-            if (caractere != null && !caractere.isEmpty() && !annonces.contains(caractere)) {
-                annonces.add(caractere);
+        for (String trigger : capabilities.getCompletionProvider().getTriggerCharacters()) {
+            if (trigger != null && !trigger.isEmpty() && !annonces.contains(trigger)) {
+                annonces.add(trigger);
             }
         }
         return List.copyOf(annonces);

@@ -46,7 +46,7 @@ public final class DiagnosticController {
      * La SÉVÉRITÉ du marqueur d'une ligne (le glyphe de la gouttière) :
      * la pire y vit — l'erreur domine l'avertissement, l'information
      * la dernière. LE MARQUEUR NE PAIE JAMAIS LA CARTE : aucune
-     * question ne part (le terrain du 2026-12-12 — « plusieurs
+     * question ne part (le terrain — « plusieurs
      * diagnostics publiés, l'application bugue » : le marqueur
      * appelait la pile COMPLÈTE à CHAQUE TRAME pour chaque ligne
      * visible, les correctifs du serveur s'y demandaient en boucle —

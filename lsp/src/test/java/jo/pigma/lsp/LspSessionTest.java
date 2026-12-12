@@ -637,8 +637,8 @@ public class LspSessionTest {
     }
 
     /**
-     * LES DÉCLENCHEURS ANNONCÉS ATTEIGNENT LES CAPACITÉS (le chantier
-     * des plans de parité XML/Java de l'atelier : le constat « le
+     * LES DÉCLENCHEURS ANNONCÉS ATTEIGNENT LES CAPACITÉS (les plans
+     * de parité XML/Java de l'atelier : le constat « le
      * consommateur ne lit pas les triggerCharacters » y vivait depuis
      * le plan Kotlin §3.3). Le serveur parle, la façade écoute :
      * l'ordre d'annonce y survit (une intention du serveur), les

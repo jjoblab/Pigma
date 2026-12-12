@@ -150,7 +150,7 @@ public final class Gutter {
     /** Le facteur de zoom courant (1 : le corps de repos). */
     private float zoom = 1.0f;
 
-    // ── LE CACHE DES NUMÉROS (chantier 161) : le numéro d'une ligne
+    // ── LE CACHE DES NUMÉROS : le numéro d'une ligne
     // se fabrique et se mesure à CHAQUE trame (Integer.toString +
     // measureText par ligne visible — le défilement y paie un
     // formatage par ligne par trame) : le texte et sa largeur vivent
@@ -314,7 +314,7 @@ public final class Gutter {
     public void setTextZoom(float factor) {
         zoom = Math.max(0.5f, factor);
         paint.setTextSize(NUMBER_SIZE_DP * density * zoom);
-        // LE CACHE DES NUMÉROS MEURT AU ZOOM (chantier 161) : la
+        // LE CACHE DES NUMÉROS MEURT AU ZOOM : la
         // largeur du pinceau a changé — les mesures se reprennent
         numberWidthCache = new float[numberWidthCache.length];
     }
@@ -388,7 +388,7 @@ public final class Gutter {
      */
     public void drawNumber(Canvas canvas, int line, float baseline,
             float rightEdge) {
-        // LE CACHE (chantier 161) : le numéro ne dépend QUE de
+        // LE CACHE : le numéro ne dépend QUE de
         // l'indice, sa largeur du pinceau — la fabrication
         // (Integer.toString) et la mesure (measureText) se paient
         // UNE fois par ligne, plus jamais par trame de défilement

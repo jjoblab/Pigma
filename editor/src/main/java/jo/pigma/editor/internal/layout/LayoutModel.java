@@ -67,7 +67,7 @@ public final class LayoutModel {
     private Metrics metrics =
             new Metrics(0.0f, 1.0f, 1.0f, 0.0f);
 
-    /** La VERSION de la géométrie (chantier 161) : chaque muteur
+    /** La VERSION de la géométrie : chaque muteur
      * (texte, plis, coupe, mesures) l'incrémente — les bornes
      * mémoïsées et le préfixe des rangées y meurent. La vue y
      * défile SANS re-balayer le document : le défilement paie O(1)
@@ -126,7 +126,7 @@ public final class LayoutModel {
     }
 
     /**
-     * LA GÉOMÉTRIE MEURT (chantier 161) : tout muteur du document
+     * LA GÉOMÉTRIE MEURT : tout muteur du document
      * (le texte du tampon, les plis, la coupe du wrap, les mesures)
      * y réclame — les bornes mémoïsées et le préfixe des rangées
      * repartent nus, la prochaine lecture les rebâtit UNE fois.
@@ -180,7 +180,7 @@ public final class LayoutModel {
      * Le nombre de RANGÉES visibles : les lignes cachées n'y
      * comptent pas, les lignes coupées y comptent leurs rangées.
      *
-     * <p>Le chantier 161 : le compte vit MÉMOÏSÉ par version de
+     * <p>Le compte vit MÉMOÏSÉ par version de
      * géométrie — le défilement ne re-balaye plus le document à
      * chaque trame (le balayage complet restait le prix de CHAQUE
      * ACTION_MOVE — la cause première des lags du terrain).</p>
@@ -229,7 +229,7 @@ public final class LayoutModel {
      * La LIGNE d'un indice visuel : la dernière ligne dont l'indice
      * visible la précède ou l'égale.
      *
-     * <p>Le chantier 161 : la coupe du wrap vit au préfixe des
+     * <p>La coupe du wrap vit au préfixe des
      * rangées — la recherche y est BINAIRE (la boucle depuis la
      * ligne 0 restait le prix de CHAQUE trame sous wrap — le
      * terrain des lags au défilement).</p>

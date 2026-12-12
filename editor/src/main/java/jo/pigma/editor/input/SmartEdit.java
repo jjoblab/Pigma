@@ -57,6 +57,10 @@ public final class SmartEdit {
     public record Replacement(int start, int end, String text, int caret) {
     }
 
+    /** La recette statique ne s'installe pas. */
+    private SmartEdit() {
+    }
+
     /**
      * La frappe d'un caractère : le fermant déjà présent se SAUTE, la
      * paire se FERME, la citation s'apparie — sinon null (l'insertion
