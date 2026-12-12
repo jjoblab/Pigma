@@ -138,6 +138,13 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 — chantier 154 fermé : LE FOND DE SÉLECTION PORTE LES
+  COINS DE LA CARTE (le terrain de JoIDE : « quand son fond de
+  sélection est sur le premier de la liste il doit aussi avoir ce
+  corner radius ») : la première rangée visible porte les coins HAUTS
+  de la carte — le fond de sélection et le filet d'accent suivent le
+  rayon du style (`drawRowBackground` : chemin aux huit rayons,
+  allocations zéro à la trame ; la rangée du milieu reste droite).
 - 2026-12-12 — chantier 153 fermé : LE DOIGT CHOISIT (le terrain de
   JoIDE : « le moins touché, la sélection est faite sans même que
   j'aie eu le temps de choisir ») : la complétion, la signature, la

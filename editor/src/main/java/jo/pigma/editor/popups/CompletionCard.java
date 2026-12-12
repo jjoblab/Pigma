@@ -2,6 +2,8 @@ package jo.pigma.editor.popups;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -675,10 +677,24 @@ public final class CompletionCard {
         for (int at = topRow; at < topRow + shownRows && at < entries.size(); at++) {
             float top = poseY + pad + (at - topRow) * rowH;
             if (at == highlighted) {
-                canvas.drawRect(poseX + 1.0f, top,
-                        poseX + cardW - 1.0f, top + rowH, selectionPaint);
-                canvas.drawRect(poseX + 1.0f, top,
-                        poseX + 1.0f + dp(ACCENT_BAR_DP), top + rowH, accentBarPaint);
+                // LE FOND DE SÉLECTION AUX COINS DE LA CARTE (le terrain
+                // du 2026-12-12 : « le popupview complétion sont top left
+                // et right à un corner radius, quand son fond de
+                // sélection est sur le premier de la liste il doit aussi
+                // avoir ce corner radius ») : à la façon de la référence —
+                // son conteneur CLIPPE le fond de la rangée — la
+                // PREMIÈRE rangée visible porte les coins HAUTS de la
+                // carte, le filet d'accent y suit (le fond carré débordait
+                // des coins arrondis)
+                boolean first = at == topRow;
+                float selRadius = first ? radius : 0.0f;
+                drawRowBackground(canvas, selectionPaint,
+                        poseX + 1.0f, top, poseX + cardW - 1.0f, top + rowH,
+                        selRadius);
+                drawRowBackground(canvas, accentBarPaint,
+                        poseX + 1.0f, top, poseX + 1.0f + dp(ACCENT_BAR_DP),
+                        top + rowH,
+                        first ? Math.min(selRadius, dp(ACCENT_BAR_DP)) : 0.0f);
             }
             drawIcon(canvas, entries.get(at).kind(),
                     poseX + dp(10), top + rowH / 2.0f);
@@ -1257,6 +1273,47 @@ public final class CompletionCard {
         String text = !entry.insertText().isEmpty() ? entry.insertText()
                 : entry.name();
         editor.insertCompletion(text, entry.insertStart(), entry.insertEnd());
+    }
+
+    /** Le rectangle, le chemin et les rayons de la rangée à coins arrondis (réutilisés, jamais alloués à la trame). */
+    private final RectF rowRect = new RectF();
+    private final float[] rowRadii = new float[8];
+    private final Path rowPath = new Path();
+
+    /**
+     * Le fond d'une rangée, aux coins HAUTS arrondis quand la rangée
+     * vit au sommet de la fenêtre (le fond suit les coins de la
+     * carte — la référence clippe son conteneur, la carte peint ses
+     * propres coins). Rayon nul : le rectangle droit (la rangée du
+     * milieu ne s'arrondit JAMAIS).
+     *
+     * @param canvas le canevas de la vue
+     * @param paint  la peinture du fond (la sélection, le filet d'accent)
+     * @param left   la gauche du fond
+     * @param top    le haut du fond
+     * @param right  la droite du fond
+     * @param bottom le bas du fond
+     * @param radius le rayon des coins hauts (0 : droit)
+     */
+    private void drawRowBackground(Canvas canvas, Paint paint,
+            float left, float top, float right, float bottom, float radius) {
+        if (radius <= 0.0f) {
+            canvas.drawRect(left, top, right, bottom, paint);
+            return;
+        }
+        rowRect.set(left, top, right, bottom);
+        float[] radii = rowRadii;
+        radii[0] = radius;
+        radii[1] = radius;
+        radii[2] = radius;
+        radii[3] = radius;
+        radii[4] = 0.0f;
+        radii[5] = 0.0f;
+        radii[6] = 0.0f;
+        radii[7] = 0.0f;
+        rowPath.reset();
+        rowPath.addRoundRect(rowRect, radii, Path.Direction.CW);
+        canvas.drawPath(rowPath, paint);
     }
 
     private float dp(int value) {
