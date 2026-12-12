@@ -171,4 +171,78 @@ public class UndoStackTest {
             edit.accept(transaction);
         }
     }
+
+    /** LE BATCH D'ANNULATION (chantier 162, la facture IME de la
+     * référence — sora y regroupe la composition en MultiAction
+     * atomique) : les éditions qui vivent entre begin et end
+     * s'engagent en UNE unité — la composition entière d'un clavier
+     * se défait d'UN SEUL geste (le terrain : « l'annulation y
+     * défaisait lettre par lettre »). */
+    @Test
+    public void batchEditEngagesAsOneUndoUnit() {
+        TextBuffer buffer = TextBuffer.create("mot ");
+        UndoStack stack = new UndoStack(buffer);
+        // la composition d'un clavier : trois mises à jour, un batch
+        stack.beginBatchEdit();
+        stack.editTransaction().replace(4, 4, "a");
+        stack.editTransaction().replace(4, 5, "ab");
+        stack.editTransaction().replace(4, 6, "abc");
+        stack.endBatchEdit();
+        assertEquals("mot abc", buffer.toString());
+        // UNE annulation défait la composition ENTIÈRE
+        stack.undo();
+        assertEquals("mot ", buffer.toString());
+    }
+
+    /** LE BATCH IMBRIQUÉ : seuls les begin/end comptent — la sortie
+     * du DERNIER niveau engage l'unité groupée (le miroir des
+     * batchs imbriqués de la référence). */
+    @Test
+    public void nestedBatchesEngageAtTheLastLevel() {
+        TextBuffer buffer = TextBuffer.create("x");
+        UndoStack stack = new UndoStack(buffer);
+        stack.beginBatchEdit();
+        stack.beginBatchEdit();
+        stack.editTransaction().replace(1, 1, "un");
+        stack.endBatchEdit();
+        // le niveau INTÉRIEUR se ferme : l'unité ne s'engage pas
+        // encore (le niveau extérieur vit)
+        stack.editTransaction().replace(3, 3, " et deux");
+        stack.endBatchEdit();
+        assertEquals("xun et deux", buffer.toString());
+        // une seule unité : les deux gestes s'y défaisent ensemble
+        stack.undo();
+        assertEquals("x", buffer.toString());
+        stack.redo();
+        assertEquals("xun et deux", buffer.toString());
+    }
+
+    /** L'ANNULATION pendant un batch : le batch vivant s'engage
+     * D'ABORD (jamais la pile ne reste bloquée ouverte), puis le
+     * geste annule l'unité groupée. */
+    @Test
+    public void undoDuringBatchEngagesItFirst() {
+        TextBuffer buffer = TextBuffer.create("");
+        UndoStack stack = new UndoStack(buffer);
+        stack.beginBatchEdit();
+        stack.editTransaction().replace(0, 0, "abc");
+        // le geste de l'hôte arrive AU MILIEU du batch : la pile
+        // engage le groupé, l'annulation le défait — pas d'état
+        // ouvert, pas d'exception
+        stack.undo();
+        assertEquals("", buffer.toString());
+        assertFalse("plus rien à annuler", stack.canUndo());
+    }
+
+    /** LE BATCH VIDE s'engage sans unité : rien à annuler, la pile
+     * demeure honnête. */
+    @Test
+    public void emptyBatchLeavesHistoryAlone() {
+        TextBuffer buffer = TextBuffer.create("déjà");
+        UndoStack stack = new UndoStack(buffer);
+        stack.beginBatchEdit();
+        stack.endBatchEdit();
+        assertFalse("le batch vide n'engage rien", stack.canUndo());
+        assertEquals("déjà", buffer.toString());
+    }
 }

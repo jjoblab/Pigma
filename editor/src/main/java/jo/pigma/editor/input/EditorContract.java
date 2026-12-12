@@ -73,6 +73,21 @@ public interface EditorContract {
      */
     void applyEdit(int start, int end, CharSequence text);
 
+    /**
+     * OUVRE le batch d'annulation (chantier 162, la facture IME de
+     * la référence) : les éditions qui vivent jusqu'au end s'y
+     * groupent — la composition entière d'un clavier vaut UNE unité
+     * d'annulation (le terrain : l'annulation y défaisait la lettre
+     * une à une).
+     */
+    void beginBatch();
+
+    /**
+     * FERME le batch d'annulation : l'unité groupée s'y engage (les
+     * niveaux s'y décomptent — la sortie du dernier seul engage).
+     */
+    void endBatch();
+
     /** Range la zone de composition. */
     void clearComposing();
 

@@ -138,6 +138,28 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 (jour trois) — chantier 162 fermé : LA FACTURE IME DE
+  LA RÉFÉRENCE (le terrain du jour trois : « l'IME n'est pas aussi
+  bien géré que Sora editor », l'analyse croisée sora-editor ↔
+  Pigma) : LE BATCH D'ANNULATION (UndoStack.beginBatchEdit/
+  endBatchEdit + editTransaction — la composition entière de Gboard
+  vaut UNE unité d'annulation, la facture MultiAction de la
+  référence ; l'annulation au milieu d'un batch l'engage d'abord,
+  jamais la pile ne reste bloquée) ; LA RÉGION DE COMPOSITION SE
+  DÉCALE aux éditions externes (shiftComposing, le miroir du
+  ComposingText.shiftOnInsert/shiftOnDelete — l'IME ne remplace plus
+  une plage périmée) ; L'EMOJI SE SUPPRIME ENTIER (clusterWidthLeft/
+  Right : la paire de substitution, les sélecteurs de variation,
+  l'articulateur ZWJ et son cluster, les drapeaux — la machine à
+  états de la référence en partie servie, bornée à huit marches) ;
+  LA POSITION DU CLAVIER se joue (positif : depuis la fin du texte
+  posé, négatif : depuis son début) ; LE TEXTE EXTRAIT (le mode
+  paysage des claviers, borné à l'IPC) ; L'HYGIÈNE de l'annulation
+  (la composition meurt, la connexion repart neuve). Preuves :
+  UndoStackTest (4 neufs), ImeBatchIT (6 — le mot composé se défait
+  d'UNE annulation, la région se décale, l'emoji et la famille
+  composée se suppriment entiers), 48 tests de cœur et 199
+  d'éditeur verts.
 - 2026-12-12 (jour trois) — chantier 161 fermé : LA GLISSADE DU
   DOIGT (le terrain du jour trois : « Pigma manque fluidité,
   parfois quand je fais scroller je ressens des lags », l'analyse

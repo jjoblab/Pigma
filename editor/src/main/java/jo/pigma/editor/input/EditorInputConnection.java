@@ -3,6 +3,8 @@ package jo.pigma.editor.input;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
 
 import jo.pigma.editor.input.SmartEdit.Replacement;
 
@@ -16,6 +18,11 @@ import jo.pigma.editor.input.SmartEdit.Replacement;
  * jamais par ses membres.</p>
  */
 public final class EditorInputConnection extends BaseInputConnection {
+
+    /** Le plafond du texte EXTRAIT (le mode extrait des claviers en
+     * paysage — la référence y borne l'IPC : jamais le document
+     * entier ne voyage par la borne de liaison). */
+    private static final int EXTRACT_CAP = 64_000;
 
     private final EditorContract editor;
 
@@ -51,11 +58,36 @@ public final class EditorInputConnection extends BaseInputConnection {
             }
         }
         editor.applyEdit(start, end, text);
+        // LA POSITION DU CLAVIER SE JOUE (chantier 162) : le protocole y
+        // dit — positif : relative à la FIN du texte committé ; négatif ou
+        // nul : relative à son DÉBUT (l'éditeur l'ignorait : le caret
+        // tombait toujours en fin de texte)
+        positionCaret(start, text == null ? 0 : text.length(),
+                newCursorPosition);
         editor.clearComposing();
         // la complétion ne naît que d'une VRAIE saisie (T1) : le
         // commit du clavier l'arme
         editor.armTyping();
         return true;
+    }
+
+    /**
+     * LA POSITION DU CLAVIER : le protocole InputConnection y dit
+     * « positif : depuis la fin du texte posé ; négatif ou nul : depuis
+     * son début » — le caret s'y calle à la position demandée.
+     */
+    private void positionCaret(int insertStart, int insertedLength,
+            int newCursorPosition) {
+        if (newCursorPosition == 0) {
+            // la position neutre : la fin du texte posé (le geste
+            // ordinaire — le comportement d'avant)
+            return;
+        }
+        int caret = newCursorPosition > 0
+                ? insertStart + insertedLength + newCursorPosition - 1
+                : insertStart + newCursorPosition;
+        int clamped = Math.max(0, Math.min(caret, editor.length()));
+        editor.setSelection(clamped, clamped);
     }
 
     /**
@@ -91,6 +123,10 @@ public final class EditorInputConnection extends BaseInputConnection {
         editor.applyEdit(start, end, text);
         editor.setComposing(start,
                 Math.min(start + text.length(), editor.length()));
+        // LA POSITION DU CLAVIER (chantier 162) : la même règle que le
+        // commit — le caret suit la position demandée (la fin de la
+        // composition reste le défaut du zéro)
+        positionCaret(start, text.length(), newCursorPosition);
         // la composition EST une saisie (T1) : la carte y naît aussi
         editor.armTyping();
         return true;
@@ -124,6 +160,67 @@ public final class EditorInputConnection extends BaseInputConnection {
     public boolean finishComposingText() {
         editor.clearComposing();
         return true;
+    }
+
+    /**
+     * LE BATCH D'ANNULATION (chantier 162, la facture IME de la
+     * référence : sora y regroupe la composition en MultiAction
+     * atomique — sora Content.java:696-715, UndoManager.java:267-286) :
+     * la composition entière d'un clavier vaut UNE unité d'annulation.
+     * Le terrain : « l'IME n'est pas aussi bien géré que Sora editor »
+     * — l'annulation d'un mot composé y défaisait LETTRE PAR LETTRE.
+     */
+    @Override
+    public boolean beginBatchEdit() {
+        editor.beginBatch();
+        return true;
+    }
+
+    @Override
+    public boolean endBatchEdit() {
+        try {
+            editor.endBatch();
+        } catch (RuntimeException failure) {
+            // l'échec de l'engagement groupé ne remonte jamais au clavier
+            // — la transaction y est roulée en arrière par la pile
+            android.util.Log.w("PigmaEditor",
+                    "le batch d'annulation s'engage en échec : " + failure);
+        }
+        return true;
+    }
+
+    /**
+     * LE TEXTE EXTRAIT (chantier 162) : le mode extrait des claviers en
+     * paysage y lit le contenu (Gboard y montre le texte autour) —
+     * borné au plafond de l'IPC, jamais le document entier ne voyage
+     * (la borne de liaison ne porte pas un hors normes).
+     */
+    @Override
+    public ExtractedText getExtractedText(ExtractedTextRequest request,
+            int flags) {
+        ExtractedText extracted = new ExtractedText();
+        int length = editor.length();
+        int cap = request != null && request.hintMaxChars > 0
+                ? Math.min(request.hintMaxChars, EXTRACT_CAP) : EXTRACT_CAP;
+        int caret = Math.max(0, Math.min(editor.caret(), length));
+        // le document court part ENTIER ; le long s'y fenêtre autour du
+        // caret (la borne ne porte jamais un hors normes)
+        int from = 0;
+        int to = length;
+        if (length > cap) {
+            from = Math.max(0, caret - cap / 2);
+            to = Math.min(length, from + cap);
+            from = Math.max(0, to - cap);
+        }
+        extracted.text = editor.textBetween(from, to);
+        extracted.partialStartOffset = 0;
+        extracted.partialEndOffset = 0;
+        extracted.startOffset = from;
+        extracted.selectionStart = Math.max(from,
+                Math.min(caret, to));
+        extracted.selectionEnd = extracted.selectionStart;
+        extracted.flags = 0;
+        return extracted;
     }
 
     /**

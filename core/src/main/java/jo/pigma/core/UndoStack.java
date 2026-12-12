@@ -35,6 +35,15 @@ public final class UndoStack {
     private int limit;
     private TextTransaction openTransaction;
 
+    // ── LE BATCH D'ANNULATION (chantier 162, la facture IME de la
+    // référence) : une composition de clavier — Gboard y compose
+    // lettre par lettre — vaut UNE unité d'annulation (sora : les
+    // batchs imbriqués y deviennent des MultiActions atomiques,
+    // fusionnés dans le temps). La profondeur y compte les
+    // begin/end imbriqués, la transaction partagée y vit.
+    private int batchDepth;
+    private TextTransaction batchTransaction;
+
     /** L'écoute du cycle d'annulation : la pile y dit ses états dès
      * qu'ils changent (l'hôte y grise ses boutons — plus de sondage
      * par frappe, la demande P1 du filet de l'hôte). */
@@ -140,11 +149,89 @@ public final class UndoStack {
     }
 
     /**
+     * OUVRE LE BATCH D'ANNULATION (chantier 162) : les éditions qui
+     * vivent jusqu'au {@link #endBatchEdit()} s'engagent en UNE
+     * unité — la composition d'un clavier logiciel s'y défait d'un
+     * seul geste (le terrain : l'annulation y défaisait lettre par
+     * lettre). Les begin/end s'imbriquent : seule la sortie du
+     * DERNIER engage l'unité.
+     */
+    public void beginBatchEdit() {
+        if (batchTransaction == null) {
+            batchTransaction = newTransaction();
+        }
+        batchDepth++;
+    }
+
+    /**
+     * FERME LE BATCH D'ANNULATION (chantier 162) : la sortie du
+     * dernier niveau ENGAGE l'unité groupée (toutes les éditions du
+     * batch, une annulation) ; l'échec de l'engagement ROULE la
+     * transaction entière en arrière et remonte.
+     */
+    public void endBatchEdit() {
+        batchDepth = Math.max(0, batchDepth - 1);
+        if (batchDepth > 0 || batchTransaction == null) {
+            return;
+        }
+        TextTransaction transaction = batchTransaction;
+        batchTransaction = null;
+        try {
+            transaction.commit();
+        } catch (RuntimeException failure) {
+            transaction.rollback();
+            throw failure;
+        }
+    }
+
+    /**
+     * Le batch vivant se rend TOUT ENTIER (chantier 162) : le geste
+     * de l'hôte qui vient (annuler, rétablir, changer de document)
+     * n'y trouve plus de transaction ouverte — l'engagement groupé
+     * s'y pose d'abord.
+     */
+    public void endAllBatches() {
+        if (batchTransaction == null) {
+            batchDepth = 0;
+            return;
+        }
+        batchDepth = 1;
+        endBatchEdit();
+    }
+
+    /**
+     * La transaction d'une édition directe (chantier 162) : le BATCH
+     * OUVERT la sert — l'édition s'y groupe — sinon une transaction
+     * neuve s'ouvre (l'unité d'annulation d'un seul geste).
+     *
+     * @return la transaction où l'édition se pose
+     */
+    public TextTransaction editTransaction() {
+        return batchTransaction != null ? batchTransaction : newTransaction();
+    }
+
+    /**
+     * La transaction d'édition se rend (chantier 162) : la
+     * transaction PARTAGÉE du batch vit (elle s'engage à sa sortie),
+     * la neuve s'y engage.
+     *
+     * @param transaction la transaction rendue
+     */
+    public void yieldEditTransaction(TextTransaction transaction) {
+        if (transaction != batchTransaction) {
+            transaction.close();
+        }
+    }
+
+    /**
      * Oublie toute l'histoire : ni annulable, ni rétablissable. L'hôte
      * l'appelle après un chargement de contenu intégral (ouvrir un
      * fichier) : le chargement n'est pas une édition à défaire.
      */
     public void clear() {
+        // le batch vivant se rend d'abord : l'histoire s'efface
+        // ENTIÈRE, aucune transaction ne reste ouverte derrière
+        endAllBatches();
         undoUnits.clear();
         redoUnits.clear();
         fireUndoChanged();
@@ -176,6 +263,10 @@ public final class UndoStack {
      *         l'ordre où ils ont été appliqués ; liste vide si rien à annuler
      */
     public List<TextChange> undo() {
+        // le batch vivant se rend d'abord (chantier 162) : une
+        // annulation pendant une composition ENGAGE le geste composé
+        // — jamais l'état ouvert ne bloque la pile
+        endAllBatches();
         if (openTransaction != null) {
             throw new IllegalStateException("a transaction is open");
         }
@@ -198,6 +289,7 @@ public final class UndoStack {
      *         liste vide si rien à rétablir
      */
     public List<TextChange> redo() {
+        endAllBatches();
         if (openTransaction != null) {
             throw new IllegalStateException("a transaction is open");
         }
