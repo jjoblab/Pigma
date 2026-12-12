@@ -3,6 +3,7 @@
     <application
         android:name=".App"
         android:label="Pigma"
+        android:allowBackup="false"
         android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"
@@ -12,5 +13,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ui.settings.SettingsActivity"
+            android:label="Réglages"
+            android:exported="false"/>
     </application>
 </manifest>
