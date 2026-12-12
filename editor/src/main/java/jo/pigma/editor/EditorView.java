@@ -241,6 +241,13 @@ public final class EditorView extends View {
      * l'activité (le repos repart à zéro à chaque mouvement). */
     private int lastSeenCaretOffset = -1;
 
+    /** Les bornes du CLIGNOTEMENT (réutilisées — jamais allouées à
+     * la trame) : le rectangle sale du demi-cycle du curseur,
+     * celui que le clignotement invalide — lui seul (la gouttière,
+     * la minimap et la sélection n'y passent plus). */
+    private final android.graphics.Rect caretDirtyRect =
+            new android.graphics.Rect();
+
     /**
      * LE CURSEUR EST-IL ALLUMÉ ? Solide pendant les 530 premières ms
      * de repos (toute frappe le rend solide), alterné en demi-cycles
@@ -6924,12 +6931,25 @@ public final class EditorView extends View {
      * l'horloge vit dans la trame qui la consomme).
      */
     private void drawAnimationsAndMinimap(Canvas canvas, long frameBegin) {
-        // LE CLIGNOTEMENT DU CURSEUR réclame la trame suivante au repos
-        // (la refonte du clignotement) : la barre alternée vit au rythme de 530 ms —
-        // postInvalidateDelayed repose la trame, jamais de fil
+        // LE CLIGNOTEMENT DU CURSEUR à INVALIDATION BORNÉE (la
+        // facture de la référence) : la trame du demi-cycle ne
+        // redessine QUE le rectangle du curseur — la gouttière, la
+        // minimap, la sélection et les cartes ne se repeignent plus
+        // au rythme du caret (le rectangle sale dit à la vue ce
+        // qu'elle repeint — le demi-cycle repeint l'allumé par
+        // l'éteint). Le curseur hors fenêtre (caret défilé, dépôt
+        // d'un traîné hors cadre) retombe à la trame pleine : la
+        // géométrie suit le dessin, jamais l'inverse — et la
+        // trame suivante se réclame au repos, jamais de fil
         // d'horloge (la leçon du paquetage : la trame portante anime)
         if (isFocused() && !hasSelection()) {
-            postInvalidateDelayed(CARET_BLINK_MS);
+            if (overlayPainter.caretDirtyBounds(caretDirtyRect)) {
+                postInvalidateDelayed(CARET_BLINK_MS, caretDirtyRect.left,
+                        caretDirtyRect.top, caretDirtyRect.right,
+                        caretDirtyRect.bottom);
+            } else {
+                postInvalidateDelayed(CARET_BLINK_MS);
+            }
         }
         // LE FLOT DES CARTES ET LE CLIGNOTEMENT DES CHAMPS : la trame
         // suivante se réclame tant qu'une carte glisse à sa pose neuve
@@ -9001,6 +9021,11 @@ public final class EditorView extends View {
         @Override
         public float dp(int value) {
             return EditorView.this.dp(value);
+        }
+
+        @Override
+        public float viewportWidth() {
+            return getWidth();
         }
     }
 

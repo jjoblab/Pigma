@@ -156,6 +156,7 @@ public final class OpenHarness {
         isolated(OpenHarness::crashJournalCapture);
         isolated(OpenHarness::stateSaveRestore);
         isolated(OpenHarness::copyMeasures);
+        isolated(OpenHarness::blinkBounds);
 
         System.out.println();
         System.out.println("résumé : " + (scenarios - failures) + "/" + scenarios
@@ -3957,6 +3958,49 @@ public final class OpenHarness {
         System.out.println("--- journal du scénario (presse-papiers) ---");
         System.out.println(measures);
         System.out.println("--- fin du journal ---");
+    }
+
+    /** Le clignotement n'invalide QUE le rectangle du curseur —
+     * la gouttière, la minimap, la sélection et les cartes ne se
+     * repeignent plus au rythme du caret (la facture de la
+     * référence : le rectangle sale dit à la vue ce qu'elle
+     * repeint, le demi-cycle repeinte l'allumé par l'éteint). */
+    private static void blinkBounds() {
+        begin("clignotement : le demi-cycle n'invalide que le curseur");
+        // l'état connu : la vue tient le focus, le curseur au début
+        // du document (le caret vivant à l'écran s'y clignote) —
+        // les minuteries héritées des scénarios d'avant s'y
+        // épuisent AVANT la mesure (seul le demi-cycle doit y vivre)
+        editor.requestFocus();
+        editor.setSelection(0, 0);
+        View.harnessDrain(2_000L);
+        frame();
+        editor.harnessClearInvalidated();
+        // le demi-cycle s'échéance (530 ms) : le rectangle du
+        // curseur SEUL se réclame à la trame suivante
+        View.harnessDrain(531L);
+        int[] dirty = editor.harnessDirtyBounds();
+        check("le demi-cycle invalide un rectangle BORNÉ, plus la vue entière",
+                editor.harnessInvalidateBounded() && dirty != null);
+        if (dirty == null) {
+            return;
+        }
+        check("le rectangle est la BARRE (la hauteur du GLYPHE, plus la ligne ni la vue)",
+                dirty[3] - dirty[1] >= 18 && dirty[3] - dirty[1] <= 30);
+        check("le rectangle est ÉTROIT (la barre et sa marge)",
+                dirty[2] - dirty[0] <= 8);
+        // la colonne du curseur : le début du texte moins le
+        // défilement horizontal courant (le caret au début du
+        // document, colonne zéro)
+        float columnX = 80.0f * DENSITY /* le champ des numéros */
+                - editor.harnessScrollX();
+        check("le rectangle couvre la colonne du curseur",
+                dirty[0] <= columnX && dirty[2] >= columnX + 2.0f * DENSITY);
+        check("le rectangle vit dans le cadre (ni la gouttière hors défilement, ni la minimap)",
+                dirty[0] >= 0 && dirty[2] <= VIEW_WIDTH - 100
+                        && (editor.harnessScrollX() > 0.0f || dirty[0] >= 75.0f * DENSITY));
+        detail("rectangle du demi-cycle : [" + dirty[0] + ", " + dirty[1]
+                + ", " + dirty[2] + ", " + dirty[3] + "]");
     }
 
     /**
