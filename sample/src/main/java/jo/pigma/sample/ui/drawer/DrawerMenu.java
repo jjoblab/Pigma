@@ -65,6 +65,18 @@ public final class DrawerMenu {
          * l'écran).
          */
         String onCycleDemoAiMode();
+
+        /**
+         * LE DOCUMENT COURANT S'ENREGISTRE (phase 2 : le fichier
+         * réel — le bouton « Enregistrer »).
+         */
+        void onSaveDocument();
+
+        /**
+         * UN DOSSIER S'OUVRE (phase 2 : le Storage Access Framework —
+         * le bouton « Ouvrir un dossier… » ; le cadre y choisit).
+         */
+        void onOpenFolder();
     }
 
     private final Activity activity;
@@ -114,6 +126,10 @@ public final class DrawerMenu {
                 hugeCycleButton()));
         menuColumn.addView(row(margin, undo, redo));
         menuColumn.addView(row(margin, lsp, lspLua));
+        // LES FICHIERS RÉELS (phase 2) : l'enregistrement du
+        // document courant, l'ouverture d'un dossier (le Storage
+        // Access Framework — le cadre y choisit, l'écran y reçoit)
+        menuColumn.addView(row(margin, saveButton(), openFolderButton()));
         menuColumn.addView(row(margin, duoButton()));
         menuColumn.addView(row(margin, journalButton()));
         // L'IA DE DÉMONSTRATION (B6) : l'interrupteur (éteinte par
@@ -121,6 +137,32 @@ public final class DrawerMenu {
         // états joués (les phrases de panne s'y éprouvent)
         menuColumn.addView(row(margin, demoAiButton(), demoAiModeButton()));
         return menuColumn;
+    }
+
+    /**
+     * LE BOUTON D'ENREGISTREMENT (phase 2) : le document courant
+     * s'écrit au disque (atomique, l'encodage et les fins de ligne
+     * d'origine — l'hôte de l'éditeur le porte).
+     */
+    private Button saveButton() {
+        Button button = new Button(activity);
+        button.setText("Enregistrer");
+        button.setContentDescription("Enregistrer le document courant");
+        button.setOnClickListener(view -> host.onSaveDocument());
+        return button;
+    }
+
+    /**
+     * LE BOUTON D'OUVERTURE DE DOSSIER (phase 2) : le cadre y
+     * choisit un dossier (le Storage Access Framework) — l'écran y
+     * reçoit ses documents.
+     */
+    private Button openFolderButton() {
+        Button button = new Button(activity);
+        button.setText("Ouvrir un dossier…");
+        button.setContentDescription("Ouvrir un dossier de documents");
+        button.setOnClickListener(view -> host.onOpenFolder());
+        return button;
     }
 
     /** La rangée de boutons à poids égaux (l'arbre de l'écran d'avant). */

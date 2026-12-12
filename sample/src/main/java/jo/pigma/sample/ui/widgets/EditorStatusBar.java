@@ -25,6 +25,18 @@ public final class EditorStatusBar {
     private final Button undoButton;
     private final Button redoButton;
 
+    /**
+     * Les colonnes du document courant (phase 2 : le langage,
+     * l'encodage, la fin de ligne — et l'état du serveur de langage
+     * quand il vit) : la dernière application demeure (le clic
+     * d'annulation rafraîchit la position sans les perdre).
+     */
+    private String language;
+    private String encoding;
+    private String lineEnding;
+    private String lspLabel;
+    private boolean dirty;
+
     private EditorStatusBar(TextView statusView, Button undoButton,
             Button redoButton) {
         this.statusView = statusView;
@@ -86,10 +98,58 @@ public final class EditorStatusBar {
         TextBuffer buffer = editor.getBuffer();
         int offset = Math.min(editor.getCaretOffset(), buffer.length());
         TextPosition position = buffer.positionOfOffset(offset);
-        statusView.setText("rév. " + buffer.getRevision() + " · ligne "
-                + (position.line() + 1)
-                + ", col. " + (position.column() + 1) + " · " + buffer.length() + " car.");
+        StringBuilder line = new StringBuilder("rév. ")
+                .append(buffer.getRevision()).append(" · ligne ")
+                .append(position.line() + 1)
+                .append(", col. ").append(position.column() + 1)
+                .append(" · ").append(buffer.length()).append(" car.");
+        // LES COLONNES DU DOCUMENT (phase 2 — le plan : langage,
+        // encodage, fins de ligne, état LSP) : elles se posent
+        // quand le document les porte (le hors normes n'en porte
+        // pas — les documents externes et les onglets, oui)
+        if (language != null) {
+            line.append(" · ").append(language);
+        }
+        if (encoding != null) {
+            line.append(" · ").append(encoding);
+        }
+        if (lineEnding != null) {
+            line.append(" · ")
+                    .append("\r\n".equals(lineEnding) ? "CRLF" : "LF");
+        }
+        if (lspLabel != null) {
+            line.append(" · ").append(lspLabel);
+        }
+        // LE POINT DE MODIFICATION (« modifié = point », dit le
+        // plan) : le document courant porte un changement non
+        // enregistré
+        if (dirty) {
+            line.append(" · ●");
+        }
+        statusView.setText(line.toString());
         undoButton.setEnabled(stack.canUndo());
         redoButton.setEnabled(stack.canRedo());
+    }
+
+    /**
+     * Les colonnes du document courant se posent (le langage,
+     * l'encodage, la fin de ligne, l'étiquette du serveur — null :
+     * la colonne ne s'affiche pas). Elles demeurent jusqu'à la
+     * prochaine application (l'annulation garde les siennes).
+     *
+     * @param language    le nom du langage courant (null : omis)
+     * @param encoding    l'encodage du document (null : omis)
+     * @param lineEnding  la fin de ligne (null : omis)
+     * @param lspLabel    l'étiquette du serveur (null : omis)
+     * @param dirty       le document courant porte un changement non
+     *                    enregistré (le point « ● » s'affiche)
+     */
+    public void apply(String language, String encoding, String lineEnding,
+            String lspLabel, boolean dirty) {
+        this.language = language;
+        this.encoding = encoding;
+        this.lineEnding = lineEnding;
+        this.lspLabel = lspLabel;
+        this.dirty = dirty;
     }
 }

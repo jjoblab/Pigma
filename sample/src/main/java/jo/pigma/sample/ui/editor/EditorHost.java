@@ -19,7 +19,11 @@ import jo.pigma.sample.DemoLanguageServer;
 import jo.pigma.sample.DemoTexts;
 import jo.pigma.sample.FakeAiBackend;
 import jo.pigma.sample.CrashJournal;
+import jo.pigma.sample.data.DocumentStore;
+import jo.pigma.sample.data.Drafts;
+import jo.pigma.sample.data.ProjectRepository;
 import jo.pigma.sample.domain.LanguageRegistry;
+import jo.pigma.sample.domain.OpenDocuments;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
 import jo.pigma.syntax.LanguageSyntax;
@@ -56,6 +60,17 @@ public final class EditorHost {
     private final LanguageRegistry languages;
     private final MainViewModel model;
     private final MetricsSheet sheet;
+    private final ProjectRepository repository;
+    private final OpenDocuments openDocuments;
+
+    /**
+     * Le service d'écriture (phase 2 : AUCUNE écriture de disque sur
+     * le fil d'interface — la règle du plan §9.1) : l'enregistrement,
+     * les brouillons et la sauvegarde d'arrêt y passent, les
+     * résultats reviennent au fil d'interface.
+     */
+    private final java.util.concurrent.ExecutorService writeService =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /**
      * Le rafraîchissement de l'écran (le statut, la feuille) : les
@@ -77,6 +92,20 @@ public final class EditorHost {
 
     /** La position dans le cycle du hors normes par langage. */
     private int hugeCycleAt;
+
+    /**
+     * L'INSTANTANÉ DE BROUILLON en attente (la dernière salve gagne —
+     * le texte et le curseur s'y posent, jamais le fil d'interface).
+     */
+    private record DraftSnapshot(String name, String text, int caret) {
+    }
+
+    /** La dernière salve de brouillon (null : rien à écrire). */
+    private volatile DraftSnapshot latestDraft;
+
+    /** Une écriture de brouillon est-elle déjà en vol ? */
+    private final java.util.concurrent.atomic.AtomicBoolean draftScheduled =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /** Le registre partagé (le bouton Duo y attache deux éditeurs). */
     private LspWorkspace workspace;
@@ -106,21 +135,26 @@ public final class EditorHost {
      * L'hôte se construit : la vue y vit, les deux boutons de serveur
      * y naissent (leurs machines sont ici).
      *
-     * @param activity      l'écran hôte (les toasts y parlent)
-     * @param editor        la vue d'éditeur branchée
-     * @param languages     le registre des langages
-     * @param model         l'état de l'écran
-     * @param sheet         la feuille des mesures
-     * @param screenRefresh le rafraîchissement de l'écran (statut, feuille)
+     * @param activity       l'écran hôte (les toasts y parlent)
+     * @param editor         la vue d'éditeur branchée
+     * @param languages      le registre des langages
+     * @param model          l'état de l'écran
+     * @param sheet          la feuille des mesures
+     * @param repository     le dépôt de projets (phase 2 : les fichiers réels)
+     * @param openDocuments  les documents ouverts (phase 2 : le côté fichier)
+     * @param screenRefresh  le rafraîchissement de l'écran (statut, feuille)
      */
     public EditorHost(Activity activity, EditorView editor,
             LanguageRegistry languages, MainViewModel model,
-            MetricsSheet sheet, Runnable screenRefresh) {
+            MetricsSheet sheet, ProjectRepository repository,
+            OpenDocuments openDocuments, Runnable screenRefresh) {
         this.activity = activity;
         this.editor = editor;
         this.languages = languages;
         this.model = model;
         this.sheet = sheet;
+        this.repository = repository;
+        this.openDocuments = openDocuments;
         this.screenRefresh = screenRefresh;
         lspButton = new Button(activity);
         lspButton.setText("LSP");
@@ -151,6 +185,37 @@ public final class EditorHost {
         // les intentions de l'hôte : l'ampoule jaune de la gouttière
         // les porte avec celles de l'éditeur
         editor.setQuickActionProvider(this::hostQuickActions);
+        // LE BROUILLON S'AMORTIT (phase 2) : la salve de frappes ne
+        // paie QU'UNE écriture — la capture se fait ICI (le fil
+        // d'interface seul touche le tampon), l'écriture part au
+        // service dès la première salve et la DERNIÈRE capture gagne
+        // (une seule tâche en vol, jamais la file de la vue : les
+        // essais de caractérisation y restent maîtres de leur fil)
+        editor.getBuffer().addListener(new jo.pigma.core.TextListener() {
+            @Override
+            public void textChanged(jo.pigma.core.TextBuffer buffer,
+                    int start, int removedLength, int insertedLength,
+                    int revision) {
+                String name = model.currentTab();
+                if (name == null || openDocuments.opened(name) == null) {
+                    return;
+                }
+                latestDraft = new DraftSnapshot(name, buffer.toString(),
+                        editor.getCaretOffset());
+                if (draftScheduled.compareAndSet(false, true)) {
+                    writeService.execute(() -> {
+                        draftScheduled.set(false);
+                        DraftSnapshot snapshot = latestDraft;
+                        latestDraft = null;
+                        if (snapshot != null) {
+                            Drafts.write(draftsDir(), snapshot.name(),
+                                    snapshot.caret(), java.util.List.of(),
+                                    snapshot.text());
+                        }
+                    });
+                }
+            }
+        });
     }
 
     /**
@@ -162,12 +227,30 @@ public final class EditorHost {
      * TESTS aussi, le style des popups y est celui de l'hôte.
      */
     public void startup() {
-        editor.openDocument(Languages.JAVA, DemoTexts.JAVA,
+        // LE PREMIER DOCUMENT (phase 2 : le fichier réel) : le
+        // BROUILLON d'un processus tué — plus récent que le fichier —
+        // l'emporte (le texte non enregistré revient, le point
+        // s'affiche, le curseur et les plis suivent) ; le fichier
+        // sinon (le texte de la démonstration à l'octet près)
+        DocumentStore.Loaded javaFile = repository.content("Java");
+        Drafts.Draft javaDraft = Drafts.read(draftsDir(), "Java");
+        boolean fromDraft = javaDraft != null && javaFile.modifiedAt() >= 0
+                && javaDraft.writtenAt() > javaFile.modifiedAt();
+        String firstText = fromDraft ? javaDraft.text() : DemoTexts.JAVA;
+        openDocuments.open("Java", javaFile.text(), javaFile.encoding(),
+                javaFile.bom(), javaFile.lineEnding(), null, fromDraft);
+        editor.openDocument(Languages.JAVA, firstText,
                 "Java (démo)", () -> openDemoDocument("Java"));
-        // la RÉFÉRENCE DES BARRES s'y pose pareillement (le texte de
-        // la démo — l'ouvreur d'onglet la pose aux passages, le
-        // démarrage la pose à l'ouverture)
-        editor.setChangeBase(DemoTexts.JAVA);
+        if (fromDraft) {
+            editor.caretTo(Math.min(javaDraft.caret(),
+                    javaDraft.text().length()));
+            for (int fold : javaDraft.folds()) {
+                editor.toggleFoldAt(fold);
+            }
+        }
+        // la RÉFÉRENCE DES BARRES : le texte ENREGISTRÉ du fichier
+        // (l'écart au disque, pas l'écart à la démonstration)
+        editor.setChangeBase(javaFile.text());
         // LA FLÈCHE D'EXÉCUTION DES TESTS (l'onglet Tests la porte) :
         // le tap à la gouttière y dit sa ligne — l'hôte du sample y
         // dit la sienne (le sien exécuterait, le toaste)
@@ -292,9 +375,12 @@ public final class EditorHost {
         // autre onglet seulement : la réouverture du MÊME onglet (les
         // récents, le retour du harnais) rouvre le document vivant,
         // l'instantané sauvegardé y serait périmé (l'écran a vécu
-        // depuis son départ)
+        // depuis son départ). Le côté FICHIER suit : le point de
+        // l'onglet se marque avant le départ (phase 2)
         boolean passing = model.isPassingTo(name);
         if (passing) {
+            markCurrentDirty();
+            writeDraftNow();
             model.saveLeavingState(editor.saveState());
         }
         // T6 DU PROMPT ONGLETS : RÉACTIVER L'ONGLET COURANT ne
@@ -307,6 +393,42 @@ public final class EditorHost {
             editor.activateDocument();
             return;
         }
+        // LE PREMIER PASSAGE du processus (phase 2 : le document
+        // devient un vrai fichier) : le BROUILLON d'un processus
+        // tué — plus récent que le fichier — l'emporte sur le
+        // fichier (le texte non enregistré revient, le point
+        // s'affiche, le curseur et les plis suivent) ; les
+        // passages suivants lisent le document du modèle (l'état
+        // de l'écran a vécu depuis)
+        boolean fromDraft = false;
+        int draftCaret = -1;
+        java.util.List<Integer> draftFolds = java.util.List.of();
+        if (openDocuments.opened(name) == null) {
+            DocumentStore.Loaded loaded = repository.content(name);
+            String text = loaded.text();
+            Drafts.Draft draft = Drafts.read(draftsDir(), name);
+            long fileWritten = repository.content(name).modifiedAt();
+            if (draft != null && draft.writtenAt() > fileWritten
+                    && fileWritten >= 0) {
+                text = draft.text();
+                fromDraft = true;
+                draftCaret = draft.caret();
+                draftFolds = draft.folds();
+            }
+            openDocuments.open(name, loaded.text(), loaded.encoding(),
+                    loaded.bom(), loaded.lineEnding(), null, fromDraft);
+            if (fromDraft) {
+                editor.openDocument(languages.languageOf(name), text,
+                        name + " (démo)", () -> openDemoDocument(name));
+                editor.setHostDocument(languages.uriOf(name));
+                editor.caretTo(Math.min(draftCaret, text.length()));
+                for (int fold : draftFolds) {
+                    editor.toggleFoldAt(fold);
+                }
+                afterDocumentOpened(name);
+                return;
+            }
+        }
         EditorView.DocumentState state = passing ? model.savedStateOf(name) : null;
         if (state != null) {
             // l'onglet REVIENT : son état se rend (le didOpen du
@@ -318,16 +440,27 @@ public final class EditorHost {
             // l'hôte n'inscrit plus que ses SURCHARGES propres (le
             // même document rouvre son état cuit — le trait de la vue)
             editor.openDocument(languages.languageOf(name),
-                    languages.textOf(name),
+                    openDocuments.opened(name).loadedText,
                     name + " (démo)", () -> openDemoDocument(name));
             editor.setHostDocument(languages.uriOf(name));
         }
+        afterDocumentOpened(name);
+    }
+
+    /**
+     * Ce qui suit TOUTE ouverture de document (la fin de la méthode
+     * d'avant) : la référence des barres, le blame, le serveur,
+     * l'IA, le scénario — le point de l'onglet se recalcule au
+     * rafraîchissement.
+     */
+    private void afterDocumentOpened(String name) {
         // LA RÉFÉRENCE DES BARRES DE CHANGEMENT suit l'onglet : le
-        // texte de démonstration y vit la référence (l'onglet rouvre
-        // son état cuit ou frais, la référence demeure le texte de la
-        // démo — les barres vivent à la frappe : le vert de l'ajouté,
-        // l'ambre du modifié, le chevron de la suppression)
-        editor.setChangeBase(languages.textOf(name));
+        // texte ENREGISTRÉ du document y vit la référence (le
+        // fichier — la barre dit l'écart au disque, pas l'écart au
+        // texte de démonstration ; les barres vivent à la frappe :
+        // le vert de l'ajouté, l'ambre du modifié, le chevron de
+        // la suppression)
+        editor.setChangeBase(openDocuments.opened(name).loadedText);
         // LE BLAME SUIT LA RÉFÉRENCE : le récit factice de la démo y
         // vit (l'auteur, l'âge, le geste) ; la ligne reposée du caret
         // y lit le sien, la ligne changée y lit son non déposé
@@ -589,6 +722,278 @@ public final class EditorHost {
      */
     public void killServer() {
         lsp.harnessKillSession();
+    }
+
+    // ── Les fichiers réels (phase 2) ────────────────────────────────
+
+    /** Le répertoire des brouillons (le cache de l'application). */
+    private java.io.File draftsDir() {
+        return new java.io.File(activity.getCacheDir(), "drafts");
+    }
+
+    /**
+     * La sale-té du document COURANT se marque : le tampon se
+     * compare au texte enregistré (le point de l'onglet vit au
+     * rafraîchissement de l'écran).
+     */
+    public void markCurrentDirty() {
+        String name = model.currentTab();
+        if (name != null) {
+            openDocuments.markDirty(name, editor.getBuffer().toString());
+        }
+    }
+
+    /**
+     * La sale-té d'un document (le point de l'onglet s'y affiche —
+     * l'écran demande au rafraîchissement).
+     *
+     * @param name le nom du document
+     * @return le document porte un changement non enregistré
+     */
+    public boolean isDirty(String name) {
+        OpenDocuments.Doc doc = openDocuments.opened(name);
+        return doc != null && doc.dirty;
+    }
+
+    /**
+     * LE BROUILLON du document courant se pose (l'édition l'amortit :
+     * la salve de frappes n'y paie qu'une écriture) — le texte, le
+     * curseur, les plis partent au cache (le service d'écriture,
+     * jamais le fil d'interface). Un document PROPRE n'y écrit
+     * rien : son brouillon s'efface (le fichier seul demeure).
+     */
+    public void writeDraftNow() {
+        String name = model.currentTab();
+        if (name == null) {
+            return;
+        }
+        markCurrentDirty();
+        OpenDocuments.Doc doc = openDocuments.opened(name);
+        if (doc == null) {
+            return;
+        }
+        if (!doc.dirty) {
+            writeService.execute(() -> Drafts.delete(draftsDir(), name));
+            return;
+        }
+        String text = editor.getBuffer().toString();
+        int caret = editor.getCaretOffset();
+        java.util.List<Integer> folds = editor.saveState().foldedLines();
+        writeService.execute(() ->
+                Drafts.write(draftsDir(), name, caret, folds, text));
+    }
+
+    /**
+     * L'ÉCRITURE AMORTIE s'arme : la frappe ordinaire programme un
+     * brouillon (une écriture par salve, jamais une par frappe).
+     */
+    private final Runnable draftWrite = this::writeDraftNow;
+
+    /**
+     * L'ENREGISTREMENT du document courant (le tiroir y mène —
+     * phase 2) : l'écriture part au service (atomique, l'encodage
+     * et les fins de ligne d'origine ré-appliqués, la garde de
+     * date au disque) ; le point s'efface au retour, le brouillon
+     * se nettoie (« nettoyés à l'enregistrement », dit le plan).
+     */
+    public void saveCurrentDocument() {
+        String name = model.currentTab();
+        if (name == null || openDocuments.opened(name) == null) {
+            Toast.makeText(activity,
+                    "document de démonstration — rien à enregistrer",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        markCurrentDirty();
+        OpenDocuments.Doc doc = openDocuments.opened(name);
+        String text = editor.getBuffer().toString();
+        String encoding = doc.encoding;
+        boolean bom = doc.bom;
+        String lineEnding = doc.lineEnding;
+        long known = repository.content(name).modifiedAt();
+        android.net.Uri safUri = doc.safUri;
+        writeService.execute(() -> {
+            try {
+                if (safUri != null) {
+                    repository.writeSaf(activity, safUri, text,
+                            new DocumentStore.Loaded(text, encoding, bom,
+                                    lineEnding, -1));
+                } else {
+                    java.io.File file = repository.fileOf(name, languages);
+                    DocumentStore.write(file, text,
+                            new DocumentStore.Loaded(doc.loadedText, encoding,
+                                    bom, lineEnding, known));
+                    repository.saved(name, DocumentStore.read(file));
+                }
+                Drafts.delete(draftsDir(), name);
+                activity.runOnUiThread(() -> {
+                    openDocuments.saved(name, text, encoding, bom,
+                            lineEnding);
+                    Toast.makeText(activity,
+                            "enregistré : " + languages.fileNameOf(name),
+                            Toast.LENGTH_SHORT).show();
+                    screenRefresh.run();
+                });
+            } catch (DocumentStore.ConflictException changed) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        "le fichier a changé sur le disque depuis sa "
+                                + "lecture — rechargez-le avant "
+                                + "d'enregistrer",
+                        Toast.LENGTH_LONG).show());
+            } catch (java.io.IOException failed) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        "l'enregistrement échoue : " + failed.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    /**
+     * L'ARRÊT (l'écran se ferme pour de bon — la rotation n'en est
+     * pas un) : tout document SALE s'enregistre (le courant du
+     * tampon, les autres de l'état sauvegardé au modèle), les
+     * brouillons se nettoient, le service d'écriture se vide avant
+     * le départ (le plan : l'enregistrement automatique à l'arrêt
+     * ne perd rien).
+     */
+    public void shutdown() {
+        markCurrentDirty();
+        // les documents SALES s'enregistrent (le courant du tampon,
+        // les autres de l'état sauvegardé au modèle) — les noms
+        // écrits se retiennent : leurs brouillons se nettoieront
+        // APRÈS le vidage du service (l'écriture amortie en vol ne
+        // doit pas les recréer)
+        java.util.List<String> written = new java.util.ArrayList<>();
+        for (String name : MainViewModel.TAB_LABELS) {
+            OpenDocuments.Doc doc = openDocuments.opened(name);
+            if (doc == null || !doc.dirty || doc.safUri != null) {
+                continue;
+            }
+            String text = name.equals(model.currentTab())
+                    ? editor.getBuffer().toString()
+                    : model.savedStateOf(name) != null
+                            ? model.savedStateOf(name).text() : null;
+            if (text == null) {
+                continue;
+            }
+            try {
+                java.io.File file = repository.fileOf(name, languages);
+                DocumentStore.write(file, text,
+                        new DocumentStore.Loaded(doc.loadedText,
+                                doc.encoding, doc.bom, doc.lineEnding,
+                                repository.content(name).modifiedAt()));
+                repository.saved(name, DocumentStore.read(file));
+                openDocuments.saved(name, text, doc.encoding, doc.bom,
+                        doc.lineEnding);
+                written.add(name);
+            } catch (java.io.IOException failed) {
+                // l'arrêt ne lève pas : le brouillon demeure (la
+                // prochaine ouverture le proposera)
+            }
+        }
+        writeService.shutdown();
+        try {
+            writeService.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        for (String name : written) {
+            Drafts.delete(draftsDir(), name);
+        }
+    }
+
+    /**
+     * Les écritures en attente s'achèvent (le départ d'un scénario
+     * y attend — jamais l'utilisateur).
+     */
+    public void awaitPendingWrites() {
+        java.util.concurrent.CompletableFuture<Void> done =
+                new java.util.concurrent.CompletableFuture<>();
+        writeService.execute(() -> done.complete(null));
+        done.join();
+    }
+
+    /**
+     * UN DOSSIER SAF s'ouvre (phase 2 — « Ouvrir un dossier ») : les
+     * entrées se listent (les fichiers seulement), la lecture suit
+     * au service d'écriture (le résolveur de contenu y vit — jamais
+     * le fil d'interface), le document choisi prend la vue.
+     *
+     * @param uri        l'uri du dossier choisi (le cadre la donne)
+     * @param onEntries   les entrées lues y reviennent (le fil
+     *                    d'interface les reçoit)
+     */
+    public void openSafFolder(android.net.Uri uri,
+            java.util.function.Consumer<java.util.List<ProjectRepository.FolderEntry>>
+                    onEntries) {
+        writeService.execute(() -> {
+            java.util.List<ProjectRepository.FolderEntry> entries =
+                    repository.listSafFolder(activity, uri);
+            activity.runOnUiThread(() -> onEntries.accept(entries));
+        });
+    }
+
+    /**
+     * UN DOCUMENT EXTERNE prend la vue (un document du dossier SAF —
+     * phase 2) : la lecture part au service, le document s'ouvre à
+     * son retour (le langage de l'extension, l'encodage et les fins
+     * de ligne détectés, le point suit l'édition).
+     *
+     * @param displayName le nom lisible du document
+     * @param uri         l'uri du document (SAF)
+     */
+    public void openExternalDocument(String displayName,
+            android.net.Uri uri) {
+        writeService.execute(() -> {
+            try {
+                DocumentStore.Loaded loaded =
+                        repository.readSaf(activity, uri);
+                activity.runOnUiThread(() -> {
+                    editor.setLanguage(
+                            languages.languageOfFileName(displayName),
+                            loaded.text());
+                    editor.getUndoStack().clear();
+                    model.leaveCurrentDocument(displayName);
+                    openDocuments.open(displayName, loaded.text(),
+                            loaded.encoding(), loaded.bom(),
+                            loaded.lineEnding(), uri, false);
+                    CrashJournal.setSection("SAF : " + displayName);
+                    model.setLoggedFirstColoration(false);
+                    screenRefresh.run();
+                });
+            } catch (java.io.IOException unreadable) {
+                activity.runOnUiThread(() -> Toast.makeText(activity,
+                        "le document ne s'ouvre pas : "
+                                + unreadable.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    /**
+     * L'ÉTAT DE LA BARRE (phase 2 : le plan y prévoit ligne:colonne,
+     * langage, encodage, fins de ligne, état LSP) : le document
+     * courant y dit tout.
+     *
+     * @return l'état de la barre, jamais null
+     */
+    public StatusBarInfo statusInfo() {
+        String name = model.currentTab();
+        OpenDocuments.Doc doc = name == null ? null : openDocuments.opened(name);
+        return new StatusBarInfo(name,
+                doc == null ? null : doc.encoding,
+                doc == null ? null : doc.lineEnding,
+                lspLabel,
+                doc != null && doc.dirty);
+    }
+
+    /**
+     * L'état de la barre : le langage, l'encodage, la fin de
+     * ligne, l'étiquette du serveur (null : colonne omise) et la
+     * sale-té du document (le point « modifié »).
+     */
+    public record StatusBarInfo(String language, String encoding,
+            String lineEnding, String lspLabel, boolean dirty) {
     }
 
     // ── Le Duo ────────────────────────────────────────────────────

@@ -1,6 +1,9 @@
 package jo.pigma.sample.di;
 
+import jo.pigma.sample.data.Prefs;
+import jo.pigma.sample.data.ProjectRepository;
 import jo.pigma.sample.domain.LanguageRegistry;
+import jo.pigma.sample.domain.OpenDocuments;
 import jo.pigma.sample.ui.main.MainViewModel;
 
 /**
@@ -24,6 +27,27 @@ public final class DemoGraph {
     /** L'état de l'écran principal. */
     private final MainViewModel main = new MainViewModel();
 
+    /** Le dépôt de projets (phase 2 : le projet d'exemple, les dossiers SAF). */
+    private final ProjectRepository repository;
+
+    /** Les documents ouverts (phase 2 : le côté fichier de chaque onglet). */
+    private final OpenDocuments openDocuments = new OpenDocuments();
+
+    /** Les préférences typistes (phase 2 : les derniers projets). */
+    private final Prefs prefs;
+
+    /**
+     * Le graphe se construit (la phase 2 y entre : le projet
+     * d'exemple se copie au premier lancement, son contenu se garde
+     * en mémoire — l'écran n'attend jamais un disque).
+     *
+     * @param context le contexte de l'application
+     */
+    public DemoGraph(android.content.Context context) {
+        repository = new ProjectRepository(context.getFilesDir(), languages);
+        prefs = new Prefs(context);
+    }
+
     /** Le registre des langages (le nom d'un document y dit tout). */
     public LanguageRegistry languages() {
         return languages;
@@ -32,5 +56,20 @@ public final class DemoGraph {
     /** L'état de l'écran principal (les onglets, le scénario). */
     public MainViewModel main() {
         return main;
+    }
+
+    /** Le dépôt de projets (l'espace privé, les dossiers SAF). */
+    public ProjectRepository repository() {
+        return repository;
+    }
+
+    /** Les documents ouverts (le côté fichier de chaque onglet). */
+    public OpenDocuments openDocuments() {
+        return openDocuments;
+    }
+
+    /** Les préférences typistes (les derniers projets, les réglages). */
+    public Prefs prefs() {
+        return prefs;
     }
 }
