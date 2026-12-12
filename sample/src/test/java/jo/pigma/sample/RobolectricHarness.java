@@ -908,7 +908,7 @@ public final class RobolectricHarness {
             idle();
             frame();
             check("la navigation y vit (le curseur va au symbole)",
-                    "total".equals(editor.wordAtCaret()));
+                    "total".equals(editor.searchFlows().wordAtCaret()));
             check("la carte se range après le jeu",
                     editor.serverMenus().gotoCard() == null || !editor.serverMenus().gotoCard().isShown());
         }
@@ -1408,7 +1408,7 @@ public final class RobolectricHarness {
         editor.serverMenus().structureCard().onEnter();
         frame();
         check("la validation va au symbole filtré",
-                "total".equals(editor.wordAtCaret()));
+                "total".equals(editor.searchFlows().wordAtCaret()));
         check("la carte se range après le saut",
                 editor.serverMenus().structureCard() != null
                         && !editor.serverMenus().structureCard().isShown());
@@ -1529,7 +1529,7 @@ public final class RobolectricHarness {
         editor.serverMenus().gotoCard().onEnter();
         frame();
         check("la validation va au symbole filtré",
-                "graine".equals(editor.wordAtCaret()));
+                "graine".equals(editor.searchFlows().wordAtCaret()));
         check("la carte se range après le saut",
                 editor.serverMenus().gotoCard() == null || !editor.serverMenus().gotoCard().isShown());
         // LES FICHIERS RÉCENTS (les fichiers récents) : le fichier se pose, la carte
@@ -1580,7 +1580,7 @@ public final class RobolectricHarness {
             idle();
             frame();
             check("« Ouvrir » saute à la déclaration",
-                    "MAX".contentEquals(editor.wordAtCaret()));
+                    "MAX".contentEquals(editor.searchFlows().wordAtCaret()));
             check("la carte se range après le saut",
                     editor.serverMenus().previewCard() == null
                             || !editor.serverMenus().previewCard().isShown());

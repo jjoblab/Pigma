@@ -208,7 +208,7 @@ public final class TouchActions {
      * @return l'étirement, null quand rien ne change là
      */
     LineChange changeStretchAtTap(int line, float y) {
-        LineChange direct = view.changeStretchAt(line);
+        LineChange direct = view.changeBars.changeStretchAt(line);
         if (direct != null) {
             return direct;
         }

@@ -96,7 +96,7 @@ final class EditHost implements EditCommands.Host {
 
     @Override
     public boolean applyTextEdits(List<jo.pigma.lsp.LspTextEdit> edits) {
-        return view.applyTextEdits(edits);
+        return view.searchFlows().applyTextEdits(edits);
     }
 
     @Override

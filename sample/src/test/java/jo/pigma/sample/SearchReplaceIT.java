@@ -59,7 +59,7 @@ public final class SearchReplaceIT {
         assertTrue("le remplissage de fond finit",
                 editor.awaitBackgroundFill(20_000L));
         editor.search("int");
-        assertEquals("trois correspondances", 3, editor.searchMatchCount());
+        assertEquals("trois correspondances", 3, editor.searchFlows().searchMatchCount());
         int done = editor.replaceAll("long");
         assertEquals("trois remplacements", 3, done);
         assertEquals("le texte porte les remplacements",
@@ -80,10 +80,10 @@ public final class SearchReplaceIT {
         editor.setLanguage(Languages.JAVA, "abc def\n");
         editor.awaitBackgroundFill(20_000L);
         editor.search("abc");
-        assertEquals("une correspondance", 1, editor.searchMatchCount());
+        assertEquals("une correspondance", 1, editor.searchFlows().searchMatchCount());
         editor.search("");
         assertEquals("la requête vide range la recherche",
-                0, editor.searchMatchCount());
+                0, editor.searchFlows().searchMatchCount());
         int done = editor.replaceAll("X");
         assertEquals("le remplacement du vide ne touche à rien",
                 0, done);

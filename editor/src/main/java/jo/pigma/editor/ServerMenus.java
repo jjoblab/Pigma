@@ -630,18 +630,18 @@ public final class ServerMenus {
         int count = view.buffer.getLineCount();
         if (change.newStart() >= count) {
             // les lignes parties de la FIN : elles reviennent après elle
-            String joined = view.oldLinesJoined(baseLines, change, true);
+            String joined = view.changeBars.oldLinesJoined(baseLines, change, true);
             view.pendingEditLabel = "retour";
             view.editCommands.applyEdit(view.buffer.length(), view.buffer.length(), joined);
         } else if (change.newEnd() < count) {
-            String joined = view.oldLinesJoined(baseLines, change, false);
+            String joined = view.changeBars.oldLinesJoined(baseLines, change, false);
             view.pendingEditLabel = "retour";
             view.editCommands.applyEdit(view.buffer.getLineStart(change.newStart()),
                     view.buffer.getLineStart(change.newEnd()), joined);
         } else {
             // l'étirement court à la fin du document : la dernière
             // ligne n'a pas de saut après elle
-            String joined = view.oldLinesJoined(baseLines, change, false);
+            String joined = view.changeBars.oldLinesJoined(baseLines, change, false);
             view.pendingEditLabel = "retour";
             view.editCommands.applyEdit(view.buffer.getLineStart(change.newStart()),
                     view.buffer.length(), joined);
@@ -696,7 +696,7 @@ public final class ServerMenus {
     public void dismissSearchPopup() {
         if (view.searchBar != null && view.searchBar.isShown()) {
             view.popups.dismiss(view.searchBar);
-            view.clearSearch();
+            view.searchFlows().clearSearch();
             view.invalidate();
         }
     }
@@ -1411,15 +1411,15 @@ public final class ServerMenus {
         // LES USAGES du symbole au curseur (la leçon de la référence :
         // son menu y porte Find Usages — la carte liste chaque
         // occurrence, le choix y navigue)
-        if (!view.wordAtCaret().isEmpty()) {
+        if (!view.searchFlows().wordAtCaret().isEmpty()) {
             navigation.add(new OverflowCard.Row(
-                    view.popupStrings.usagesRow(view.wordAtCaret()),
+                    view.popupStrings.usagesRow(view.searchFlows().wordAtCaret()),
                     this::showUsagesPopup, QuickActionCard.Glyph.QUOTES));
         }
         // LA NAVIGATION DU SERVEUR (définition, aperçu, déclaration,
         // implémentation, type) : seules les cibles que le serveur
         // branché sait résoudre se proposent, au symbole sous le curseur
-        if (view.codeNavigator != null && !view.wordAtCaret().isEmpty()) {
+        if (view.codeNavigator != null && !view.searchFlows().wordAtCaret().isEmpty()) {
             addCodeTarget(navigation, EditorView.CodeTarget.DEFINITION,
                     view.popupStrings.definitionRow(), QuickActionCard.Glyph.GOTO);
             addCodeTarget(navigation, EditorView.CodeTarget.DEFINITION_PREVIEW,
@@ -1642,7 +1642,7 @@ public final class ServerMenus {
      * carte ne s'ouvre pas.
      */
     public void showUsagesPopup() {
-        String symbol = view.wordAtCaret();
+        String symbol = view.searchFlows().wordAtCaret();
         if (symbol.isEmpty()) {
             return;
         }
@@ -2003,7 +2003,7 @@ public final class ServerMenus {
                         edits.addAll(occurrence.edits());
                     }
                 }
-                view.applyTextEdits(edits);
+                view.searchFlows().applyTextEdits(edits);
             });
             view.popups.register(view.renamePreviewCard, PopupHost.Role.FLOATING,
                     view.renamePreviewCard::close, view.renamePreviewCard::isShown);

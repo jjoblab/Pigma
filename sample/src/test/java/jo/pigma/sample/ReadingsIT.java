@@ -101,14 +101,14 @@ public final class ReadingsIT {
         arrive();
         editor.search("CLASS", true);
         assertEquals("la recherche sensible à la casse ne trouve rien",
-                0, editor.searchMatchCount());
+                0, editor.searchFlows().searchMatchCount());
         editor.search("CLASS", false);
         assertTrue("la recherche insensible à la casse trouve la classe ("
-                + editor.searchMatchCount() + ")",
-                editor.searchMatchCount() >= 1);
+                + editor.searchFlows().searchMatchCount() + ")",
+                editor.searchFlows().searchMatchCount() >= 1);
         editor.search("");
         assertEquals("la recherche vide se rend", 0,
-                editor.searchMatchCount());
+                editor.searchFlows().searchMatchCount());
     }
 
     /**

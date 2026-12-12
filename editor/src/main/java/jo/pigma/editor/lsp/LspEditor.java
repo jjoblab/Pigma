@@ -201,7 +201,7 @@ public final class LspEditor {
      */
     private void runCodeAction(LspCodeAction action) {
         if (!action.edits().isEmpty()) {
-            view.applyTextEdits(action.edits());
+            view.searchFlows().applyTextEdits(action.edits());
         }
         if (action.hasCommand() && session != null) {
             flushPendingDocument();
@@ -236,7 +236,7 @@ public final class LspEditor {
             return true;
         }
         List<jo.pigma.lsp.LspTextEdit> current = edits.get(uri);
-        if (current != null && !current.isEmpty() && !view.applyTextEdits(current)) {
+        if (current != null && !current.isEmpty() && !view.searchFlows().applyTextEdits(current)) {
             return false;
         }
         java.util.Map<String, List<jo.pigma.lsp.LspTextEdit>> external =
@@ -556,7 +556,7 @@ public final class LspEditor {
         for (Integer at : order) {
             sorted.add(edits.get(at));
         }
-        if (view.applyTextEdits(sorted)) {
+        if (view.searchFlows().applyTextEdits(sorted)) {
             view.caretTo(Math.min(view.getBuffer().length(),
                     start + shift + text.length()));
         }
@@ -1693,7 +1693,7 @@ public final class LspEditor {
                         // parlerait de l'ancien texte
                         return;
                     }
-                    navigateTo(places, view.wordAtCaret(), "définition");
+                    navigateTo(places, view.searchFlows().wordAtCaret(), "définition");
                 }));
     }
 
@@ -1749,7 +1749,7 @@ public final class LspEditor {
     private void navigate(String quoi, java.util.function.BiFunction<String,
             LspPosition, java.util.concurrent.CompletableFuture<List<LspLocation>>> ask) {
         LspPosition position = caretPosition();
-        final String symbol = view.wordAtCaret();
+        final String symbol = view.searchFlows().wordAtCaret();
         final long change = documentChangeGeneration.get();
         flushPendingDocument();
         ask.apply(uri, position).whenComplete((places, failure) ->
@@ -1776,7 +1776,7 @@ public final class LspEditor {
         if (session == null || !capabilities.definition()) {
             return;
         }
-        String symbol = view.wordAtCaret();
+        String symbol = view.searchFlows().wordAtCaret();
         LspPosition position = caretPosition();
         final long change = documentChangeGeneration.get();
         flushPendingDocument();
@@ -2017,7 +2017,7 @@ public final class LspEditor {
         if (session == null || !capabilities.rename()) {
             return;
         }
-        String symbol = view.wordAtCaret();
+        String symbol = view.searchFlows().wordAtCaret();
         if (symbol.isEmpty()) {
             sayAtCaret("aucun symbole au curseur");
             return;
@@ -2063,7 +2063,7 @@ public final class LspEditor {
                         // les POSER corromprait le neuf
                         return;
                     }
-                    if (!view.applyTextEdits(edits)) {
+                    if (!view.searchFlows().applyTextEdits(edits)) {
                         sayAtCaret("rien à formater (dit le serveur)");
                     }
                 }));
@@ -2496,7 +2496,7 @@ public final class LspEditor {
                         }
                     }
                     if (!imports.isEmpty()) {
-                        view.serverMenus().showImportPopup(view.wordAtCaret(), imports);
+                        view.serverMenus().showImportPopup(view.searchFlows().wordAtCaret(), imports);
                     }
                     // la carte ouverte à la ligne se rouvre fraîche ;
                     // la carte close y laisse la trame suivante lire —
@@ -3167,7 +3167,7 @@ public final class LspEditor {
                         }
                     }
                     if (!imports.isEmpty()) {
-                        view.serverMenus().showImportPopup(view.wordAtCaret(), imports);
+                        view.serverMenus().showImportPopup(view.searchFlows().wordAtCaret(), imports);
                     }
                     diagnosticFixCache.put(cacheKey, List.copyOf(fixes));
                     // la carte de diagnostic VIVANTE sur cette ligne se

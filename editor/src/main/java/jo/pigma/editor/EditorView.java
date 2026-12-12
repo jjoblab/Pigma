@@ -177,9 +177,7 @@ public final class EditorView extends View {
             new android.graphics.Rect();
 
     boolean caretLit() {
-        if (!isFocused() || hasSelection()) {
-            return false;
-        }
+        if (!isFocused() || hasSelection()) { return false; }
         long rest = android.os.SystemClock.uptimeMillis() - caretActivityAtMs;
         return rest < CARET_BLINK_MS || rest / CARET_BLINK_MS % 2 == 0;
     }
@@ -277,11 +275,9 @@ public final class EditorView extends View {
 
     /** Pose le RETOUR À LA LIGNE DOUX (la leçon de la référence : ses */
     public void setSoftWrap(boolean on) {
-        if (softWrap == on) {
-            return;
-        }
+        if (softWrap == on) { return; }
         softWrap = on;
-        rebuildWrapModel();
+        wrapSurgery.rebuildWrapModel();
         scrollX = 0.0f;
         caretViewport.clampCaret();
         caretViewport.ensureCaretVisible();
@@ -289,94 +285,26 @@ public final class EditorView extends View {
     }
 
     /** Le soft wrap vit-il ? (le harnais le lit) */
-    public boolean isSoftWrap() {
-        return softWrap;
-    }
+    public boolean isSoftWrap() { return softWrap; }
 
     /** LE CHANGEMENT DE TAILLE PRÉPARE LA GÉOMÉTRIE (le terrain du */
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth,
             int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
-        if (width == oldWidth && height == oldHeight) {
-            return;
-        }
-        rebuildWrapModel();
+        if (width == oldWidth && height == oldHeight) { return; }
+        wrapSurgery.rebuildWrapModel();
         scrollY = clampToRange(scrollY, 0.0f, maxScroll());
         scrollX = clampToRange(scrollX, 0.0f, maxScrollX());
         caretViewport.ensureCaretVisible();
         invalidate();
     }
 
-    private void rebuildWrapModel() {
-        if (charWidth <= 0.0f) {
-            return;
-        }
-        if (!softWrap) {
-            // LA COUPE S'ÉTEINT PROPREMENT : le modèle
-            // de géométrie gardait la coupe de l'ancienne largeur —
-            // les rangées y comptaient encore, les bornes mentaient
-            layout.rebuildWrap(false, 0.0f);
-            return;
-        }
-        int columns = (int) ((getWidth() - getPaddingLeft() - getPaddingRight())
-                / charWidth);
-        int count = buffer.getLineCount();
-        int[] lengths = new int[count];
-        int[] indents = new int[count];
-        for (int line = 0; line < count; line++) {
-            int start = buffer.getLineStart(line);
-            int end = buffer.getLineEnd(line);
-            lengths[line] = end - start;
-            int indent = 0;
-            while (start + indent < end
-                    && buffer.charAt(start + indent) == ' ') {
-                indent++;
-            }
-            indents[line] = indent;
-        }
-        wrapModel.rebuild(lengths, indents, columns);
-        layout.rebuildWrap(softWrap, getWidth() - getPaddingLeft()
-                - getPaddingRight());
-    }
 
-    private void wrapEdited(int start, int insertedLength) {
-        if (charWidth <= 0.0f) {
-            return;
-        }
-        int bound = buffer.length();
-        int firstLine = buffer.lineOfOffset(Math.min(start, bound));
-        int lastLine = buffer.lineOfOffset(
-                Math.min(start + insertedLength, bound));
-        int windowLines = lastLine - firstLine + 1;
-        if (windowLines > editWindowLengths.length) {
-            int capacity = Math.max(windowLines, editWindowLengths.length * 2);
-            editWindowLengths = new int[capacity];
-            editWindowIndents = new int[capacity];
-        }
-        for (int line = firstLine, at = 0; at < windowLines; line++, at++) {
-            int lineStart = buffer.getLineStart(line);
-            int lineEnd = buffer.getLineEnd(line);
-            editWindowLengths[at] = lineEnd - lineStart;
-            int indent = 0;
-            while (lineStart + indent < lineEnd
-                    && buffer.charAt(lineStart + indent) == ' ') {
-                indent++;
-            }
-            editWindowIndents[at] = indent;
-        }
-        int oldCount = wrapModel.lineCount();
-        int newCount = buffer.getLineCount();
-        int destroyed = windowLines - (newCount - oldCount);
-        wrapModel.updateForEdit(editWindowLengths, editWindowIndents,
-                firstLine, windowLines, destroyed);
-        layout.updateForEdit(editWindowLengths, editWindowIndents,
-                firstLine, windowLines, destroyed);
-    }
 
-    private int[] editWindowLengths = new int[16];
+    int[] editWindowLengths = new int[16];
 
-    private int[] editWindowIndents = new int[16];
+    int[] editWindowIndents = new int[16];
 
     final TouchController touch = new TouchController();
 
@@ -393,9 +321,7 @@ public final class EditorView extends View {
     final TouchActions touchActions = new TouchActions(this);
 
     /** La jauge du texte (le corps, ses bornes, le zoom de gouttière). */
-    public TextGauge gauge() {
-        return textGauge;
-    }
+    public TextGauge gauge() { return textGauge; }
 
     /** L'hôte du corps (la trame des lignes visibles y vit). */
     final BodyHost bodyHost = new BodyHost(this);
@@ -404,74 +330,64 @@ public final class EditorView extends View {
 
     final ControllerWiring wiring = new ControllerWiring(this);
 
-    /** Les rangées virtuelles actives (la vitrine d'accessibilité). */
-    public VirtualRows activeVirtualRows() {
-        return bodyHost.activeVirtualRows();
-    }
+    /** Les flux de recherche (concordances, remplacement, éditions). */
+    public SearchFlows searchFlows() { return searchFlows; }
 
-    public FrameOdometer odometer() {
-        return odometer;
-    }
+    final SearchFlows searchFlows = new SearchFlows(this);
+    final ChangeBars changeBars = new ChangeBars(this);
+    final WrapSurgery wrapSurgery = new WrapSurgery(this);
+    final DocumentReturn documentReturn = new DocumentReturn(this);
+
+    /** Le remplacement total (la façade du contrat externe). */
+    /** Le compte des tranches de changement (les ITs le lisent). */
+    public int changeStretchCount() { return changeBars.changeStretchCount(); }
+
+    public int replaceAll(String replacement) { return searchFlows.replaceAll(replacement); }
+
+    /** Les éditions appliquées (la façade du contrat externe). */
+    public boolean applyTextEdits(List<LspTextEdit> edits) { return searchFlows.applyTextEdits(edits); }
+
+
+    /** Les rangées virtuelles actives (la vitrine d'accessibilité). */
+    public VirtualRows activeVirtualRows() { return bodyHost.activeVirtualRows(); }
+
+    public FrameOdometer odometer() { return odometer; }
 
     /** Les nanos du remplissage du fond (le fil de fond du document). */
-    public long backgroundFillNanos() {
-        return documents.fillNanos();
-    }
+    public long backgroundFillNanos() { return documents.fillNanos(); }
 
     /** Les tranches servies par le remplissage du fond. */
-    public int backgroundFillSlices() {
-        return (int) documents.fillSlices();
-    }
+    public int backgroundFillSlices() { return (int) documents.fillSlices(); }
 
     /** Attend la fin du remplissage du fond (le garde du harnais). */
-    public boolean awaitBackgroundFill(long timeoutMillis) {
-        return documents.awaitFill(timeoutMillis);
-    }
+    public boolean awaitBackgroundFill(long timeoutMillis) { return documents.awaitFill(timeoutMillis); }
 
-    public TouchActions touchActions() {
-        return touchActions;
-    }
+    public TouchActions touchActions() { return touchActions; }
 
     final Runnable imeReport = () -> {
         imeReportScheduled = false;
         imeReporter.reportImeState();
     };
 
-    public ImeReporter imeReporter() {
-        return imeReporter;
-    }
+    public ImeReporter imeReporter() { return imeReporter; }
 
-    public CompletionEngine completionEngine() {
-        return completionEngine;
-    }
+    public CompletionEngine completionEngine() { return completionEngine; }
 
     /** Le délai du fantôme (la façade du contrat externe). */
-    public void setGhostTimeoutMs(long timeoutMs) {
-        completionEngine.setGhostTimeoutMs(timeoutMs);
-    }
+    public void setGhostTimeoutMs(long timeoutMs) { completionEngine.setGhostTimeoutMs(timeoutMs); }
 
-    public AnalysisBridge analysisBridge() {
-        return analysisBridge;
-    }
+    public AnalysisBridge analysisBridge() { return analysisBridge; }
 
-    public ServerMenus serverMenus() {
-        return serverMenus;
-    }
+    public ServerMenus serverMenus() { return serverMenus; }
 
     /** La barre de recherche (la façade du contrat externe). */
-    public void toggleSearchPopup() {
-        serverMenus.toggleSearchPopup();
-    }
+    public void toggleSearchPopup() { serverMenus.toggleSearchPopup(); }
 
     /** La barre d'aller-à (la façade du contrat externe). */
-    public void toggleGotoPopup() {
-        serverMenus.toggleGotoPopup();
-    }
+    public void toggleGotoPopup() { serverMenus.toggleGotoPopup(); }
 
     /** Le style des popups (la façade du contrat externe). */
-    public void setPopupStyle(PopupStyle fresh) {
-        serverMenus.setPopupStyle(fresh);
-    }
+    public void setPopupStyle(PopupStyle fresh) { serverMenus.setPopupStyle(fresh); }
 
     float scrollY;
 
@@ -665,13 +581,13 @@ public final class EditorView extends View {
 
     static final int MAX_CLIPBOARD_CHARS = 200_000;
 
-    private static final long CHANGE_DEBOUNCE_MILLIS = 250L;
+    static final long CHANGE_DEBOUNCE_MILLIS = 250L;
 
-    private static final int CHANGE_MAX_EDITS = LineDiffer.DEFAULT_MAX_EDITS;
+    static final int CHANGE_MAX_EDITS = LineDiffer.DEFAULT_MAX_EDITS;
 
-    private static final int CHANGE_MAX_CHARS = 2_500_000;
+    static final int CHANGE_MAX_CHARS = 2_500_000;
 
-    private static final int CHANGE_MAX_LINES = 50_000;
+    static final int CHANGE_MAX_LINES = 50_000;
 
     Gutter gutter;
 
@@ -722,9 +638,9 @@ public final class EditorView extends View {
 
     final Paint stickyBorderPaint = new Paint();
 
-    final Runnable changeRecompute = this::recomputeChangeStretches;
+    final Runnable changeRecompute = changeBars::recomputeChangeStretches;
 
-    private final java.util.concurrent.ExecutorService changeDiffExecutor =
+    final java.util.concurrent.ExecutorService changeDiffExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor(
                     runnable -> {
                         Thread thread = new Thread(runnable, "change-diff");
@@ -846,9 +762,7 @@ public final class EditorView extends View {
             // une édition déplace tout ce qui suit : les positions des
             // correspondances seraient des mensonges — la recherche se
             // range (la feuille la relance), la popup d'info aussi
-            if (search != null) {
-                search.forget();
-            }
+            if (search != null) { search.forget(); }
             // LE WRAP SUIT L'ÉDITION INCRÉMENTALEMENT (la coupe
             // mesurée au fil de la référence) : la fenêtre de lignes
             // de l'édition se re-mesure, la queue des longueurs se
@@ -856,9 +770,7 @@ public final class EditorView extends View {
             // document (le second balayage du rebuild et ses tableaux
             // neufs y mouraient : six tableaux et deux passages
             // complets PAR FRAPPE sous coupe)
-            if (softWrap) {
-                wrapEdited(start, insertedLength);
-            }
+            if (softWrap) { wrapSurgery.wrapEdited(start, insertedLength); }
             serverMenus.dismissInfoPopup();
             // LA PASTILLE DU DIAGNOSTIC (A1) : l'édition déplace les
             // lignes et les colonnes — son ancre ne désigne plus son
@@ -868,9 +780,7 @@ public final class EditorView extends View {
             // LE TEXTE FANTÔME (B4) : la frappe reprécède tout — sa
             // propre pose (un mot accepté) ne re-déclenche pas
             // l'attente
-            if (!ghostApplying) {
-                completionEngine.ghostTyped();
-            }
+            if (!ghostApplying) { completionEngine.ghostTyped(); }
             // le remplissage n'est PAS relancé ici : la salve du fond ne
             // doit pas chevaucher le dessin qui suit l'édition —
             // l'odomètre l'a vu (moteur 9,2 ms à l'ouverture du gros
@@ -879,10 +789,8 @@ public final class EditorView extends View {
             // (la pause de frappe l'arme — jamais à chaque caractère) ;
             // LA CARTE DE RETOUR meurt à l'édition (une ligne bougée
             // n'est plus celle d'alors)
-            scheduleChangeRecompute();
-            if (revertCard.isShown()) {
-                revertCard.close();
-            }
+            changeBars.scheduleChangeRecompute();
+            if (revertCard.isShown()) { revertCard.close(); }
             // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : le texte muté est UN ÉVÉNEMENT — mais
             // l'édition vit PLUSIEURS mutations (la transaction, PUIS la
             // pose du curseur) : le re-filtrage part APRÈS LE GESTE (un
@@ -919,23 +827,17 @@ public final class EditorView extends View {
         documents.open(Languages.JAVA);
     }
 
-    private void initControllers() {
-        wiring.wire();
-    }
+    private void initControllers() { wiring.wire(); }
 
 
 
 
 
     /** Tampon édité par cette vue : un hôte peut y brancher ses propres */
-    public TextBuffer getBuffer() {
-        return buffer;
-    }
+    public TextBuffer getBuffer() { return buffer; }
 
     /** Le corps du texte en unités sp (le pincement le fait vivre — */
-    public float getTextSizeSp() {
-        return textPx / getResources().getDisplayMetrics().scaledDensity;
-    }
+    public float getTextSizeSp() { return textPx / getResources().getDisplayMetrics().scaledDensity; }
 
 
     /** Pose le corps du texte en unités sp : la métrique se recalcule */
@@ -977,60 +879,40 @@ public final class EditorView extends View {
     }
 
     private static float pinchSpan(MotionEvent event) {
-        if (event.getPointerCount() < 2) {
-            return 0.0f;
-        }
+        if (event.getPointerCount() < 2) { return 0.0f; }
         float dx = event.getX(0) - event.getX(1);
         float dy = event.getY(0) - event.getY(1);
         return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
     /** Document de coloration de la vue : le panneau de diagnostic y */
-    public SyntaxDocument getSyntaxDocument() {
-        return documents.syntax();
-    }
+    public SyntaxDocument getSyntaxDocument() { return documents.syntax(); }
 
     /** Structure d'appariement de la vue (L2) : le panneau y lit la */
-    public StructureDocument getStructureDocument() {
-        return documents.structure();
-    }
+    public StructureDocument getStructureDocument() { return documents.structure(); }
 
     /** Ligne du curseur (le panneau structure y lit sa profondeur). */
-    public int caretLine() {
-        return buffer.lineOfOffset(Math.min(selection.caret(), buffer.length()));
-    }
+    public int caretLine() { return buffer.lineOfOffset(Math.min(selection.caret(), buffer.length())); }
 
     /** Le défilement vertical courant (px) — l'hôte y lit la fenêtre */
-    public float scrollY() {
-        return scrollY;
-    }
+    public float scrollY() { return scrollY; }
 
     /** Le défilement horizontal courant (px) — l'hôte y lit la fenêtre */
-    public float scrollX() {
-        return scrollX;
-    }
+    public float scrollX() { return scrollX; }
 
     /** Branche UN écouteur des mouvements du curseur SANS ranger les */
-    public void addSelectionListener(SelectionState.Listener listener) {
-        selection.addListener(listener);
-    }
+    public void addSelectionListener(SelectionState.Listener listener) { selection.addListener(listener); }
 
     /** Range un écouteur des mouvements du curseur. */
     public void removeSelectionListener(SelectionState.Listener listener) {
         selection.removeListener(listener);
     }
 
-    public DiagnosticCard diagnosticCard() {
-        return diagnosticCard;
-    }
+    public DiagnosticCard diagnosticCard() { return diagnosticCard; }
 
-    public RevertCard revertCard() {
-        return revertCard;
-    }
+    public RevertCard revertCard() { return revertCard; }
 
-    public QuickActionCard quickActionCard() {
-        return quickActionCard;
-    }
+    public QuickActionCard quickActionCard() { return quickActionCard; }
 
     /** Le fournisseur de diagnostics de l'hôte : l'application */
     public void setDiagnosticProvider(DiagnosticProvider provider) {
@@ -1122,9 +1004,7 @@ public final class EditorView extends View {
          * @param column la colonne du doigt
          * @return vrai quand un diagnostic du serveur couvre la colonne
          */
-        default boolean diagnosticCovers(int line, int column) {
-            return false;
-        }
+        default boolean diagnosticCovers(int line, int column) { return false; }
     }
 
     /** Le fournisseur des actions rapides de la ligne. */
@@ -1145,29 +1025,21 @@ public final class EditorView extends View {
                 ? buffer.charAt(offset) : 0;
     }
 
-    void releaseAnalysisThrottle() {
-        lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
-    }
+    void releaseAnalysisThrottle() { lastAnalysisStartNanos = -Long.MAX_VALUE / 2; }
 
     static final int NEXT_DIAGNOSTIC_SCAN = 4000;
 
 
     public void dismissDiagnosticBadge() {
-        if (diagnosticBadgeLine < 0) {
-            return;
-        }
+        if (diagnosticBadgeLine < 0) { return; }
         diagnosticBadgeLine = -1;
         badgePop.reset();
         invalidate();
     }
 
-    public StructureDocument.BracketPair bracketPair() {
-        return bracketPair;
-    }
+    public StructureDocument.BracketPair bracketPair() { return bracketPair; }
 
-    public StructureDocument.BlockRange scopeRange() {
-        return scopeRange;
-    }
+    public StructureDocument.BlockRange scopeRange() { return scopeRange; }
 
     /** OUVRE UN DOCUMENT D'UN SEUL TRAIT (la demande du terrain : */
     public void openDocument(LanguageSyntax language, String text,
@@ -1185,76 +1057,28 @@ public final class EditorView extends View {
     }
 
     /** Change de langage : le texte est remplacé (une transaction, donc */
-    public void setLanguage(LanguageSyntax language, String text) {
-        documents.switchTo(language, text);
-    }
+    public void setLanguage(LanguageSyntax language, String text) { documents.switchTo(language, text); }
 
-    /** LA REMISE À ZÉRO TRANSITOIRE (T4 du prompt onglets) : ce qui */
-    void resetTransientUi() {
-        imeReporter.clearComposing();
-        touch.releaseHandle();
-        completionEngine.dismissGhost();
-        removeCallbacks(completionIdleClose);
-        // la pastille de diagnostic vit sa durée : le changement de
-        // document la range d'office (sa ligne parlait de l'ancien
-        // texte)
-        diagnosticBadgeLine = -1;
-        suggestionsArmed = false;
-        suggestionWordStart = -1;
-        suggestionController.forgetPendingDocumentation();
-    }
 
-    void reopenSameDocument() {
-        selection.setAnchor(-1);
-        touch.releaseHandle();
-        search.forget();
-        // T4 : la remise à zéro transitoire (composition, fantôme,
-        // minuteries, drapeau, mot) — le document se ROUVRE
-        resetTransientUi();
-        // T3 : le clavier repart neuf
-        imeReporter.restartInputForNewDocument();
-        // le document se ROUVRE : le contexte se perd — le
-        // gestionnaire range TOUT (la popup d'info d'avant, la carte
-        // d'usages ancrée au caret d'avant — le fantôme y mourait)
-        popups.contextLost();
-        tellDocumentChanged();
-        undoStack.clear();
-        folds.clear();
-        rebuildFoldLayout();
-        odometer.resetWorstFrame();
-        scrollY = 0.0f;
-        scrollX = 0.0f;
-        caretViewport.clampCaret();
-        caretViewport.ensureCaretVisible();
-        invalidate();
-    }
 
     /** T6 DU PROMPT ONGLETS — RÉACTIVER L'ONGLET COURANT SANS LE */
     public void activateDocument() {
-        resetTransientUi();
+        documentReturn.resetTransientUi();
         popups.contextLost();
         invalidate();
     }
 
     /** L'identité du document courant côté hôte (A3) : ce que */
-    public Object hostDocument() {
-        return hostDocument;
-    }
+    public Object hostDocument() { return hostDocument; }
 
     /** Pose l'identité du document courant côté hôte (A3) : un objet */
-    public void setHostDocument(Object identity) {
-        hostDocument = identity;
-    }
+    public void setHostDocument(Object identity) { hostDocument = identity; }
 
     /** Pose l'écouteur du CHANGEMENT de document (A4) : il court à */
-    public void setDocumentChangeListener(Runnable listener) {
-        documentChangeListener = listener;
-    }
+    public void setDocumentChangeListener(Runnable listener) { documentChangeListener = listener; }
 
     void tellDocumentChanged() {
-        if (documentChangeListener != null) {
-            documentChangeListener.run();
-        }
+        if (documentChangeListener != null) { documentChangeListener.run(); }
     }
 
     /** L'état d'un document ouvert (A3) : ce qu'un hôte à onglets */
@@ -1313,9 +1137,7 @@ public final class EditorView extends View {
     }
 
     /** Pile d'annulation de la vue : les boutons de l'hôte l'appellent. */
-    public UndoStack getUndoStack() {
-        return undoStack;
-    }
+    public UndoStack getUndoStack() { return undoStack; }
 
     /** Annule la dernière unité (le bouton de l'hôte y passe : le geste */
     public void undo() {
@@ -1341,34 +1163,24 @@ public final class EditorView extends View {
     }
 
     /** Offset du curseur, en unités de code UTF-16. */
-    public int getCaretOffset() {
-        return selection.caret();
-    }
+    public int getCaretOffset() { return selection.caret(); }
 
     /** La largeur d'un glyphe de la police à espacement fixe (l'hôte */
-    public float charWidth() {
-        return charWidth;
-    }
+    public float charWidth() { return charWidth; }
 
     /** La minimap vit-elle à l'écran (la carte du document au bord */
-    public boolean isMinimapEnabled() {
-        return minimapEnabled;
-    }
+    public boolean isMinimapEnabled() { return minimapEnabled; }
 
     /** La minimap se pose ou se retire (l'hôte décide — un écran */
     public void setMinimapEnabled(boolean enabled) {
-        if (minimapEnabled == enabled) {
-            return;
-        }
+        if (minimapEnabled == enabled) { return; }
         minimapEnabled = enabled;
         invalidate();
     }
 
     /** Le texte de RÉFÉRENCE des barres de changement : ce que le */
     public void setChangeBase(String base) {
-        if (java.util.Objects.equals(base, changeBase)) {
-            return;
-        }
+        if (java.util.Objects.equals(base, changeBase)) { return; }
         changeBase = base;
         removeCallbacks(changeRecompute);
         if (base == null) {
@@ -1388,15 +1200,10 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    public int changeStretchCount() {
-        return changeStretches.size();
-    }
 
     TestLineListener testLineListener;
 
-    public void setTestLineListener(TestLineListener listener) {
-        testLineListener = listener;
-    }
+    public void setTestLineListener(TestLineListener listener) { testLineListener = listener; }
 
     /** L'écouteur de la ligne d'aperçu de test. */
     public interface TestLineListener {
@@ -1409,122 +1216,48 @@ public final class EditorView extends View {
         void onTestLineTapped(int line);
     }
 
-    private void scheduleChangeRecompute() {
-        removeCallbacks(changeRecompute);
-        if (changeBase != null) {
-            postDelayed(changeRecompute, CHANGE_DEBOUNCE_MILLIS);
-        }
-    }
 
-    private void recomputeChangeStretches() {
-        if (changeBase == null || buffer == null
-                || buffer.length() > CHANGE_MAX_CHARS
-                || buffer.getLineCount() > CHANGE_MAX_LINES) {
-            if (!changeStretches.isEmpty()) {
-                changeStretches = List.of();
-                invalidate();
-            }
-            return;
-        }
-        final String text = buffer.getText(0, buffer.length());
-        final String base = changeBase;
-        final int revision = buffer.getRevision();
-        changeDiffExecutor.execute(() -> {
-            final List<LineChange> stretches = LineDiffer.lineChanges(
-                    base, text, CHANGE_MAX_EDITS);
-            post(() -> {
-                // la révision a bougé pendant le diff : la frappe
-                // suivante a replanifié, cette publication se jette
-                if (buffer != null && buffer.getRevision() == revision) {
-                    changeStretches = stretches;
-                    invalidate();
-                }
-            });
-        });
-    }
 
-    LineChange changeStretchAt(int line) {
-        for (LineChange change : changeStretches) {
-            if (change.newStart() <= line && line < change.newEnd()) {
-                return change;
-            }
-            if (change.newStart() == line && change.newEnd() == line) {
-                return change;
-            }
-        }
-        return null;
-    }
 
-    String oldLinesJoined(String[] baseLines, LineChange change,
-            boolean leading) {
-        StringBuilder out = new StringBuilder();
-        for (int at = Math.max(0, change.oldStart());
-                at < Math.min(change.oldEnd(), baseLines.length); at++) {
-            if (leading) {
-                out.append('\n').append(baseLines[at]);
-            } else {
-                out.append(baseLines[at]).append('\n');
-            }
-        }
-        return out.toString();
-    }
 
     /** Les numéros de ligne se dessinent-ils dans la gouttière ? */
-    public boolean isLineNumbersEnabled() {
-        return lineNumbersEnabled;
-    }
+    public boolean isLineNumbersEnabled() { return lineNumbersEnabled; }
 
     /** La numérotation de la gouttière se pose ou se retire (le */
     public void setLineNumbersEnabled(boolean enabled) {
-        if (lineNumbersEnabled == enabled) {
-            return;
-        }
+        if (lineNumbersEnabled == enabled) { return; }
         lineNumbersEnabled = enabled;
         applyGutterPadding();
         invalidate();
     }
 
     /** La hauteur d'une ligne de texte (marge comprise) — l'hôte et */
-    public float lineHeight() {
-        return lineHeight;
-    }
+    public float lineHeight() { return lineHeight; }
 
     /** Les colonnes par niveau d'indentation (les guides de L2 y */
-    public int tabSize() {
-        return tabColumns;
-    }
+    public int tabSize() { return tabColumns; }
 
     /** Les colonnes d'un niveau de tabulation se posent (le réglage */
     public void setTabSize(int columns) {
         int clamped = Math.max(MIN_TAB_COLUMNS,
                 Math.min(MAX_TAB_COLUMNS, columns));
-        if (tabColumns == clamped) {
-            return;
-        }
+        if (tabColumns == clamped) { return; }
         tabColumns = clamped;
         invalidate();
     }
 
     /** Une sélection est-elle en cours (l'ancre et le curseur */
-    public boolean hasSelection() {
-        return selection.hasSelection();
-    }
+    public boolean hasSelection() { return selection.hasSelection(); }
 
     /** Le début de la sélection, en unités de code UTF-16. */
-    public int selectionStart() {
-        return selection.start();
-    }
+    public int selectionStart() { return selection.start(); }
 
     /** La fin de la sélection, en unités de code UTF-16. */
-    public int selectionEnd() {
-        return selection.end();
-    }
+    public int selectionEnd() { return selection.end(); }
 
     /** Le texte sélectionné (le copier de l'hôte, le presse-papiers). */
     public CharSequence selectedText() {
-        if (!hasSelection()) {
-            return "";
-        }
+        if (!hasSelection()) { return ""; }
         return buffer.getText(selectionStart(), selectionEnd());
     }
 
@@ -1541,138 +1274,29 @@ public final class EditorView extends View {
     }
 
     /** Sélectionne le document entier (le bouton de l'hôte, le menu du */
-    public void selectAll() {
-        setSelection(0, buffer.length());
-    }
+    public void selectAll() { setSelection(0, buffer.length()); }
 
     /** Cherche la requête dans tout le document : les correspondances */
-    public void search(String query) {
-        search(query, true);
-    }
+    public void search(String query) { search(query, true); }
 
     /** Cherche la requête dans tout le document, LA CASSE À LA CARTE */
     public void search(String query, boolean caseSensitive) {
         serverMenus.dismissInfoPopup();
         if (query == null || query.isEmpty()) {
-            clearSearch();
+            searchFlows.clearSearch();
             return;
         }
         search.search(query, caseSensitive);
     }
 
-    /** La correspondance suivante (la recherche boucle : après la */
-    public void searchNext() {
-        search.next();
-    }
 
-    /** La correspondance précédente (la recherche boucle aussi en arrière). */
-    public void searchPrevious() {
-        search.previous();
-    }
 
-    /** Le nombre de correspondances de la recherche courante (le */
-    public int searchMatchCount() {
-        return search.matchCount();
-    }
 
-    /** L'index de la correspondance courante (0-based), -1 sans */
-    public int searchCurrentIndex() {
-        return search.currentIndex();
-    }
 
-    /** Range la recherche (les teintes disparaissent, la requête s'oublie). */
-    public void clearSearch() {
-        search.clear();
-    }
 
-    /** Remplace la correspondance courante : une transaction, une */
-    public void replaceCurrent(String replacement) {
-        String query = search.query();
-        int current = search.currentIndex();
-        int start = search.matchAt(current);
-        if (query == null || start < 0) {
-            return;
-        }
-        int end = start + query.length();
-        if (end > buffer.length()) {
-            return;
-        }
-        pendingEditLabel = "remplacement";
-        editCommands.applyEdit(start, end, replacement);
-        search(search.query());
-    }
 
-    /** Remplace TOUTES les correspondances en une transaction (une */
-    public int replaceAll(String replacement) {
-        String query = search.query();
-        int[] matches = search.matches();
-        if (query == null || matches.length == 0) {
-            return 0;
-        }
-        pendingEditLabel = "remplacement global";
-        // un instantané avant la transaction : l'écouteur du tampon
-        // (notifié au PREMIER remplacement) range la recherche — la
-        // boucle doit tenir ses positions, pas celles du champ
-        int count = matches.length;
-        int firstStart = matches[0];
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            for (int m = count - 1; m >= 0; m--) {
-                int start = matches[m];
-                int end = start + query.length();
-                if (end > buffer.length()) {
-                    continue;
-                }
-                transaction.replace(start, end, replacement);
-            }
-        }
-        selection.setAnchor(-1);
-        selection.setCaret(Math.min(firstStart + replacement.length(), buffer.length()));
-        search(search.query());
-        return count;
-    }
 
-    /** Pose les remplacements du serveur de langage (la correction */
-    public boolean applyTextEdits(List<jo.pigma.lsp.LspTextEdit> edits) {
-        if (edits == null || edits.isEmpty()) {
-            return false;
-        }
-        boolean applied = false;
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            for (int edit = edits.size() - 1; edit >= 0; edit--) {
-                jo.pigma.lsp.LspTextEdit change = edits.get(edit);
-                // les positions du serveur datent du texte qu'il a
-                // vu — l'édition depuis peut raccourcir la ligne :
-                // la conversion se borne au texte vivant, un edit
-                // hors texte s'ignore (jamais une exception de
-                // correctif)
-                int start = offsetOfPositionClamped(
-                        change.range().start().line(), change.range().start().character());
-                int end = offsetOfPositionClamped(
-                        change.range().end().line(), change.range().end().character());
-                if (start >= 0 && end >= start && end <= buffer.length()) {
-                    transaction.replace(start, end, change.newText());
-                    applied = true;
-                }
-            }
-        }
-        if (applied) {
-            selection.setAnchor(-1);
-            selection.setCaret(Math.min(selection.caret(), buffer.length()));
-            invalidate();
-        }
-        return applied;
-    }
 
-    /** Le mot au curseur (les bornes du mot se lisent dans la fenêtre */
-    public String wordAtCaret() {
-        int caret = Math.min(selection.caret(), buffer.length());
-        int line = buffer.lineOfOffset(caret);
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        int wordStart = caretViewport.wordBoundsStart(caret, lineStart);
-        int wordEnd = caretViewport.wordBoundsEnd(caret, lineEnd);
-        return wordEnd > wordStart ? buffer.getText(wordStart, wordEnd) : "";
-    }
 
     /** Les popups de la vue s'instruisent auprès du gestionnaire — */
 
@@ -1819,18 +1443,12 @@ public final class EditorView extends View {
     SignatureProvider signatureProvider;
 
     @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        return touchRouter.onTouch(event);
-    }
+    public boolean onTouchEvent(MotionEvent event) { return touchRouter.onTouch(event); }
 
     @Override
-    public void computeScroll() {
-        touchRouter.computeGlide();
-    }
+    public void computeScroll() { touchRouter.computeGlide(); }
 
-    public boolean onCheckIsTextEditor() {
-        return true;
-    }
+    public boolean onCheckIsTextEditor() { return true; }
 
     /** LE FOURNISSEUR DES RANGÉES VIRTUELLES (D-P9 — « exposer les */
     @Override
@@ -1918,32 +1536,20 @@ public final class EditorView extends View {
                 && !isHidden(below);
     }
 
-    float stickyBaseline(int row) {
-        return getPaddingTop() - fontMetrics.top + row * lineHeight;
-    }
+    float stickyBaseline(int row) { return getPaddingTop() - fontMetrics.top + row * lineHeight; }
 
-    public float stickyBandBottom() {
-        return getPaddingTop() + sticky.count() * lineHeight;
-    }
+    public float stickyBandBottom() { return getPaddingTop() + sticky.count() * lineHeight; }
 
-    public int stickyLineCount() {
-        return stickyLinesShown ? sticky.count() : 0;
-    }
+    public int stickyLineCount() { return stickyLinesShown ? sticky.count() : 0; }
 
-    public int stickyLine(int row) {
-        return sticky.header(row);
-    }
+    public int stickyLine(int row) { return sticky.header(row); }
 
     /** Les en-têtes épinglés se posent-ils au sommet de la vue. */
-    public boolean isStickyLinesShown() {
-        return stickyLinesShown;
-    }
+    public boolean isStickyLinesShown() { return stickyLinesShown; }
 
     /** Les en-têtes épinglés au sommet de la vue (le « sticky line ») : */
     public void setStickyLinesShown(boolean shown) {
-        if (stickyLinesShown == shown) {
-            return;
-        }
+        if (stickyLinesShown == shown) { return; }
         stickyLinesShown = shown;
         invalidate();
     }
@@ -1957,15 +1563,11 @@ public final class EditorView extends View {
                 channel >= 1280 ? 0x33000000 : 0x33FFFFFF);
     }
 
-    private int offsetOfPositionClamped(int line, int column) {
-        if (line < 0 || line >= buffer.getLineCount()) {
-            return -1;
-        }
+    int offsetOfPositionClamped(int line, int column) {
+        if (line < 0 || line >= buffer.getLineCount()) { return -1; }
         int lineEnd = buffer.getLineEnd(line);
         int lineStart = buffer.getLineStart(line);
-        if (column < 0) {
-            return lineStart;
-        }
+        if (column < 0) { return lineStart; }
         return Math.min(lineStart + column, lineEnd);
     }
 
@@ -1990,27 +1592,17 @@ public final class EditorView extends View {
     // --------------------------------------------------- plis (régions repliables)
 
     /** Bascule le pli d'une ligne d'en-tête : replié s'ouvre, ouvert */
-    public void toggleFoldAt(int line) {
-        foldBounds.toggleFoldAt(line);
-    }
+    public void toggleFoldAt(int line) { foldBounds.toggleFoldAt(line); }
 
     /** Lignes cachées par les plis courants (le panneau de diagnostic le */
-    public int hiddenLineCount() {
-        return folds.hiddenLineCount();
-    }
+    public int hiddenLineCount() { return folds.hiddenLineCount(); }
 
     /** Plis actuellement repliés (le panneau le lit). */
-    public int foldedCount() {
-        return folds.count();
-    }
+    public int foldedCount() { return folds.count(); }
 
-    private void shiftFolds(int start) {
-        foldBounds.shiftFolds(start);
-    }
+    private void shiftFolds(int start) { foldBounds.shiftFolds(start); }
 
-    void revealCaret() {
-        foldBounds.revealCaret();
-    }
+    void revealCaret() { foldBounds.revealCaret(); }
 
     void rebuildFoldLayout() {
         foldBounds.rebuildFoldLayout();
@@ -2023,29 +1615,19 @@ public final class EditorView extends View {
 
     /** Les bornes des plis composées : l'ouvrant du LEXER d'abord (le */
 
-    EditorContract createInputContract() {
-        return new InputBridge(new InputHost(this));
-    }
+    EditorContract createInputContract() { return new InputBridge(new InputHost(this)); }
 
     /** Sauvegarde l'état du document OUVERT (le texte et son langage, */
-    public DocumentState saveState() {
-        return documentSession.saveState();
-    }
+    public DocumentState saveState() { return documentSession.saveState(); }
 
     /** Rouvre le document d'un état sauvegardé (le retour d'onglet) : */
-    public void restoreState(DocumentState state) {
-        documentSession.restoreState(state);
-    }
+    public void restoreState(DocumentState state) { documentSession.restoreState(state); }
 
     /** Le curseur va au décalage (la sélection se range, la fenêtre */
-    public void caretTo(int offset) {
-        caretViewport.caretTo(offset);
-    }
+    public void caretTo(int offset) { caretViewport.caretTo(offset); }
 
     /** Pose un texte au curseur (la sélection vivante se remplace). */
-    public void insertAtCaret(String text) {
-        editCommands.insertAtCaret(text);
-    }
+    public void insertAtCaret(String text) { editCommands.insertAtCaret(text); }
 
     /** Inscrit un extrait au caret (le champ s'y pose sélectionné). */
     public void insertSnippet(String body, int fieldAt, int fieldEnd) {
@@ -2053,22 +1635,16 @@ public final class EditorView extends View {
     }
 
     /** Applique l'édition (une unité d'annulation, l'historique local, */
-    public void applyEdit(int start, int end, CharSequence text) {
-        editCommands.applyEdit(start, end, text);
-    }
+    public void applyEdit(int start, int end, CharSequence text) { editCommands.applyEdit(start, end, text); }
 
     /** Supprime autour du curseur (la sélection d'abord). */
     public void deleteAround(int leftLength, int rightLength) {
         editCommands.deleteAround(leftLength, rightLength);
     }
 
-    boolean isHidden(int line) {
-        return folds.isHidden(line);
-    }
+    boolean isHidden(int line) { return folds.isHidden(line); }
 
-    int visibleIndexOf(int line) {
-        return layout.visibleIndexOf(line);
-    }
+    int visibleIndexOf(int line) { return layout.visibleIndexOf(line); }
 
     void syncLayoutMetrics() {
         layout.metrics(new LayoutModel.Metrics(getPaddingTop(),
@@ -2077,13 +1653,9 @@ public final class EditorView extends View {
     }
 
     /** Nombre de lignes visibles (le document moins les cachées, plus les rangées du wrap). */
-    int visibleLineCount() {
-        return layout.visibleRowCount();
-    }
+    int visibleLineCount() { return layout.visibleRowCount(); }
 
-    int lineOfVisibleIndex(int index) {
-        return layout.lineOfVisibleIndex(index);
-    }
+    int lineOfVisibleIndex(int index) { return layout.lineOfVisibleIndex(index); }
 
     float lineBaseline(int line) {
         int visible = folds.visibleIndexOf(line);
@@ -2095,9 +1667,7 @@ public final class EditorView extends View {
 
     /** Les candidats du mot courant : le préfixe se lit au curseur (au */
 
-    public OverflowCard overflowCard() {
-        return overflowCard;
-    }
+    public OverflowCard overflowCard() { return overflowCard; }
 
     static final int INFO_SELECTION_MAX = 80;
 
@@ -2133,9 +1703,7 @@ public final class EditorView extends View {
 
     UsageProvider usageProvider;
 
-    public ProblemsCard problemsCard() {
-        return problemsCard;
-    }
+    public ProblemsCard problemsCard() { return problemsCard; }
 
     float selectionTopPx() {
         int line = buffer.lineOfOffset(Math.min(selectionStart(), selectionEnd()));
@@ -2183,59 +1751,35 @@ public final class EditorView extends View {
 
     /** Amène le curseur dans la fenêtre visible (frappe en bord bas) ; un pli qui le cache s'ouvre. */
 
-    public int harnessDropOffset() {
-        return touch.dropOffset();
-    }
+    public int harnessDropOffset() { return touch.dropOffset(); }
 
-    public int caretOffset() {
-        return selection.caret();
-    }
+    public int caretOffset() { return selection.caret(); }
 
-    public float harnessScrollY() {
-        return scrollY;
-    }
+    public float harnessScrollY() { return scrollY; }
 
-    public float harnessScrollX() {
-        return scrollX;
-    }
+    public float harnessScrollX() { return scrollX; }
 
-    public float harnessStripeCenterX() {
-        return columns.stripeCenter(lineNumbersEnabled);
-    }
+    public float harnessStripeCenterX() { return columns.stripeCenter(lineNumbersEnabled); }
 
-    public float harnessStripeTouchLeftX() {
-        return columns.stripeTouchLeft(lineNumbersEnabled);
-    }
+    public float harnessStripeTouchLeftX() { return columns.stripeTouchLeft(lineNumbersEnabled); }
 
-    public float harnessStripeTouchRightX() {
-        return columns.stripeTouchRight(lineNumbersEnabled);
-    }
+    public float harnessStripeTouchRightX() { return columns.stripeTouchRight(lineNumbersEnabled); }
 
-    public String harnessClipboardText() {
-        return serverMenus.clipboardText();
-    }
+    public String harnessClipboardText() { return serverMenus.clipboardText(); }
 
-    public android.os.Parcelable harnessSaveState() {
-        return onSaveInstanceState();
-    }
+    public android.os.Parcelable harnessSaveState() { return onSaveInstanceState(); }
 
-    public void harnessRestoreState(android.os.Parcelable state) {
-        onRestoreInstanceState(state);
-    }
+    public void harnessRestoreState(android.os.Parcelable state) { onRestoreInstanceState(state); }
 
     /** Première ligne visible (indice — les plis cachent des lignes). */
     public int firstVisibleLine() {
-        if (lineHeight <= 0.0f) {
-            return 0;
-        }
+        if (lineHeight <= 0.0f) { return 0; }
         return lineOfVisibleIndex((int) (scrollY / lineHeight));
     }
 
     /** Dernière ligne visible (indice, bornée au document). */
     public int lastVisibleLine() {
-        if (lineHeight <= 0.0f) {
-            return 0;
-        }
+        if (lineHeight <= 0.0f) { return 0; }
         int index = (int) Math.ceil((scrollY + getHeight()) / lineHeight);
         return lineOfVisibleIndex(Math.min(index, visibleLineCount() - 1));
     }
@@ -2249,20 +1793,14 @@ public final class EditorView extends View {
     float maxScrollX() {
         // NUL au soft wrap : les lignes coupent à la largeur, rien ne
         // dépasse (le défilement horizontal s'y éteint)
-        if (softWrap) {
-            return 0.0f;
-        }
+        if (softWrap) { return 0.0f; }
         return Math.max(0.0f, layout.maxScrollX(getWidth()
                 - getPaddingLeft() - getPaddingRight()));
     }
 
-    float touchSlop() {
-        return dp(8);
-    }
+    float touchSlop() { return dp(8); }
 
-    void ensureFill() {
-        documents.kickFill();
-    }
+    void ensureFill() { documents.kickFill(); }
 
     @Override
     protected void onAttachedToWindow() {
@@ -2312,9 +1850,7 @@ public final class EditorView extends View {
         // LE CURSEUR suit le focus (la refonte du clignotement) : la barre ne se
         // peint que sur la vue focalisée — le changement s'y voit
         // aussitôt (le caret caché ne clignote pas hors focus)
-        if (gained) {
-            caretActivityAtMs = android.os.SystemClock.uptimeMillis();
-        }
+        if (gained) { caretActivityAtMs = android.os.SystemClock.uptimeMillis(); }
         invalidate();
     }
 
@@ -2344,13 +1880,9 @@ public final class EditorView extends View {
         // reste insécable, le curseur glisse après elle
         if (caret > 0 && caret < length
                 && buffer.charAt(caret - 1) == '\r'
-                && buffer.charAt(caret) == '\n') {
-            caret++;
-        }
+                && buffer.charAt(caret) == '\n') { caret++; }
         int anchor = saved.anchor;
-        if (anchor > length) {
-            anchor = -1;
-        }
+        if (anchor > length) { anchor = -1; }
         selection.setCaret(caret);
         selection.setAnchor(anchor);
         scrollY = clampToRange(saved.scrollY,
@@ -2358,9 +1890,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    private static int clamp(int value, int low, int high) {
-        return Math.max(low, Math.min(high, value));
-    }
+    private static int clamp(int value, int low, int high) { return Math.max(low, Math.min(high, value)); }
 
 
     private static int clampToRange(int value, int min, int max) {
@@ -2371,9 +1901,7 @@ public final class EditorView extends View {
         return Math.max(min, Math.min(max, value));
     }
 
-    int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density);
-    }
+    int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
 
     /** L'état sauvegardé de la vue : le porteur du cadre (le contrat */
     public static final class SavedState extends android.view.View.BaseSavedState {
@@ -2387,9 +1915,7 @@ public final class EditorView extends View {
                     }
 
                     @Override
-                    public SavedState[] newArray(int size) {
-                        return new SavedState[size];
-                    }
+                    public SavedState[] newArray(int size) { return new SavedState[size]; }
                 };
 
         /** Le curseur sauvé (unités de code UTF-16). */
@@ -2438,5 +1964,7 @@ public final class EditorView extends View {
         }
     }
 }
+
+
 
 

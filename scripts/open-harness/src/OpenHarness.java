@@ -834,15 +834,15 @@ public final class OpenHarness {
         connection.setComposingText("g", 1);
         View.harnessDrain(400L);
         check("la recherche suit la première frappe (g)",
-                editor.searchMatchCount() == countOccurrences(text, "g"));
+                editor.searchFlows().searchMatchCount() == countOccurrences(text, "g"));
         connection.setComposingText("gr", 1);
         View.harnessDrain(400L);
         check("la recherche suit la deuxième frappe (gr)",
-                editor.searchMatchCount() == countOccurrences(text, "gr"));
+                editor.searchFlows().searchMatchCount() == countOccurrences(text, "gr"));
         connection.setComposingText("graine", 1);
         View.harnessDrain(400L);
         check("le compte exact des correspondances est arrivé à la frappe finale",
-                editor.searchMatchCount() == expected);
+                editor.searchFlows().searchMatchCount() == expected);
         connection.commitText("graine", 1);
         View.harnessDrain(400L);
         check("la validation remplace la composition (la requête tient)",
@@ -860,13 +860,13 @@ public final class OpenHarness {
                 bar.replacementText().equals("GRAINE"));
         bar.focusQueryField();
         // la navigation : les flèches du clavier déléguées à la carte
-        int beforeNext = editor.searchCurrentIndex();
+        int beforeNext = editor.searchFlows().searchCurrentIndex();
         pressKey(KeyEvent.KEYCODE_DPAD_DOWN);
         check("la flèche bas avance (le clavier délégué à la carte)",
-                editor.searchCurrentIndex() == beforeNext + 1);
+                editor.searchFlows().searchCurrentIndex() == beforeNext + 1);
         pressKey(KeyEvent.KEYCODE_DPAD_UP);
         check("la flèche haut recule",
-                editor.searchCurrentIndex() == beforeNext);
+                editor.searchFlows().searchCurrentIndex() == beforeNext);
         bar.replaceCurrent();
         check("un remplacement a eu lieu",
                 countOccurrences(editor.getBuffer().toString(), "graine") == expected - 1);
@@ -876,7 +876,7 @@ public final class OpenHarness {
         // la recherche revient (l'annulation a rendu le text)
         editor.search("graine");
         check("la recherche revenue compte les correspondances",
-                editor.searchMatchCount() == expected);
+                editor.searchFlows().searchMatchCount() == expected);
         bar.replaceEverywhere();
         check("tout remplacer vide les correspondances",
                 countOccurrences(editor.getBuffer().toString(), "graine") == 0);
@@ -900,7 +900,7 @@ public final class OpenHarness {
                 editor.selectionStart() == caretBefore);
         bar.close();
         check("la carte se range et la recherche avec",
-                !bar.isShown() && editor.searchMatchCount() == 0);
+                !bar.isShown() && editor.searchFlows().searchMatchCount() == 0);
         // la carte suit le caret : ouverte ailleurs, elle s'y repose
         // (l'ancre X se déplace avec la colonne du caret — le
         // défilement n'y touche pas)
@@ -1139,7 +1139,7 @@ public final class OpenHarness {
         // prend jamais le focus)
         connection.commitText("graine", 1);
         View.harnessDrain(400L);
-        int matches = editor.searchMatchCount();
+        int matches = editor.searchFlows().searchMatchCount();
         check("la recherche plafonne à dix mille correspondances",
                 matches == 10_000);
         bar.showReplaceRow();
@@ -1357,7 +1357,7 @@ public final class OpenHarness {
                 + " tapY=" + lineTop(editor.getBuffer().lineOfOffset(
                         Math.min(editor.caretOffset(), editor.getBuffer().length())))
                 + " caret=" + editor.caretOffset()
-                + " motAuCaret=" + editor.wordAtCaret());
+                + " motAuCaret=" + editor.searchFlows().wordAtCaret());
         check("le sélecteur s'ouvre au littéral de couleur",
                 editor.serverMenus().colorPickerCard().isShown());
         // la palette : le tap d'une cellule applique (le littéral
@@ -1401,7 +1401,7 @@ public final class OpenHarness {
         if (wordAt >= 0) {
             editor.caretTo(wordAt);
             frame();
-            String wanted = editor.wordAtCaret();
+            String wanted = editor.searchFlows().wordAtCaret();
             check("le mot au caret vit", !wanted.isEmpty());
             editor.serverMenus().showOverflowMenu();
             frame();
@@ -2043,7 +2043,7 @@ public final class OpenHarness {
         connection.commitText("gr", 1);
         View.harnessDrain(400L);
         check("la frappe route vers la carte (la recherche compte)",
-                editor.searchMatchCount() > 0);
+                editor.searchFlows().searchMatchCount() > 0);
         bar.close();
         frame();
         // l'aller-à suit la même règle
@@ -3235,7 +3235,7 @@ public final class OpenHarness {
             pressKey(KeyEvent.KEYCODE_ENTER);
             frame();
             check("la validation va au symbole mis en évidence",
-                    "total".equals(editor.wordAtCaret())
+                    "total".equals(editor.searchFlows().wordAtCaret())
                             || editor.getBuffer().toString().contains("total"));
             check("la carte se range après le saut",
                     editor.serverMenus().structureCard() != null
@@ -3344,7 +3344,7 @@ public final class OpenHarness {
             View.harnessDrain(200L);
             frame();
             check("la validation va au symbole filtré",
-                    "total".equals(editor.wordAtCaret()));
+                    "total".equals(editor.searchFlows().wordAtCaret()));
             check("la carte se range après le saut",
                     editor.serverMenus().gotoCard() == null || !editor.serverMenus().gotoCard().isShown());
         }
@@ -3404,7 +3404,7 @@ public final class OpenHarness {
                 frame();
             }
             check("« Ouvrir » saute à la déclaration (sans quitter la position avant)",
-                    "MAX".equals(editor.wordAtCaret())
+                    "MAX".equals(editor.searchFlows().wordAtCaret())
                             && editor.caretLine() != usageBefore);
             check("la carte se range après le saut",
                     editor.serverMenus().previewCard() == null

@@ -23,7 +23,7 @@ final class SwitchHost implements DocumentSwitcher.Host {
 
     @Override
     public void reopenSameDocument() {
-        view.reopenSameDocument();
+        view.documentReturn.reopenSameDocument();
     }
 
     @Override
@@ -52,7 +52,7 @@ final class SwitchHost implements DocumentSwitcher.Host {
 
     @Override
     public void resetTransientUi() {
-        view.resetTransientUi();
+        view.documentReturn.resetTransientUi();
     }
 
     @Override

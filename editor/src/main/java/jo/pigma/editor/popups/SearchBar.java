@@ -261,11 +261,11 @@ public final class SearchBar implements KeyboardCard {
                 return true;
             }
             if (x >= right - 2 * glyphW) {
-                editor.searchNext();
+                editor.searchFlows().searchNext();
                 return true;
             }
             if (x >= right - 3 * glyphW) {
-                editor.searchPrevious();
+                editor.searchFlows().searchPrevious();
                 return true;
             }
             if (x < poseX + dp(2) + glyphW) {
@@ -353,9 +353,9 @@ public final class SearchBar implements KeyboardCard {
     @Override
     public boolean onArrow(int pas) {
         if (pas > 0) {
-            editor.searchNext();
+            editor.searchFlows().searchNext();
         } else {
-            editor.searchPrevious();
+            editor.searchFlows().searchPrevious();
         }
         return true;
     }
@@ -363,7 +363,7 @@ public final class SearchBar implements KeyboardCard {
     /** La validation (Entrée) va à la correspondance suivante. */
     @Override
     public boolean onEnter() {
-        editor.searchNext();
+        editor.searchFlows().searchNext();
         return true;
     }
 
@@ -398,8 +398,8 @@ public final class SearchBar implements KeyboardCard {
         if (editor == null) {
             return "0/0";
         }
-        int total = editor.searchMatchCount();
-        int current = total == 0 ? 0 : editor.searchCurrentIndex() + 1;
+        int total = editor.searchFlows().searchMatchCount();
+        int current = total == 0 ? 0 : editor.searchFlows().searchCurrentIndex() + 1;
         return String.format(Locale.ROOT, "%d/%d", current, total);
     }
 
@@ -407,7 +407,7 @@ public final class SearchBar implements KeyboardCard {
      * Remplace la correspondance courante : une unité d'annulation.
      */
     public void replaceCurrent() {
-        editor.replaceCurrent(replacement.toString());
+        editor.searchFlows().replaceCurrent(replacement.toString());
     }
 
     /**
@@ -415,7 +415,7 @@ public final class SearchBar implements KeyboardCard {
      * d'annulation, le compte se notifie.
      */
     public void replaceEverywhere() {
-        int count = editor.replaceAll(replacement.toString());
+        int count = editor.searchFlows().replaceAll(replacement.toString());
         Toast.makeText(editor.getContext(), count + " remplacement(s)",
                 Toast.LENGTH_SHORT).show();
     }
@@ -489,7 +489,7 @@ public final class SearchBar implements KeyboardCard {
      */
     private void runIncrementalSearch() {
         if (query.length() == 0) {
-            editor.clearSearch();
+            editor.searchFlows().clearSearch();
         } else {
             editor.search(query.toString());
         }
@@ -524,7 +524,7 @@ public final class SearchBar implements KeyboardCard {
                 query.length() == 0 ? hintPaint : textPaint);
         // le compte « i/n » — rouge quand rien ne correspond
         String counter = counterLabel();
-        int total = editor == null ? 0 : editor.searchMatchCount();
+        int total = editor == null ? 0 : editor.searchFlows().searchMatchCount();
         canvas.drawText(counter,
                 counterX - counterPaint.measureText(counter), baseline,
                 total == 0 ? zeroCounterPaint : counterPaint);
