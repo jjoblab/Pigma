@@ -34,6 +34,7 @@ import jo.pigma.editor.popups.BadgePop;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.diag.FrameOdometer;
+import jo.pigma.editor.internal.doc.DocumentSwitcher;
 import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.render.GutterPainter;
@@ -116,7 +117,6 @@ import jo.pigma.core.TextBuffer;
 import jo.pigma.core.TextListener;
 import jo.pigma.core.TextTransaction;
 import jo.pigma.core.UndoStack;
-import jo.pigma.syntax.BackgroundFill;
 import jo.pigma.syntax.LanguageKeywords;
 import jo.pigma.syntax.LanguageSyntax;
 import jo.pigma.syntax.Languages;
@@ -155,12 +155,6 @@ public final class EditorView extends View {
 
     /** Colonnes au-delà desquelles le dessin d'une ligne s'arrête. */
     private static final int MAX_DRAWN_COLUMNS = 10_000;
-
-    /** Le journal du garde de langue null : une ligne
-     * en tout, jamais la tempête. */
-    private static final java.util.concurrent.atomic.AtomicBoolean
-            unarmedLanguageLogged =
-            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /** L'agrandissement de la loupe (la colonne exacte se lit au doigt). */
     private static final float LOUPE_SCALE = 2.0f;
@@ -279,8 +273,6 @@ public final class EditorView extends View {
      * foyer, la ligne sous le foyer y demeure). */
     private PinchController pinch;
 
-    private SyntaxDocument syntax;
-    private LanguageSyntax language;
     private SyntaxTheme theme = EditorThemes.LIGHT;
     private int themeBackground = EditorThemes.LIGHT_BACKGROUND;
 
@@ -647,14 +639,9 @@ public final class EditorView extends View {
     /** La révision du rendu de loupe en cache (-1 : aucune). */
     private int loupeLineRevision = -1;
 
-    /** Le fil de fond du remplissage (clichés révision-vérifiés). */
-    private BackgroundFill backgroundFill;
-
-    /** L2 : la structure d'appariement par-dessus les jetons du moteur. */
-    private StructureDocument structure;
-
-    /** L3 : l'annotateur sémantique, fusionné à la cuisson des plans. */
-    private SemanticDocument semantic;
+    /** Le changement de document : la langue et le triplet de
+     * documents y vivent (le fil de fond avec). */
+    private DocumentSwitcher documents;
 
     /** L'index de symboles (complétion de base), rafraîchi au ralenti. */
     private SymbolIndex symbolIndex;
@@ -1572,11 +1559,8 @@ public final class EditorView extends View {
      * arrière-plan.
      */
     private void initDocuments() {
-        syntax = SyntaxDocument.open(buffer, Languages.JAVA);
-        structure = StructureDocument.open(buffer, syntax);
-        semantic = SemanticDocument.open(buffer, syntax, structure,
-                new JavaDeclarations());
-        backgroundFill = BackgroundFill.start(syntax);
+        documents = new DocumentSwitcher(new SwitchHost());
+        documents.open(Languages.JAVA);
     }
 
     /**
@@ -2099,7 +2083,7 @@ public final class EditorView extends View {
      * @return le moteur de coloration, jamais {@code null}
      */
     public SyntaxDocument getSyntaxDocument() {
-        return syntax;
+        return documents.syntax();
     }
 
     /**
@@ -2109,7 +2093,7 @@ public final class EditorView extends View {
      * @return l'analyseur tolérant, jamais {@code null}
      */
     public StructureDocument getStructureDocument() {
-        return structure;
+        return documents.structure();
     }
 
     /**
@@ -2942,7 +2926,7 @@ public final class EditorView extends View {
      * @return le document sémantique, jamais {@code null}
      */
     public SemanticDocument getSemanticDocument() {
-        return semantic;
+        return documents.semantic();
     }
 
     /**
@@ -2953,7 +2937,7 @@ public final class EditorView extends View {
      * @return le nombre d'annotations des lignes visibles
      */
     public int semanticVisibleCount() {
-        if (semantic == null) {
+        if (documents.semantic() == null) {
             return 0;
         }
         int count = buffer.getLineCount();
@@ -2963,7 +2947,7 @@ public final class EditorView extends View {
             if (isHidden(line)) {
                 continue;
             }
-            total += semantic.annotationsAt(line).size();
+            total += documents.semantic().annotationsAt(line).size();
         }
         return total;
     }
@@ -3027,7 +3011,7 @@ public final class EditorView extends View {
      * @return la durée en nanosecondes, 0 si aucune passe n'a fini
      */
     public long backgroundFillNanos() {
-        return backgroundFill.fillNanos();
+        return documents.fillNanos();
     }
 
     /**
@@ -3036,7 +3020,7 @@ public final class EditorView extends View {
      * @return le nombre de tranches, 0 si aucune passe
      */
     public long backgroundFillSlices() {
-        return backgroundFill.sliceCount();
+        return documents.fillSlices();
     }
 
     /**
@@ -3107,20 +3091,10 @@ public final class EditorView extends View {
      */
     public void openDocument(LanguageSyntax language, String text,
             String documentName, Runnable reopen) {
-        // LA FRONTIÈRE DE LA RÉFÉRENCE (le terrain du
-        // jour trois : « l'ouverture d'un type de fichier non supporté
-        // crashe l'application ») : la langue null et le texte null
-        // deviennent la famille neutre et le texte vide — JAMAIS une
-        // NPE (openDocument(null, …) tuait sur language.name() à la
-        // ligne suivante, setLanguage(null, …) mourait plus loin au
-        // requireNonNull du SyntaxDocument). Le garde vit AU TRAIT
-        // D'ENTRÉE, pas dans la javadoc.
-        language = language != null ? language : Languages.PLAIN;
-        text = text != null ? text : "";
-        setLanguage(language, text);
+        LanguageSyntax served = documents.switchTo(language, text);
         snippetRegistry().clear();
         for (SnippetRegistry.Snippet snippet
-                : SnippetRegistry.standard(language.name())) {
+                : SnippetRegistry.standard(served.name())) {
             snippetRegistry().register(snippet);
         }
         if (reopen != null) {
@@ -3146,142 +3120,7 @@ public final class EditorView extends View {
      * @param text     texte du document, {@code null} toléré (vide)
      */
     public void setLanguage(LanguageSyntax language, String text) {
-        // LA FRONTIÈRE DE LA RÉFÉRENCE : un hôte qui
-        // résout mal sa langue (extension inconnue, lecteur qui rend
-        // null) ne crashe plus l'atelier — la famille neutre sert le
-        // document, le journal le dit UNE fois (la leçon de sora : la
-        // langue null devient l'EmptyLanguage à la frontière, jamais
-        // une NPE au cœur du moteur).
-        if (language == null) {
-            language = Languages.PLAIN;
-            if (unarmedLanguageLogged.compareAndSet(false, true)) {
-                android.util.Log.w("PigmaEditor",
-                        "setLanguage(null) : la famille neutre sert le "
-                                + "document (le garde du chantier 160)");
-            }
-        }
-        if (text == null) {
-            text = "";
-        }
-        // le même texte au même langage : le document ouvert EST déjà
-        // exact — le re-ouvrir ne doit ni relancer le fond ni recuire
-        // les plans. Le relevé 15 l'impose : sept réouvertures du même
-        // texte hors normes y ont relancé le lexage à chaque fois
-        // (436-1101 ms de fond, ~50 Mo de jetons à recycler par passe)
-        // — la réouverture ne porte plus que l'état de la vue
-        if (syntax != null && language == this.language
-                && text.length() == buffer.length()
-                && text.contentEquals(buffer)) {
-            reopenSameDocument();
-            return;
-        }
-        this.language = language;
-        // LA RÉFÉRENCE DES BARRES meurt avec son document : une base
-        // d'un autre texte y peindrait des mensonges (l'hôte la repose
-        // à l'ouverture du nouveau document)
-        removeCallbacks(changeRecompute);
-        changeBase = null;
-        changeStretches = List.of();
-        revertCard.close();
-        // le fil de fond s'arrête avant le détachement : sa tranche en
-        // cours finit sur l'ancien document, le nouveau partira sien
-        backgroundFill.stop();
-        // l'analyse se suspend : l'écouteur du panneau est notifié
-        // APRÈS le remplacement du texte mais AVANT l'ouverture des
-        // nouveaux documents — démarrer une passe dans cette fenêtre
-        // lexe les ANCIENS jetons dans le NOUVEAU texte (le harnais
-        // l'a épinglé au changement du fichier hors normes)
-        analysisSuspended = true;
-        syntax.detach();
-        structure.detach();
-        // l'annotateur s'éteint AVANT le remplacement : l'écouteur du
-        // panneau peut lire pendant la transaction (l'ancien annotateur
-        // découperait ses anciens jetons dans le nouveau texte — le
-        // harnais l'a épinglé). L'analyse suit : l'index, les
-        // diagnostics ET LA PASSE EN COURS de l'ancien document n'y ont
-        // plus de cours (une tranche postée qui revient trouve la
-        // passe close et s'arrête seule)
-        semantic = null;
-        symbolIndex = null;
-        diagnostics = null;
-        indexBuilder = null;
-        diagnosticsBuilder = null;
-        analysisRevision = -1;
-        lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
-        suggestionWordStart = -1;
-        // T4 : la remise à zéro transitoire (composition, poignée,
-        // fantôme, minuteries, drapeau, mot) — le document change
-        resetTransientUi();
-        // LE CHANGEMENT DE CONTEXTE (D-P4) : le document change — le
-        // gestionnaire range TOUT, la liste inscrite y vit ENTIÈRE
-        // (aucune carte ne reste sur le carreau — le popup fantôme
-        // naissait d'une liste de fermeture qui oubliait une carte :
-        // la complétion d'avant y restait vivante, invisible)
-        popups.contextLost();
-        // le document change SOUS la façade du serveur (A4) : ses
-        // réponses en vol se périment — aucune carte ne s'ouvrira du
-        // document d'avant dans le texte neuf. Les vues du serveur
-        // (surlignages, indices, plis, jetons) parlaient de l'ancien
-        // texte : elles se rangent ici — PAS à la réouverture du même
-        // (le texte n'a pas bougé, les plans cuits y restent)
-        tellDocumentChanged();
-        setServerHighlights(List.of());
-        setInlayHints(List.of());
-        setServerFoldRegions(null);
-        setServerSemantics(List.of());
-        quickActionsRevision = -1;
-        quickActions = List.of();
-        // autre document : l'histoire locale du précédent n'y désigne
-        // plus rien (les lignes d'avant parlent d'un autre texte)
-        localHistory.clear();
-        // autre document : la sélection n'y désigne plus rien, la
-        // recherche non plus
-        selection.setAnchor(-1);
-        search.forget();
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            transaction.replace(0, buffer.length(), text);
-        }
-        // le chargement n'est pas une édition à défaire : l'histoire
-        // repart vide (les unités de l'ancien texte y désigneraient
-        // des décalages sans sens dans le nouveau)
-        undoStack.clear();
-        syntax = SyntaxDocument.open(buffer, language);
-        structure = StructureDocument.open(buffer, syntax);
-        semantic = SemanticDocument.open(buffer, syntax, structure,
-                new JavaDeclarations());
-        backgroundFill = BackgroundFill.start(syntax);
-        // l'ouverture du document relance le fond : le kick ne vivait
-        // qu'au premier DESSIN — un hôte qui ouvre un texte sans trame
-        // (le harnais qui attend awaitBackgroundFill, l'activité en
-        // arrière-plan) gardait un préfixe vide pour toujours
-        ensureFill();
-        // les nouveaux documents sont ouverts : la fenêtre de
-        // suspension se referme, l'analyse repartira sur la demande
-        analysisSuspended = false;
-        // autre document : les plis de l'ancien n'y ont plus de sens
-        folds.clear();
-        rebuildFoldLayout();
-        resetFrameStats();
-        // autre langage : les plans portent des couleurs résolues, tout
-        // recuit (sans retokeniser — le nouveau document lexe à la demande)
-        odometer.invalidatePlans();
-        scrollY = 0.0f;
-        scrollX = 0.0f;
-        // T5 : UN FICHIER NEUF PART DU DÉBUT — le caret posé à 0
-        // explicitement (le clamp seul laissait le caret de l'ancien
-        // document là où il était : l'ouverture de B gardait le
-        // milieu de A)
-        selection.setAnchor(-1);
-        selection.setCaret(0);
-        caretViewport.clampCaret();
-        caretViewport.ensureCaretVisible();
-        // T3 : le clavier repart neuf (la composition de l'ancien
-        // texte n'y poursuivra pas le document neuf)
-        restartInputForNewDocument();
-        // la salve du fond attend la fin de la trame d'ouverture (le
-        // ensureFill de onDraw la relance) : le premier dessin du gros
-        // fichier ne la paie plus
-        invalidate();
+        documents.switchTo(language, text);
     }
 
     /**
@@ -7057,8 +6896,8 @@ public final class EditorView extends View {
         pairCaret = selection.caret();
         pairRevision = buffer.getRevision();
         int caret = Math.min(selection.caret(), buffer.length());
-        bracketPair = structure.pairAt(caret);
-        scopeRange = structure.scopeAt(caret);
+        bracketPair = documents.structure().pairAt(caret);
+        scopeRange = documents.structure().scopeAt(caret);
     }
 
     /**
@@ -7774,10 +7613,11 @@ public final class EditorView extends View {
      */
     private void drawBlockGuides(Canvas canvas, int first, int last,
             int count) {
-        if (structure == null) {
+        if (documents.structure() == null) {
             return;
         }
-        StructureGuides table = StructureGuides.of(buffer, syntax, structure,
+        StructureGuides table = StructureGuides.of(buffer,
+                documents.syntax(), documents.structure(),
                 first, Math.min(last, count - 1), tabColumns);
         if (table.size() == 0) {
             return;
@@ -8239,7 +8079,7 @@ public final class EditorView extends View {
 
         @Override
         public LanguageSyntax language() {
-            return language;
+            return documents.language();
         }
 
         @Override
@@ -8319,7 +8159,7 @@ public final class EditorView extends View {
 
         @Override
         public LanguageSyntax language() {
-            return language;
+            return documents.language();
         }
 
         @Override
@@ -8490,12 +8330,142 @@ public final class EditorView extends View {
         }
     }
 
+    /** L'hôte du changement de document (la chirurgie d'état y vit). */
+    private final class SwitchHost implements DocumentSwitcher.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public void reopenSameDocument() {
+            EditorView.this.reopenSameDocument();
+        }
+
+        @Override
+        public void clearChangeBars() {
+            removeCallbacks(changeRecompute);
+            changeBase = null;
+            changeStretches = List.of();
+            revertCard.close();
+        }
+
+        @Override
+        public void suspendAnalysis() {
+            analysisSuspended = true;
+        }
+
+        @Override
+        public void analysisLost() {
+            symbolIndex = null;
+            diagnostics = null;
+            indexBuilder = null;
+            diagnosticsBuilder = null;
+            analysisRevision = -1;
+            lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
+            suggestionWordStart = -1;
+        }
+
+        @Override
+        public void resetTransientUi() {
+            EditorView.this.resetTransientUi();
+        }
+
+        @Override
+        public void popupsContextLost() {
+            popups.contextLost();
+        }
+
+        @Override
+        public void tellDocumentChanged() {
+            EditorView.this.tellDocumentChanged();
+        }
+
+        @Override
+        public void clearServerViews() {
+            setServerHighlights(List.of());
+            setInlayHints(List.of());
+            setServerFoldRegions(null);
+            setServerSemantics(List.of());
+            quickActionsRevision = -1;
+            quickActions = List.of();
+        }
+
+        @Override
+        public void clearLocalHistory() {
+            localHistory.clear();
+        }
+
+        @Override
+        public void forgetSelectionAndSearch() {
+            selection.setAnchor(-1);
+            search.forget();
+        }
+
+        @Override
+        public void replaceWholeText(String text) {
+            try (TextTransaction transaction = undoStack.newTransaction()) {
+                transaction.replace(0, buffer.length(), text);
+            }
+            // le chargement n'est pas une édition à défaire : l'histoire
+            // repart vide (les unités de l'ancien texte y désigneraient
+            // des décalages sans sens dans le nouveau)
+            undoStack.clear();
+        }
+
+        @Override
+        public void resumeAnalysis() {
+            analysisSuspended = false;
+        }
+
+        @Override
+        public void clearFolds() {
+            folds.clear();
+            rebuildFoldLayout();
+        }
+
+        @Override
+        public void resetFrameStats() {
+            EditorView.this.resetFrameStats();
+        }
+
+        @Override
+        public void invalidatePlans() {
+            odometer.invalidatePlans();
+        }
+
+        @Override
+        public void resetScroll() {
+            scrollY = 0.0f;
+            scrollX = 0.0f;
+        }
+
+        @Override
+        public void moveCaretToStart() {
+            selection.setAnchor(-1);
+            selection.setCaret(0);
+            caretViewport.clampCaret();
+            caretViewport.ensureCaretVisible();
+        }
+
+        @Override
+        public void restartInput() {
+            restartInputForNewDocument();
+        }
+
+        @Override
+        public void invalidate() {
+            EditorView.this.invalidate();
+        }
+    }
+
     /** L'hôte de la vie du document (la vue y dit son état). */
     private final class SessionHost implements DocumentSession.Host {
 
         @Override
         public LanguageSyntax language() {
-            return language;
+            return documents.language();
         }
 
         @Override
@@ -8635,7 +8605,7 @@ public final class EditorView extends View {
 
         @Override
         public StructureDocument structure() {
-            return structure;
+            return documents.structure();
         }
 
         @Override
@@ -9227,7 +9197,7 @@ public final class EditorView extends View {
     private void drawTokenRange(Canvas canvas, int line, int start,
             int fromCol, int toCol, float baseline, int indentCols) {
         long engineBegin = System.nanoTime();
-        SyntaxDocument.LineTokens entry = syntax.lineTokens(line);
+        SyntaxDocument.LineTokens entry = documents.syntax().lineTokens(line);
         odometer.addEngineNanos(System.nanoTime() - engineBegin);
         int lineEnd = buffer.getLineEnd(line);
         LinePlan plan = odometer.frame(line, entry, fusionLabel(line),
@@ -9404,7 +9374,7 @@ public final class EditorView extends View {
     private void drawTokens(Canvas canvas, int line, int start, int drawEnd,
             float baseline) {
         long engineBegin = System.nanoTime();
-        SyntaxDocument.LineTokens entry = syntax.lineTokens(line);
+        SyntaxDocument.LineTokens entry = documents.syntax().lineTokens(line);
         odometer.addEngineNanos(System.nanoTime() - engineBegin);
         int lineEnd = buffer.getLineEnd(line);
         LinePlan plan = odometer.frame(line, entry, fusionLabel(line),
@@ -9475,7 +9445,8 @@ public final class EditorView extends View {
     private String fusionLabel(int line) {
         boolean served = !serverSemantics.isEmpty()
                 && servedLines.get(line);
-        int notes = semantic == null ? 0 : semantic.annotationsAt(line).size();
+        int notes = documents.semantic() == null ? 0
+                : documents.semantic().annotationsAt(line).size();
         if (!served && notes == 0) {
             return "";
         }
@@ -9502,8 +9473,8 @@ public final class EditorView extends View {
         }
         // la fusion L3 se paie par cuisson (pas par trame) : les
         // annotations de la ligne, une passe
-        List<SemanticAnnotation> notes = semantic == null
-                ? List.of() : semantic.annotationsAt(line);
+        List<SemanticAnnotation> notes = documents.semantic() == null
+                ? List.of() : documents.semantic().annotationsAt(line);
         int lineStart = buffer.getLineStart(line);
         int kept = 0;
         for (int at = 0; at < entry.tokenCount(); at++) {
@@ -11111,7 +11082,8 @@ public final class EditorView extends View {
                 && buffer.getRevision() == analysisRevision) {
             return;
         }
-        if (syntax.lexedLineCount() < syntax.lineCount()) {
+        if (documents.syntax().lexedLineCount()
+                < documents.syntax().lineCount()) {
             // le fond n'a pas fini : forcer le lexage restant ici
             // reviendrait à le payer dans la trame
             return;
@@ -11124,9 +11096,11 @@ public final class EditorView extends View {
             // une passe court déjà (ses tranches s'enchaînent seules)
             return;
         }
-        indexBuilder = new SymbolIndex.Builder(buffer, syntax, structure,
+        indexBuilder = new SymbolIndex.Builder(buffer,
+                documents.syntax(), documents.structure(),
                 new JavaDeclarations());
-        diagnosticsBuilder = new DiagnosticsDocument.Builder(buffer, syntax, structure);
+        diagnosticsBuilder = new DiagnosticsDocument.Builder(buffer,
+                documents.syntax(), documents.structure());
         analysisPendingLine = 0;
         analysisBuildRevision = buffer.getRevision();
         lastAnalysisStartNanos = now;
@@ -11141,11 +11115,12 @@ public final class EditorView extends View {
                 return;
             }
             int from = analysisPendingLine;
-            int to = Math.min(from + ANALYSIS_SLICE_LINES, syntax.lineCount());
+            int to = Math.min(from + ANALYSIS_SLICE_LINES,
+                    documents.syntax().lineCount());
             indexBuilder.addLines(from, to);
             diagnosticsBuilder.addLines(from, to);
             analysisPendingLine = to;
-            if (to < syntax.lineCount()) {
+            if (to < documents.syntax().lineCount()) {
                 postAnalysisSlice();
             } else if (buffer.getRevision() == analysisBuildRevision) {
                 // la passe est close à la révision qui l'a lancée ; une
@@ -11800,7 +11775,8 @@ public final class EditorView extends View {
         }
         int lineStart = buffer.getLineStart(line);
         int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = odometer.frame(line, syntax.lineTokens(line),
+        LinePlan plan = odometer.frame(line,
+                documents.syntax().lineTokens(line),
                 fusionLabel(line),
                 () -> buffer.getText(lineStart, lineEnd), this::bakeLine);
         String[] pieces = plan.texts();
@@ -12316,22 +12292,20 @@ public final class EditorView extends View {
 
     /** Relance le fil de fond si du travail reste (dessin, édition, ouverture). */
     private void ensureFill() {
-        backgroundFill.kick();
+        documents.kickFill();
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (backgroundFill != null && backgroundFill.stopped()) {
-            backgroundFill = BackgroundFill.start(syntax);
-        }
-        ensureFill();
+        documents.reattach();
+        documents.kickFill();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         // annulation douce : la tranche en cours finit, le fil s'arrête
-        backgroundFill.stop();
+        documents.stopFill();
         // le fil du diff s'arrête : sa publication (post) ne tirera
         // plus hors fenêtre — le handler de la vue est mort avec elle
         changeDiffExecutor.shutdownNow();
@@ -12452,7 +12426,7 @@ public final class EditorView extends View {
      * @return vrai si le préfixe est complet au retour
      */
     public boolean awaitBackgroundFill(long timeoutMillis) {
-        return backgroundFill.awaitIdle(timeoutMillis);
+        return documents.awaitFill(timeoutMillis);
     }
 
 
