@@ -161,16 +161,16 @@ public final class ReadingsIT {
     @Test
     public void composingReadsAtTheCaret() {
         arrive();
-        assertFalse("aucune composition au repos", editor.isComposing());
+        assertFalse("aucune composition au repos", editor.imeReporter().isComposing());
         InputConnection connection =
                 editor.onCreateInputConnection(new EditorInfo());
         editor.setSelection(0, 0);
         connection.setComposingText("ab", 1);
         frame();
-        assertTrue("la composition vit pendant l'écriture", editor.isComposing());
+        assertTrue("la composition vit pendant l'écriture", editor.imeReporter().isComposing());
         connection.finishComposingText();
         frame();
-        assertFalse("la composition finie ne vit plus", editor.isComposing());
+        assertFalse("la composition finie ne vit plus", editor.imeReporter().isComposing());
     }
 
     /**

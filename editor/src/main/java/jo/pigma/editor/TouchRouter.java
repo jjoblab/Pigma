@@ -207,7 +207,7 @@ final class TouchRouter {
                     || (touchedGoto && view.gotoBar.keyboardWanted())
                     || (touchedRename && view.renameBar.keyboardWanted())
                     || (touchedAiEdit && view.aiEditBar.keyboardWanted())) {
-                view.openKeyboard();
+                view.imeReporter().openKeyboard();
             }
             // le geste naît PROPRE : le tap n'a pas encore traîné
             // (la traîne y naîtra au MOVE au-delà du seuil — l'appui
@@ -429,7 +429,7 @@ final class TouchRouter {
                 // armée, il l'y re-ferait naître.
                 view.suggestionsArmed = false;
                 view.caretViewport.caretTo(view.caretViewport.offsetNearest(event.getX(), event.getY()));
-                view.clearComposing();
+                view.imeReporter().clearComposing();
                 view.touch.rememberTap(event.getX(), event.getY());
                 view.downOnInfo = false;
                 view.invalidate();
@@ -502,7 +502,7 @@ final class TouchRouter {
                         view.getWidth());
                 if (button >= 0) {
                     view.minimap.pressButton(button);
-                    view.clearComposing();
+                    view.imeReporter().clearComposing();
                     view.touch.forgetTap();
                     return;
                 }
@@ -529,7 +529,7 @@ final class TouchRouter {
                 view.scrollY = view.clampToRange(
                         view.visibleIndexOf(view.sticky.header(row)) * view.lineHeight,
                         0.0f, view.maxScroll());
-                view.clearComposing();
+                view.imeReporter().clearComposing();
                 view.touch.forgetTap();
                 view.invalidate();
             } else if (event.getX() < view.getPaddingLeft()) {
@@ -543,7 +543,7 @@ final class TouchRouter {
                         (int) ((event.getY() - view.getPaddingTop() + view.scrollY) / view.lineHeight));
                 if (event.getX() < view.columns.markersZoneRight()
                         && view.handleGutterMarkerTap(line)) {
-                    view.clearComposing();
+                    view.imeReporter().clearComposing();
                     view.touch.forgetTap();
                     return;
                 }
@@ -557,7 +557,7 @@ final class TouchRouter {
                         && event.getX() > view.columns.markersZoneRight()
                         && event.getX() < view.columns.numbersRight()) {
                     view.toggleBreakpoint(line);
-                    view.clearComposing();
+                    view.imeReporter().clearComposing();
                     view.touch.forgetTap();
                     return;
                 }
@@ -573,13 +573,13 @@ final class TouchRouter {
                             event.getY());
                     if (touched != null) {
                         view.serverMenus().openRevertCard(touched);
-                        view.clearComposing();
+                        view.imeReporter().clearComposing();
                         view.touch.forgetTap();
                         return;
                     }
                 }
                 view.toggleFoldAt(line);
-                view.clearComposing();
+                view.imeReporter().clearComposing();
             } else if (view.touch.heldLongEnough()
                     || view.touch.tappedTwice(event.getX(), event.getY(), view.touchSlop())) {
                 // l'appui long ou le double-tap : le mot sous le
@@ -597,7 +597,7 @@ final class TouchRouter {
                         && !view.serverMenus().openDiagnosticAtTap(offset)) {
                     view.selectWordAt(event.getX(), event.getY());
                 }
-                view.clearComposing();
+                view.imeReporter().clearComposing();
             } else {
                 view.requestFocus();
                 // LA PASTILLE D'ABORD (B4) : le
@@ -628,8 +628,8 @@ final class TouchRouter {
                         // pastille (elle meurt au geste qui déplace
                         // le curseur ailleurs)
                         view.offerDiagnosticBadge(offset);
-                        view.clearComposing();
-                        view.showSoftInput();
+                        view.imeReporter().clearComposing();
+                        view.imeReporter().showSoftInput();
                     }
                 }
             }
@@ -693,7 +693,7 @@ final class TouchRouter {
                 // suivra le doigt jusqu'au dépôt (l'appui long qui
                 // glisse garde sa voie : l'étendue de sélection)
                 view.requestFocus();
-                view.clearComposing();
+                view.imeReporter().clearComposing();
                 view.serverMenus().dismissInfoPopup();
                 view.touch.engageTextDrag();
             }
@@ -720,7 +720,7 @@ final class TouchRouter {
                 int line = view.lineOfVisibleIndex(
                         (int) ((event.getY() - view.getPaddingTop() + view.scrollY) / view.lineHeight));
                 view.toggleBreakpoint(line);
-                view.clearComposing();
+                view.imeReporter().clearComposing();
                 view.touch.forgetTap();
                 return;
             }
@@ -732,7 +732,7 @@ final class TouchRouter {
                 // doigt suit ensuite (le défilement n'y a pas
                 // droit non plus)
                 view.requestFocus();
-                view.clearComposing();
+                view.imeReporter().clearComposing();
                 if (!view.hasSelection()) {
                     view.selectWordAt(view.touch.startX(), view.touch.startY());
                 }
@@ -1112,7 +1112,7 @@ final class TouchRouter {
             return;
         }
         view.requestFocus();
-        view.clearComposing();
+        view.imeReporter().clearComposing();
         view.touch.holdsHandle(toStart <= toEnd ? 1 : 2,
                 toStart <= toEnd ? view.selectionEnd() : view.selectionStart(), y);
     }

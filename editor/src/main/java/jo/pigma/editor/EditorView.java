@@ -286,13 +286,13 @@ public final class EditorView extends View {
      * écoute. Un document neuf (le restartInput) l'efface : le
      * clavier redemandera s'il veut encore écouter.
      */
-    private boolean imeAnchorMonitored;
+    boolean imeAnchorMonitored;
 
     /** La matrice de l'ancre du clavier (la vue→l'écran, réutilisée). */
-    private final Matrix imeMatrix = new Matrix();
+    final Matrix imeMatrix = new Matrix();
 
     /** La position écran de la vue (la translation de l'ancre). */
-    private final int[] imeLocation = new int[2];
+    final int[] imeLocation = new int[2];
 
     /**
      * Le rapport de sélection part-il déjà en file ? La pose d'une
@@ -300,16 +300,7 @@ public final class EditorView extends View {
      * UN message par tournée de boucle (la pose de l'ancre PUIS celle
      * du curseur d'un geste ne paient qu'un rapport).
      */
-    private boolean imeReportScheduled;
-
-    /**
-     * Le rapport au clavier : la sélection, sa région
-     * candidates — et l'ancre si le monitor écoute.
-     */
-    private final Runnable imeReport = () -> {
-        imeReportScheduled = false;
-        reportImeState();
-    };
+    boolean imeReportScheduled;
 
     /** L'état de sélection — le curseur et l'ancre au paquet selection/. */
     final SelectionState selection = new SelectionState();
@@ -626,6 +617,23 @@ public final class EditorView extends View {
 
     /** CompletionEngine : le satellite du paquet. */
     final CompletionEngine completionEngine = new CompletionEngine(this);
+
+    /** ImeReporter : le satellite du paquet. */
+    final ImeReporter imeReporter = new ImeReporter(this);
+
+    /**
+     * Le rapport au clavier : la sélection, sa région
+     * candidates — et l'ancre si le monitor écoute.
+     */
+    final Runnable imeReport = () -> {
+        imeReportScheduled = false;
+        imeReporter.reportImeState();
+    };
+
+    /** L'accesseur du satellite (contract public). */
+    public ImeReporter imeReporter() {
+        return imeReporter;
+    }
 
     /** L'accesseur du satellite (contract public). */
     public CompletionEngine completionEngine() {
@@ -1339,7 +1347,7 @@ public final class EditorView extends View {
      * bouge se dit — sélection, région candidates, ancre au monitor.
      */
     private final SelectionState.Listener imeReportListener =
-            (caret, anchor) -> scheduleImeReport();
+            (caret, anchor) -> imeReporter.scheduleImeReport();
 
     private final TextListener modelListener = new TextListener() {
         @Override
@@ -1357,7 +1365,7 @@ public final class EditorView extends View {
             // du clavier se DÉCALE aux éditions externes (le correctif
             // LSP, le fantôme, le remplacement) — l'IME ne remplace
             // plus une plage périmée
-            shiftComposing(start, removedLength, insertedLength);
+            imeReporter.shiftComposing(start, removedLength, insertedLength);
             caretViewport.clampCaret();
             shiftFolds(start);
             caretViewport.ensureCaretVisible();
@@ -1410,57 +1418,6 @@ public final class EditorView extends View {
             invalidate();
         }
     };
-
-    /**
-     * La région de composition se DÉCALE aux éditions (la
-     * la facture IME de la référence) : l'arithmétique du suivi
-     * découplé — un indice DANS la plage remplacée se calle à sa
-     * tête, un indice APRÈS suit le delta, un indice AVANT demeure.
-     * L'IME qui remplace SA propre composition repose sa région
-     * juste après (setComposingText) : l'état transitoire y est
-     * sans conséquence. Une région vidée par l'édition meurt.
-     */
-    private void shiftComposing(int start, int removedLength,
-            int insertedLength) {
-        if (composingStart < 0) {
-            return;
-        }
-        int from = shiftComposingIndex(composingStart, start,
-                removedLength, insertedLength);
-        int to = shiftComposingIndex(composingEnd, start,
-                removedLength, insertedLength);
-        if (from >= to) {
-            // la région a été vidée par l'édition : la composition
-            // meurt (l'IME la reposera s'il en veut une neuve)
-            clearComposing();
-            return;
-        }
-        composingStart = from;
-        composingEnd = to;
-        // la région décalée se dit au clavier : la
-        // composition a suivi l'édition, ses bornes ont bougé
-        scheduleImeReport();
-    }
-
-    /**
-     * Le décalage d'un indice de composition (le miroir de
-     * shiftOnInsert/shiftOnDelete de la référence : tête de plage
-     * pour l'indice interne, delta pour l'indice aval, rien pour
-     * l'amont).
-     */
-    private static int shiftComposingIndex(int index, int start,
-            int removedLength, int insertedLength) {
-        int shifted = index;
-        if (shifted >= start + removedLength) {
-            shifted -= removedLength;
-        } else if (shifted > start) {
-            shifted = start;
-        }
-        if (shifted >= start) {
-            shifted += insertedLength;
-        }
-        return shifted;
-    }
 
     public EditorView(Context context) {
         super(context);
@@ -2638,7 +2595,7 @@ public final class EditorView extends View {
      * popup d'info) n'y figure pas.
      */
     void resetTransientUi() {
-        clearComposing();
+        imeReporter.clearComposing();
         touch.releaseHandle();
         completionEngine.dismissGhost();
         removeCallbacks(completionIdleClose);
@@ -2649,30 +2606,6 @@ public final class EditorView extends View {
         suggestionsArmed = false;
         suggestionWordStart = -1;
         suggestionController.forgetPendingDocumentation();
-    }
-
-    /**
-     * Le clavier repart NEUF au changement de document (T3 du prompt
-     * onglets) : la composition et les suggestions du clavier
-     * poursuivaient le nouveau document avec des offsets qui ne lui
-     * correspondaient pas — {@code restartInput} lui redemande une
-     * connexion fraîche (si la vue est attachée et porte le focus).
-     */
-    void restartInputForNewDocument() {
-        // le monitor du clavier flottant ne survit pas à la connexion
-        // neuve : le clavier redemandera s'il veut
-        // encore écouter l'ancre
-        imeAnchorMonitored = false;
-        imeReportScheduled = false;
-        if (isAttachedToWindow() && hasFocus()) {
-            android.view.inputmethod.InputMethodManager imm =
-                    (android.view.inputmethod.InputMethodManager)
-                            getContext().getSystemService(
-                                    android.content.Context.INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.restartInput(this);
-            }
-        }
     }
 
     /**
@@ -2690,7 +2623,7 @@ public final class EditorView extends View {
         // minuteries, drapeau, mot) — le document se ROUVRE
         resetTransientUi();
         // T3 : le clavier repart neuf
-        restartInputForNewDocument();
+        imeReporter.restartInputForNewDocument();
         // le document se ROUVRE : le contexte se perd — le
         // gestionnaire range TOUT (la popup d'info d'avant, la carte
         // d'usages ancrée au caret d'avant — le fantôme y mourait)
@@ -2869,8 +2802,8 @@ public final class EditorView extends View {
         // JAMAIS le document défait avec des offsets morts — la
         // composition se range, la connexion repart NEUVE (le
         // même relevé que la référence : notifyIMEExternalCursorChange)
-        clearComposing();
-        restartInputForNewDocument();
+        imeReporter.clearComposing();
+        imeReporter.restartInputForNewDocument();
     }
 
     /**
@@ -2882,8 +2815,8 @@ public final class EditorView extends View {
         undoStack.redo();
         // LA COMPOSITION MEURT AU RÉTABLISSEMENT : la
         // même hygiène que l'annulation — le clavier repart neuf
-        clearComposing();
-        restartInputForNewDocument();
+        imeReporter.clearComposing();
+        imeReporter.restartInputForNewDocument();
     }
 
     /**
@@ -4712,18 +4645,6 @@ public final class EditorView extends View {
      * révision courante (un souligné périmé serait mal placé).
      */
 
-    /**
-     * La composition IME vit-elle au caret ? L'hôte la distingue du
-     * texte fantôme sans creuser (la demande P3 du filet : « Ghost
-     * text à travers la couture IME » — le fantôme se lit par
-     * {@link #ghostText()}).
-     *
-     * @return vrai pendant la composition du clavier
-     */
-    public boolean isComposing() {
-        return composingStart >= 0;
-    }
-
     /** « non déposé » — le récit d'une ligne sans ligne sous elle (la localisation de l'hôte peut le poser). */
     String blameUncommittedWord = "non déposé";
 
@@ -5200,160 +5121,6 @@ public final class EditorView extends View {
     }
 
     /** Déplace le curseur d'un caractère (les flèches du clavier). */
-
-    /** Déplace le curseur d'une ligne, colonne conservée au plus près. */
-
-    void clearComposing() {
-        if (composingStart < 0) {
-            return;
-        }
-        composingStart = -1;
-        composingEnd = -1;
-        // la région candidates morte se dit au clavier :
-        // le clavier relit sa région vide (−1, −1)
-        scheduleImeReport();
-        invalidate();
-    }
-
-    void showSoftInput() {
-        InputMethodManager manager =
-                (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (manager != null) {
-            manager.showSoftInput(this, 0);
-        }
-    }
-
-    /**
-     * LE RAPPORT DE SÉLECTION AU CLAVIER (la facture IME
-     * de la référence — sora y appelle {@code updateSelection} à
-     * chaque mouvement, CodeEditor.java:4594-4612) : l'éditeur ne
-     * l'envoyait JAMAIS — le clavier vivait sourd sur la sélection et
-     * la région candidates (l'état que Gboard y lit pour surligner son
-     * mot). Le rapport part en fin de message (la pose de l'ancre puis
-     * celle du curseur d'un seul geste n'en paient qu'un) : le clavier
-     * y lit la sélection, la région de composition en candidates, et
-     * l'ancre du curseur s'il écoute au monitor.
-     */
-    private void reportImeState() {
-        InputMethodManager manager = imeManager();
-        if (manager == null) {
-            return;
-        }
-        int length = buffer.length();
-        int from = clampToRange(selection.start(), 0, length);
-        int to = clampToRange(selection.end(), 0, length);
-        // la région candidates : la composition vivante (−1 : aucune)
-        boolean composing = composingStart >= 0
-                && composingEnd > composingStart && composingEnd <= length;
-        manager.updateSelection(this, from, to,
-                composing ? composingStart : -1,
-                composing ? composingEnd : -1);
-        if (imeAnchorMonitored) {
-            reportImeAnchor(manager);
-        }
-    }
-
-    /**
-     * Le rapport se file (un par tournée de boucle — le geste qui pose
-     * deux bornes n'en paie qu'un).
-     */
-    void scheduleImeReport() {
-        if (imeReportScheduled) {
-            return;
-        }
-        imeReportScheduled = true;
-        if (!post(imeReport)) {
-            // la vue détachée ne parle à personne : le drapeau se rend
-            imeReportScheduled = false;
-        }
-    }
-
-    /**
-     * L'ANCRE DU CURSEUR AU CLAVIER FLOTTANT : la
-     * matrice écran, la plage de sélection, le texte en composition,
-     * le repère d'insertion — le miroir de {@code updateCursorAnchor}
-     * de la référence (CodeEditor.java:1912-1949), le panneau flottant
-     * du clavier s'y accroche.
-     */
-    private void reportImeAnchor(InputMethodManager manager) {
-        if (!isAttachedToWindow()) {
-            return;
-        }
-        int length = buffer.length();
-        int caret = clampToRange(selection.caret(), 0, length);
-        int line = buffer.lineOfOffset(caret);
-        int column = caret - buffer.getLineStart(line);
-        CursorAnchorInfo.Builder builder = new CursorAnchorInfo.Builder();
-        imeMatrix.set(getMatrix());
-        getLocationOnScreen(imeLocation);
-        imeMatrix.postTranslate(imeLocation[0], imeLocation[1]);
-        builder.setMatrix(imeMatrix);
-        builder.setSelectionRange(clampToRange(selection.start(), 0, length),
-                clampToRange(selection.end(), 0, length));
-        if (composingStart >= 0 && composingEnd > composingStart
-                && composingEnd <= length) {
-            try {
-                builder.setComposingText(composingStart,
-                        buffer.getText(composingStart, composingEnd));
-            } catch (IndexOutOfBoundsException stale) {
-                // la région périmée d'un entre-deux : le repère part seul
-            }
-        }
-        // le repère d'insertion : la colonne du curseur à la chasse, la
-        // ligne du haut de la rangée — la visibilité dit si le repère
-        // vit à l'écran (hors fenêtre ou hors colonne : invisible)
-        float x = getPaddingLeft() + column * charWidth - scrollX;
-        float top = getPaddingTop() + visibleIndexOf(line) * lineHeight
-                - scrollY;
-        float baseline = top - fontMetrics.top;
-        float bottom = baseline + fontMetrics.bottom;
-        boolean visible = x >= 0 && x <= getWidth()
-                && line >= firstVisibleLine() && line <= lastVisibleLine()
-                && !folds.isFolded(line) && !isHidden(line);
-        x = clampToRange(x, 0, getWidth());
-        builder.setInsertionMarkerLocation(x, top, baseline, bottom,
-                visible ? CursorAnchorInfo.FLAG_HAS_VISIBLE_REGION
-                        : CursorAnchorInfo.FLAG_HAS_INVISIBLE_REGION);
-        manager.updateCursorAnchorInfo(this, builder.build());
-    }
-
-    /**
-     * LA DEMANDE DU CLAVIER FLOTTANT : le mode dit si
-     * l'ancre vit au mouvement (monitor) ou ne veut qu'un relevé — le
-     * relevé part ici, le monitor l'inscrit pour tous les rapports à
-     * venir.
-     *
-     * @param mode le mode demandé (les drapeaux de InputConnection)
-     * @return vrai (la demande se sert)
-     */
-    boolean reportCursorAnchor(int mode) {
-        imeAnchorMonitored =
-                (mode & InputConnection.CURSOR_UPDATE_MONITOR) != 0;
-        InputMethodManager manager = imeManager();
-        if (manager != null) {
-            reportImeAnchor(manager);
-        }
-        return true;
-    }
-
-    /** Le gestionnaire du clavier (null : aucun service). */
-    private InputMethodManager imeManager() {
-        return (InputMethodManager) getContext().getSystemService(
-                Context.INPUT_METHOD_SERVICE);
-    }
-
-    /**
-     * Le clavier se lève pour la carte ouverte : la carte ne prend
-     * jamais le focus — la vue le prend pour elle, le clavier
-     * logiciel se montre, et le contrat d'entrée route les frappes
-     * vers la carte (le champ visé s'y voit actif). L'hôte peut y
-     * passer aussi : la carte EST le clavier de l'éditeur, le temps
-     * qu'elle vit.
-     */
-    public void openKeyboard() {
-        requestFocus();
-        showSoftInput();
-    }
 
     private static int clampToRange(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));

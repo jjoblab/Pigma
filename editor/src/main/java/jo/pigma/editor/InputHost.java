@@ -37,18 +37,18 @@ final class InputHost implements InputBridge.Host {
         // la région candidates se dit au clavier —
         // la pose de l'ancre et celle de la fin ne paient qu'un
         // rapport (le message se déduit)
-        view.scheduleImeReport();
+        view.imeReporter().scheduleImeReport();
     }
 
     @Override
     public void setComposingEnd(int end) {
         view.composingEnd = end;
-        view.scheduleImeReport();
+        view.imeReporter().scheduleImeReport();
     }
 
     @Override
     public boolean reportCursorAnchor(int mode) {
-        return view.reportCursorAnchor(mode);
+        return view.imeReporter().reportCursorAnchor(mode);
     }
 
     @Override
@@ -116,7 +116,7 @@ final class InputHost implements InputBridge.Host {
 
     @Override
     public void clearComposing() {
-        view.clearComposing();
+        view.imeReporter().clearComposing();
     }
 
     @Override

@@ -134,7 +134,7 @@ final class SwitchHost implements DocumentSwitcher.Host {
 
     @Override
     public void restartInput() {
-        view.restartInputForNewDocument();
+        view.imeReporter().restartInputForNewDocument();
     }
 
     @Override

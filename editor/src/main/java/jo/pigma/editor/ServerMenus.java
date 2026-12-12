@@ -685,7 +685,7 @@ public final class ServerMenus {
         // frappe — le clavier logiciel se montre dès l'ouverture, sinon
         // le doigt qui vise le champ ne lève jamais rien (la carte ne
         // prend jamais le focus elle-même : le clavier reste à l'éditeur)
-        view.openKeyboard();
+        view.imeReporter().openKeyboard();
         view.invalidate();
     }
 
@@ -726,7 +726,7 @@ public final class ServerMenus {
         view.popups.shown(view.gotoBar);
         // la carte naît clavier levé : les chiffres attendent une
         // frappe — même règle que la recherche
-        view.openKeyboard();
+        view.imeReporter().openKeyboard();
         view.invalidate();
     }
 
@@ -763,7 +763,7 @@ public final class ServerMenus {
         // L'EXCLUSION MUTUELLE : la carte qui ouvre devient LA carte
         // active — toute carte flottante ou à champ vivante se range
         view.popups.shown(view.renameBar);
-        view.openKeyboard();
+        view.imeReporter().openKeyboard();
         view.invalidate();
     }
 
@@ -800,7 +800,7 @@ public final class ServerMenus {
         view.popups.shown(view.aiEditBar);
         // la barre naît clavier levé : l'instruction attend une
         // frappe — même règle que la recherche
-        view.openKeyboard();
+        view.imeReporter().openKeyboard();
         view.invalidate();
     }
 

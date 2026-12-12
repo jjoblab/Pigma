@@ -121,7 +121,7 @@ final class EditHost implements EditCommands.Host {
 
     @Override
     public void clearComposing() {
-        view.clearComposing();
+        view.imeReporter().clearComposing();
     }
 
     @Override
