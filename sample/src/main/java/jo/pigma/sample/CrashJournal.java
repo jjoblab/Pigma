@@ -56,7 +56,7 @@ public final class CrashJournal {
      *
      * @param storage le répertoire du stockage interne, jamais null
      */
-    static void install(File storage) {
+    public static void install(File storage) {
         // le répertoire du journal se crée à l'installation (un
         // stockage interne absent au premier lancement, un répertoire
         // temporaire recyclé : l'écriture du plantage n'échoue pas
@@ -92,7 +92,7 @@ public final class CrashJournal {
      *
      * @return le nom de la section, jamais null
      */
-    static String currentSection() {
+    public static String currentSection() {
         return currentSection;
     }
 
@@ -105,7 +105,7 @@ public final class CrashJournal {
      * @param storage le répertoire du stockage interne, jamais null
      * @return les plantages, liste vide si le journal est vide
      */
-    static List<String> pendingCrashes(File storage) {
+    public static List<String> pendingCrashes(File storage) {
         File file = journalFile(storage);
         if (!file.isFile()) {
             return List.of();
@@ -148,7 +148,7 @@ public final class CrashJournal {
      *
      * @param storage le répertoire du stockage interne, jamais null
      */
-    static void clear(File storage) {
+    public static void clear(File storage) {
         File file = journalFile(storage);
         if (file.isFile() && !file.delete()) {
             file.deleteOnExit();
