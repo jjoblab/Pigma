@@ -154,6 +154,12 @@ public final class EditorView extends View {
     /** Colonnes au-delà desquelles le dessin d'une ligne s'arrête. */
     private static final int MAX_DRAWN_COLUMNS = 10_000;
 
+    /** Le journal du garde de langue null (chantier 160) : une ligne
+     * en tout, jamais la tempête. */
+    private static final java.util.concurrent.atomic.AtomicBoolean
+            unarmedLanguageLogged =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     /** L'agrandissement de la loupe (la colonne exacte se lit au doigt). */
     private static final float LOUPE_SCALE = 2.0f;
 
@@ -2869,14 +2875,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * Change de langage : le texte est remplacé (une transaction, donc
-     * annulable) et un nouveau document de coloration s'ouvre — le
-     * haut du document s'affiche, le remplissage repart.
-     *
-     * @param language descripteur du langage, jamais {@code null}
-     * @param text     texte de démonstration, jamais {@code null}
-     */
-    /**
      * OUVRE UN DOCUMENT D'UN SEUL TRAIT (la demande du terrain :
      * « trop de méthodes dans le sample qui devraient être dans
      * l'éditeur — l'intégration doit être facile ») : le langage et
@@ -2887,14 +2885,25 @@ public final class EditorView extends View {
      * s'enregistre aux FICHIERS RÉCENTS (la carte des récents y le
      * rouvre au doigt — le porteur dit comment).
      *
-     * @param language     le langage du document, jamais null
-     * @param text         le texte du document
+     * @param language     le langage du document, {@code null} toléré (la
+     *                     famille neutre le remplace — le chantier 160)
+     * @param text         le texte du document, {@code null} toléré (vide)
      * @param documentName le nom du document (l'étiquette du récent)
      * @param reopen       la réouverture du document (le récent y
      *                     part), null pour nul récent
      */
     public void openDocument(LanguageSyntax language, String text,
             String documentName, Runnable reopen) {
+        // LA FRONTIÈRE DE LA RÉFÉRENCE (chantier 160, le terrain du
+        // jour trois : « l'ouverture d'un type de fichier non supporté
+        // crashe l'application ») : la langue null et le texte null
+        // deviennent la famille neutre et le texte vide — JAMAIS une
+        // NPE (openDocument(null, …) tuait sur language.name() à la
+        // ligne suivante, setLanguage(null, …) mourait plus loin au
+        // requireNonNull du SyntaxDocument). Le garde vit AU TRAIT
+        // D'ENTRÉE, pas dans la javadoc.
+        language = language != null ? language : Languages.PLAIN;
+        text = text != null ? text : "";
         setLanguage(language, text);
         snippetRegistry().clear();
         for (SnippetRegistry.Snippet snippet
@@ -2907,7 +2916,40 @@ public final class EditorView extends View {
         }
     }
 
+    /**
+     * Change de langage : le texte est remplacé (une transaction, donc
+     * annulable) et un nouveau document de coloration s'ouvre — le
+     * haut du document s'affiche, le remplissage repart.
+     *
+     * <p>LA FRONTIÈRE (chantier 160) : une langue {@code null} sert la
+     * famille neutre ({@link Languages#PLAIN}) et un texte {@code null}
+     * devient vide — l'ouverture d'un document inconnu ne crashe
+     * JAMAIS l'atelier (la recette de la référence : la langue null
+     * devient l'EmptyLanguage à la frontière, jamais la NPE au cœur
+     * du moteur).</p>
+     *
+     * @param language descripteur du langage, {@code null} toléré (la
+     *                 famille neutre le remplace)
+     * @param text     texte du document, {@code null} toléré (vide)
+     */
     public void setLanguage(LanguageSyntax language, String text) {
+        // LA FRONTIÈRE DE LA RÉFÉRENCE (chantier 160) : un hôte qui
+        // résout mal sa langue (extension inconnue, lecteur qui rend
+        // null) ne crashe plus l'atelier — la famille neutre sert le
+        // document, le journal le dit UNE fois (la leçon de sora : la
+        // langue null devient l'EmptyLanguage à la frontière, jamais
+        // une NPE au cœur du moteur).
+        if (language == null) {
+            language = Languages.PLAIN;
+            if (unarmedLanguageLogged.compareAndSet(false, true)) {
+                android.util.Log.w("PigmaEditor",
+                        "setLanguage(null) : la famille neutre sert le "
+                                + "document (le garde du chantier 160)");
+            }
+        }
+        if (text == null) {
+            text = "";
+        }
         // le même texte au même langage : le document ouvert EST déjà
         // exact — le re-ouvrir ne doit ni relancer le fond ni recuire
         // les plans. Le relevé 15 l'impose : sept réouvertures du même

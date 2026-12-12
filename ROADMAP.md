@@ -138,6 +138,26 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 (jour trois) — chantier 160 fermé : LA FRONTIÈRE DU
+  LANGAGE (le terrain du jour trois : « lorsque j'ouvre d'autres
+  types de fichiers que ceux supportés par Pigma ça crash — testé
+  avec joide, l'application a crashé — Sora editor gère cela
+  mieux », l'analyse croisée `rapport-sora-vs-pigma.md`) : la langue
+  NULL devient la famille NEUTRE (`setLanguage`/`openDocument`
+  gardés, JAMAIS la NPE du `requireNonNull` — `byFileName` ne rend
+  plus null : l'inconnu sert PLAIN, la recette EmptyLanguage de la
+  référence) ; LA LECTURE BORNÉE du sample (plafond 2 Mo refusé
+  AVANT l'octet lu, reniflement binaire — un NUL dans l'en-tête
+  refuse le mojibake, l'UTF-16 aux octets nuls légitimes jamais
+  refusé, l'inconnu « Texte » — plus jamais Java par défaut) ;
+  L'HÔTE suit (joide : le miroir du plafond et du reniflement dans
+  `readFile` — la faillure propre, le message lisible, l'état net).
+  Preuves : `ByFileNameFallbackTest` (3 — l'inconnu neutre, les
+  connus connus, jamais null sur le spectre), `UnsupportedFileIT`
+  (5 — le png décodé s'ouvre et se dessine, la ligne géante de
+  300 000 colonnes, la langue null, les contrôles, la frappe dans
+  le binaire), `DocumentStoreTest` (3 neufs — binaire refusé au
+  message lisible, gros refusé avant l'octet, UTF-16 jamais refusé).
 - 2026-12-12 (jour deux) — chantier 158 fermé : LA RELÈVE DU CLAVIER ET
   LA FACTURE EXACTE (le terrain de retour de JoIDE : « le curseur ne
   clignote pas… plus long que le petit rectangle des {} », « les

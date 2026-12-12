@@ -625,9 +625,18 @@ public final class Languages {
      * sert le C avant le C++, « mjs » le JavaScript avant que « mts »
      * ne serve le TypeScript.
      *
+     * <p>LA FRONTIÈRE (chantier 160, le terrain du jour trois : «
+     * l'ouverture d'un type de fichier non supporté crashe ») : une
+     * extension inconnue sert la famille NEUTRE ({@link #PLAIN}),
+     * JAMAIS {@code null} — la recette de la référence (sora-editor :
+     * la langue introuvable devient l'EmptyLanguage, le fichier
+     * s'ouvre sans couleur plutôt que de tuer l'application). Un
+     * hôte qui veut DISTINGUER l'inconnu teste
+     * {@code byFileName(name) == PLAIN} ou tient sa propre table.</p>
+     *
      * @param fileName nom de fichier, jamais {@code null}
-     * @return le descripteur, ou {@code null} si aucun ne sert cette
-     *         extension
+     * @return le descripteur du langage, {@link #PLAIN} si aucun ne
+     *         sert cette extension — jamais {@code null}
      */
     public static LanguageSyntax byFileName(String fileName) {
         String name = fileName.toLowerCase(Locale.ROOT);
@@ -641,6 +650,6 @@ public final class Languages {
                 return candidate;
             }
         }
-        return null;
+        return PLAIN;
     }
 }
