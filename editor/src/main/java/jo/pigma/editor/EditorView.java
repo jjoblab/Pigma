@@ -38,6 +38,7 @@ import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.render.GutterPainter;
 import jo.pigma.editor.internal.render.LayersPainter;
+import jo.pigma.editor.internal.render.TextBodyPainter;
 import jo.pigma.editor.internal.render.OverlayPainter;
 import jo.pigma.editor.internal.view.CaretAndViewport;
 import jo.pigma.editor.internal.edit.EditCommands;
@@ -139,7 +140,7 @@ import jo.pigma.syntax.SyntaxTheme;
  * révision observée du moteur n'a pas bougé — une frappe entre deux
  * tranches annule la tranche, jamais le document. Changer de thème ne
  * retokenise rien : la résolution des couleurs se fait à la cuisson
- * du plan. Le dessin d'une ligne s'arrête à {@value #MAX_DRAWN_COLUMNS}
+ * du plan. Le dessin d'une ligne s'arrête au plafond de colonnes
  * colonnes, une ligne monstre (hors plafond moteur) s'affiche en
  * texte brut. Les plans de rendu passent par un cache (validité par
  * identité d'entrée, partage par contenu pour les lignes identiques)
@@ -152,9 +153,6 @@ public final class EditorView extends View {
     private static final String INITIAL_TEXT = "";
 
     private static final int CARET_COLOR = 0xFF2962FF;
-
-    /** Colonnes au-delà desquelles le dessin d'une ligne s'arrête. */
-    private static final int MAX_DRAWN_COLUMNS = 10_000;
 
     /** L'agrandissement de la loupe (la colonne exacte se lit au doigt). */
     private static final float LOUPE_SCALE = 2.0f;
@@ -389,6 +387,10 @@ public final class EditorView extends View {
     private final LayersPainter layers =
             new LayersPainter(new LayersHost(), overlayPainter,
                     CARET_COLOR, dp(1));
+
+    /** Le corps du texte (jetons, chips, ligatures, coupe du soft
+     * wrap, placeholder, inlay, composition, cuisson des plans). */
+    private TextBodyPainter body;
 
     /** Le curseur et la fenêtre (les déplacements et les conversions). */
     private final CaretAndViewport caretViewport =
@@ -1239,12 +1241,6 @@ public final class EditorView extends View {
     private final Paint loupeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
-     * L'encre des indices du serveur (l'étiquette au bout de la ligne
-     * — le texte n'en bouge pas, l'encre secondaire la dessine).
-     */
-    private final Paint inlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    /**
      * Les âmes ondulées des diagnostics (§3.3 du rapport) : le
      * pinceau du trait sinueux — une demi-période par glyphe, la
      * corde vit sous la ligne de base.
@@ -1279,38 +1275,6 @@ public final class EditorView extends View {
 
     /** La glissade vit-elle ? */
     private boolean gliding;
-
-    // ── LA FENÊTRE DE LIGNE CACHÉE : les passes
-    // « chips de couleur » et « ligatures » relisaient la ligne au
-    // tampon à CHAQUE trame (buffer.getText COPIE — ~60 String par
-    // trame sur un document visible) : la fenêtre vit CACHÉE PAR
-    // RÉVISION — une copie par ligne par révision du texte, plus
-    // jamais par trame.
-    private CharSequence[] windowTexts = new CharSequence[0];
-    private int windowTextRevision = -1;
-
-    /**
-     * La fenêtre d'une ligne (ses 512 premières colonnes), cachée
-     * par révision : chips et ligatures y lisent le MÊME texte —
-     * une copie par ligne et par révision (la leçon de la
-     * référence : zéro allocation au chemin chaud du dessin).
-     */
-    private CharSequence lineWindow(int line) {
-        int revision = buffer.getRevision();
-        int count = buffer.getLineCount();
-        if (windowTextRevision != revision || windowTexts.length < count) {
-            windowTexts = new CharSequence[count];
-            windowTextRevision = revision;
-        }
-        CharSequence cached = windowTexts[line];
-        if (cached == null) {
-            int start = buffer.getLineStart(line);
-            int length = Math.min(buffer.getLineEnd(line) - start, 512);
-            cached = buffer.getText(start, start + length);
-            windowTexts[line] = cached;
-        }
-        return cached;
-    }
 
     /** Les lignes SERVIES par un jeton du serveur :
      * l'étiquette de fusion la lisait en balayant TOUS les jetons
@@ -1521,6 +1485,7 @@ public final class EditorView extends View {
         painter = new Painter(dp(1));
         textPaint = painter.textPaint();
         painter.applyTheme(theme.defaultColor());
+        body = new TextBodyPainter(new BodyHost(), painter, odometer);
         // LE CHERCHEUR (le composant du découpage — R1) : la vue y
         // branche le texte, le curseur et l'aller-à (la teinte et les
         // remplacements y lisent le chercheur directement)
@@ -1724,7 +1689,6 @@ public final class EditorView extends View {
         loupeBorder.setStyle(Paint.Style.STROKE);
         loupeBorder.setStrokeWidth(dp(1));
         loupeBorder.setColor(0xFF1B6FE0);
-        inlayPaint.setColor(0xFF8A8A93);
     }
 
     /**
@@ -1920,7 +1884,7 @@ public final class EditorView extends View {
         // le peintre suit le corps (le pinceau partagé y gagne sa
         // taille, le placeholder la sienne, le fantôme la sienne)
         painter.applyTextSize(clamped);
-        inlayPaint.setTextSize(clamped * 0.85f);
+        body.applyInlayTextSize(clamped);
         ghostPaint.setTextSize(clamped);
         // la gouttière suit le zoom : les numéros s'agrandissent au
         // pincement comme le corps (le facteur porte le corps courant
@@ -6385,7 +6349,7 @@ public final class EditorView extends View {
             boolean foldedHere = folds.isFolded(line);
             int drawEnd = end;
             if (foldedHere) {
-                int cut = lastOpenerColumn(
+                int cut = TextBodyPainter.lastOpenerColumn(
                         buffer.getText(start, end).toString());
                 if (cut >= 0) {
                     drawEnd = Math.max(start, start + cut);
@@ -6400,10 +6364,10 @@ public final class EditorView extends View {
                     // coupe du pli s'y respire aussi (les chips
                     // au-delà de l'ouvrant ne vivent plus, le
                     // placeholder les remplace)
-                    drawColorChips(canvas, line, drawEnd, baseline);
-                    drawTokens(canvas, line, start, drawEnd, baseline);
+                    body.drawColorChips(canvas, line, drawEnd, baseline);
+                    body.drawTokens(canvas, line, start, drawEnd, baseline);
                 } else {
-                    drawWrappedLine(canvas, line, start, drawEnd, baseline,
+                    body.drawWrappedLine(canvas, line, start, drawEnd, baseline,
                             drawEnd == end ? rows : 1);
                 }
             }
@@ -6413,11 +6377,11 @@ public final class EditorView extends View {
             // pour un commentaire, « ... » pour les imports) : la
             // nature du pli se lit au premier caractère de l'en-tête
             if (folds.isFolded(line)) {
-                drawFoldPlaceholder(canvas, line, baseline);
+                body.drawFoldPlaceholder(canvas, line, baseline);
             }
-            drawInlayHint(canvas, line, drawEnd, baseline);
+            body.drawInlayHint(canvas, line, drawEnd, baseline);
             if (composingStart >= 0 && rows <= 1) {
-                drawComposeUnderline(canvas, line, start, drawEnd, baseline);
+                body.drawComposeUnderline(canvas, line, start, drawEnd, baseline);
             }
         }
         layers.drawStructure(canvas, first, last, count);
@@ -6913,7 +6877,7 @@ public final class EditorView extends View {
             int end = buffer.getLineEnd(line);
             if (end > start) {
                 float rowPush = row == sticky.count() - 1 ? push : 0.0f;
-                drawTokens(canvas, line, start, end,
+                body.drawTokens(canvas, line, start, end,
                         stickyBaseline(row) + rowPush);
             }
         }
@@ -7138,44 +7102,6 @@ public final class EditorView extends View {
      */
     public List<LspSemanticToken> serverSemantics() {
         return serverSemantics;
-    }
-
-    /**
-     * L'indice du serveur sur une ligne (le protocole inlayHint) :
-     * l'étiquette se dessine au bout du contenu de la ligne, l'encre
-     * secondaire — le texte n'en bouge pas ; sans place à l'écran,
-     * l'indice se tait.
-     *
-     * @param canvas   le canevas de la vue
-     * @param line     la ligne visible courante
-     * @param drawEnd  la coupe du pli (offset de fin révélée)
-     * @param baseline la ligne de base de la ligne
-     */
-    private void drawInlayHint(Canvas canvas, int line, int drawEnd,
-            float baseline) {
-        if (inlayHints.isEmpty()) {
-            return;
-        }
-        // la coupe du pli borne l'indice : l'indication au-delà de
-        // l'ouvrant ne vit plus (le placeholder y naît)
-        int revealCols = Math.min(drawEnd, buffer.getLineEnd(line))
-                - buffer.getLineStart(line);
-        for (LspInlayHint hint : inlayHints) {
-            if (hint.position().line() != line) {
-                continue;
-            }
-            int start = buffer.getLineStart(line);
-            int end = buffer.getLineEnd(line);
-            int column = Math.max(0, Math.min(hint.position().character(), end - start));
-            if (column >= revealCols) {
-                return;
-            }
-            float x = getPaddingLeft() + column * charWidth + dp(6);
-            if (x + inlayPaint.measureText(hint.label()) < getWidth() - getPaddingRight()) {
-                canvas.drawText(hint.label(), x, baseline, inlayPaint);
-            }
-            return;
-        }
     }
 
     /**
@@ -8661,6 +8587,95 @@ public final class EditorView extends View {
         }
     }
 
+    /** L'hôte du corps du texte (l'état y se lit au moment de peindre). */
+    private final class BodyHost implements TextBodyPainter.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public SyntaxDocument syntaxDocument() {
+            return documents.syntax();
+        }
+
+        @Override
+        public SemanticDocument semanticDocument() {
+            return documents.semantic();
+        }
+
+        @Override
+        public List<LspSemanticToken> serverSemantics() {
+            return serverSemantics;
+        }
+
+        @Override
+        public java.util.BitSet servedLines() {
+            return servedLines;
+        }
+
+        @Override
+        public List<LspInlayHint> inlayHints() {
+            return inlayHints;
+        }
+
+        @Override
+        public SyntaxTheme theme() {
+            return theme;
+        }
+
+        @Override
+        public int composingStart() {
+            return composingStart;
+        }
+
+        @Override
+        public int composingEnd() {
+            return composingEnd;
+        }
+
+        @Override
+        public float charWidth() {
+            return charWidth;
+        }
+
+        @Override
+        public float lineHeight() {
+            return lineHeight;
+        }
+
+        @Override
+        public float paddingLeft() {
+            return getPaddingLeft();
+        }
+
+        @Override
+        public float paddingRight() {
+            return getPaddingRight();
+        }
+
+        @Override
+        public int viewWidth() {
+            return getWidth();
+        }
+
+        @Override
+        public float dp(int units) {
+            return EditorView.this.dp(units);
+        }
+
+        @Override
+        public int wrapRowStartColumn(int line, int row) {
+            return wrapModel.rowStartColumn(line, row);
+        }
+
+        @Override
+        public int foldEndLine(int line) {
+            return foldBounds.foldEndLine(line);
+        }
+    }
+
     private final class OverlayHost implements OverlayPainter.Host {
 
         @Override
@@ -8995,63 +9010,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * La TRANCHE du plan d'une ligne entre deux colonnes (le rendu du
-     * soft wrap : la rangée y dessine SES colonnes du plan cuit, le
-     * décalage d'indent y pose la suite au premier caractère non
-     * blanc de la ligne) — le peintre y rend la tranche, la vue
-     * tranche les bornes.
-     */
-    private void drawTokenRange(Canvas canvas, int line, int start,
-            int fromCol, int toCol, float baseline, int indentCols) {
-        long engineBegin = System.nanoTime();
-        SyntaxDocument.LineTokens entry = documents.syntax().lineTokens(line);
-        odometer.addEngineNanos(System.nanoTime() - engineBegin);
-        int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = odometer.frame(line, entry, fusionLabel(line),
-                () -> buffer.getText(start, lineEnd), this::bakeLine);
-        painter.drawTokenRange(canvas, plan, fromCol, toCol,
-                getPaddingLeft() + indentCols * charWidth, baseline);
-    }
-
-    /**
-     * La ligne coupée du soft wrap : chaque RANGÉE rend sa tranche à
-     * SA ligne visuelle (la baseline avance d'un interligne par
-     * rangée), la suite s'indente au premier caractère non blanc de la
-     * ligne (la leçon de la référence — la continuité visuelle du
-     * bloc s'y lit). Le plan cuit de la ligne entière sert de source :
-     * chaque rangée y dessine SES colonnes.
-     */
-    private void drawWrappedLine(Canvas canvas, int line, int start, int end,
-            float baseline, int rows) {
-        int wrapCols = wrapModel.rowStartColumn(line, 1) > 0
-                ? wrapModel.rowStartColumn(line, 1) : 40;
-        // l'indent de suite : le premier non-blanc de la ligne
-        int indent = 0;
-        while (start + indent < end && buffer.charAt(start + indent) == ' ') {
-            indent++;
-        }
-        int columns = (int) ((getWidth() - getPaddingLeft() - getPaddingRight())
-                / charWidth);
-        int step = Math.max(8, columns - indent);
-        for (int row = 0; row < rows; row++) {
-            int fromCol = row == 0 ? 0 : wrapCols + (row - 1) * step;
-            // la première rangée se borne à la coupe du pli aussi (un
-            // en-tête replié coupé avant sa largeur de rangée n'en
-            // montre pas plus : le placeholder y remplace la suite)
-            int toCol = row == 0 ? Math.min(wrapCols, end - start)
-                    : Math.min(end - start, wrapCols + row * step);
-            if (fromCol >= end - start) {
-                break;
-            }
-            float rowBaseline = baseline + row * lineHeight;
-            // la suite s'indente : ses colonnes se décalent de
-            // l'indent (la première rangée demeure au bord)
-            drawTokenRange(canvas, line, start, fromCol, toCol, rowBaseline,
-                    row == 0 ? 0 : indent);
-        }
-    }
-
-    /**
      * La borne gauche du placeholder d'une ligne d'en-tête repliée —
      * le tap au-delà rouvre le bloc : à l'OUVRANT de l'en-tête quand
      * il en porte un (le placeholder y naît), à la FIN du texte
@@ -9069,294 +9027,11 @@ public final class EditorView extends View {
         // visible sinon (l'en-tête sans ouvrant s'affiche entier — le
         // tap au-delà de SA fin rouvre, jamais la colonne −1 de
         // l'ouvrant manquant qui mangeait toute la ligne)
-        int column = lastOpenerColumn(head);
+        int column = TextBodyPainter.lastOpenerColumn(head);
         if (column < 0) {
             column = head.length();
         }
         return getPaddingLeft() + column * charWidth - scrollX;
-    }
-
-    /**
-     * Le placeholder du pli replié : la nature du pli se lit à son
-     * ouvrant — « {…} » pour un bloc, « (…) » pour un groupe, « […] »
-     * pour un tableau, « … » seul quand l'en-tête n'ouvre rien (les
-     * imports). L'ouvrant déjà présent dans l'en-tête ne se répète
-     * pas : le placeholder naît SUR lui (le bug d'usage B5 : le
-     * dessin d'avant posait « {...} » après un en-tête finissant par
-     * « { » — l'écran montrait « method {{...} ») ; l'en-tête sans
-     * ouvrant s'affiche entier et le placeholder suit SA FIN (jamais
-     * la colonne −1 — il vivait dans la gouttière avant le retour de
-     * terrain).
-     *
-     * @param canvas   le canevas de la vue
-     * @param line     l'indice de la ligne d'en-tête
-     * @param baseline la ligne de base du texte
-     */
-    private void drawFoldPlaceholder(Canvas canvas, int line, float baseline) {
-        String head = buffer.getText(buffer.getLineStart(line),
-                buffer.getLineEnd(line));
-        String placeholder = foldPlaceholderText(line, head);
-        // LA COLONNE DU PLACEHOLDER : l'OUVRANT quand l'en-tête en
-        // porte un (il naît SUR lui — B5), la FIN du texte visible
-        // sinon (l'en-tête sans ouvrant s'affiche entier : « import x; … »)
-        // — jamais la colonne −1 qui le posait dans LA GOUTTIÈRE
-        int column = lastOpenerColumn(head);
-        if (column < 0) {
-            column = head.length();
-        }
-        // AUCUN scrollX ici : le dessin vit dans le canevas translaté
-        // du corps (la translation y porte déjà le défilement — la
-        // soustraction d'avant le comptait DEUX fois, le placeholder
-        // dérivait à gauche dès que la vue défilait)
-        float x = getPaddingLeft() + column * charWidth;
-        painter.drawFoldPlaceholder(canvas, placeholder, x, baseline);
-    }
-
-    /**
-     * Le texte du placeholder : « ouvrant…fermant » quand l'en-tête
-     * ouvre et que la ligne de fin ferme (le fermant d'origine y
-     * survit avec son éventuel suffixe), « … » sinon. Le commentaire
-     * de bloc replié garde sa forme « /&#42;…&#42;/ ».
-     */
-    private String foldPlaceholderText(int line, String head) {
-        String trimmed = head.stripLeading();
-        if (trimmed.startsWith("/*")) {
-            return "/*...*/";
-        }
-        if (trimmed.startsWith("//")) {
-            return "//...";
-        }
-        int openerColumn = lastOpenerColumn(head);
-        if (openerColumn < 0) {
-            return "...";
-        }
-        char opener = head.charAt(openerColumn);
-        char closer = closerOf(opener);
-        if (closer == 0) {
-            return "...";
-        }
-        int end = foldBounds.foldEndLine(line);
-        String endText = end < buffer.getLineCount()
-                ? buffer.getText(buffer.getLineStart(end),
-                        buffer.getLineEnd(end)).strip() : "";
-        // le fermant d'origine survit : le premier fermant de la
-        // nature convient, son suffixe (« ; », « ) ») reste au texte
-        int closerAt = endText.indexOf(closer);
-        if (closerAt >= 0) {
-            return opener + "..." + endText.substring(closerAt,
-                    Math.min(endText.length(), closerAt + 3));
-        }
-        return opener + "..." + closer;
-    }
-
-    /**
-     * La colonne du DERNIER ouvrant de l'en-tête ({@code -1} s'il
-     * n'en porte pas) : le dessin du placeholder y naît, l'ouvrant
-     * visible reste le sien (aucun doublon).
-     */
-    private static int lastOpenerColumn(String head) {
-        for (int at = head.length() - 1; at >= 0; at--) {
-            char sign = head.charAt(at);
-            if (sign == '{' || sign == '(' || sign == '[') {
-                return at;
-            }
-        }
-        return -1;
-    }
-
-    /** Le fermant de la nature de l'ouvrant, 0 s'il n'en a pas. */
-    private static char closerOf(char opener) {
-        switch (opener) {
-            case '{':
-                return '}';
-            case '(':
-                return ')';
-            case '[':
-                return ']';
-            default:
-                return 0;
-        }
-    }
-
-    private void drawTokens(Canvas canvas, int line, int start, int drawEnd,
-            float baseline) {
-        long engineBegin = System.nanoTime();
-        SyntaxDocument.LineTokens entry = documents.syntax().lineTokens(line);
-        odometer.addEngineNanos(System.nanoTime() - engineBegin);
-        int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = odometer.frame(line, entry, fusionLabel(line),
-                () -> buffer.getText(start, lineEnd), this::bakeLine);
-        // LA COUPE DU PLI S'APPLIQUE VRAIMENT (le retour de terrain
-        // sur les plis : les segments au-delà de l'ouvrant ne se
-        // dessinent pas, celui qui l'englobe se tranche) — le peintre
-        // y peint la coupe, la vue tranche la fenêtre
-        int reveal = Math.min(drawEnd, lineEnd);
-        painter.drawTokens(canvas, plan, reveal - start,
-                getPaddingLeft(), baseline);
-        // LES LIGATURES (la leçon de la référence : FiraCode y fond
-        // les paires d'opérateurs en UN glyphe) par-dessus le plan
-        drawLigatures(canvas, line, reveal, baseline);
-    }
-
-    /**
-     * Les CHIPS DE COULEUR (la leçon de la référence : son éditeur y
-     * encadre chaque littéral hexadécimal DE SA PROPRE COULEUR —
-     * #efe vit dans un encadré #efe) : la passe relit la ligne au
-     * tampon, chaque littéral #RGB/#RGBA/#RRGGBB/#RRGGBBAA porte un
-     * rectangle arrondi rempli de sa couleur, liseré discret — le
-     * double-tap sur le littéral ouvre le sélecteur.
-     */
-    private void drawColorChips(Canvas canvas, int line, int drawEnd,
-            float baseline) {
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        // la coupe du pli borne la fenêtre : les chips au-delà de
-        // l'ouvrant ne vivent plus (le placeholder y naît)
-        int window = Math.min(Math.min(lineEnd, drawEnd) - lineStart, 512);
-        CharSequence text = lineWindow(line);
-        painter.drawColorChips(canvas, text, window, getPaddingLeft(),
-                baseline);
-    }
-
-    /**
-     * Les LIGATURES d'opérateurs dessinées (la leçon de la
-     * référence : FiraCode y fond les paires d'opérateurs en UN
-     * glyphe) — la vue tranche la fenêtre de la ligne (la coupe du
-     * pli borne), le peintre y peint les glyphes unifiés.
-     */
-    private void drawLigatures(Canvas canvas, int line, int reveal,
-            float baseline) {
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        // la coupe du pli borne la fenêtre : les ligatures au-delà de
-        // l'ouvrant ne vivent plus (le placeholder y naît)
-        int window = Math.min(Math.min(lineEnd, reveal) - lineStart, 512);
-        CharSequence text = lineWindow(line);
-        painter.drawLigatures(canvas, text, window, getPaddingLeft(),
-                baseline);
-    }
-
-    /**
-     * L'étiquette de fusion d'une ligne : ce que les couches au-dessus
-     * du lexer (L3 les annotations, L4 les jetons du serveur) y disent
-     * — la clé de partage du cache s'en scelle. Deux lignes de même
-     * texte ne partagent un plan QUE si leurs couches y disent la
-     * même chose (la ligne sans jeton serveur garde la couleur du
-     * lexer, sa jumelle couverte prend la sienne). L'étiquette se
-     * bâtit sans allocation courante : un entier mixte (le compte des
-     * annotations, l'empreinte des jetons du serveur de la ligne).
-     *
-     * @param line l'indice de la ligne
-     * @return l'étiquette, la chaîne vide sans aucune couche
-     */
-    private String fusionLabel(int line) {
-        boolean served = !serverSemantics.isEmpty()
-                && servedLines.get(line);
-        int notes = documents.semantic() == null ? 0
-                : documents.semantic().annotationsAt(line).size();
-        if (!served && notes == 0) {
-            return "";
-        }
-        return (served ? "s" : "-") + notes;
-    }
-
-    /**
-     * Cuit le plan d'une ligne : textes tranchés jusqu'au plafond de
-     * dessin, couleurs résolues depuis les portées, colonnes de début
-     * et abscisses en pixels (la marge s'ajoute au dessin ; la coupe du
-     * pli et la tranche de rangée lisent les colonnes). Une ligne sans
-     * jeton (ligne monstre, hors plafond moteur) se cuit en texte brut.
-     */
-    private LinePlan bakeLine(int line, Object stamp, CharSequence content) {
-        SyntaxDocument.LineTokens entry = (SyntaxDocument.LineTokens) stamp;
-        if (entry.tokenCount() == 0) {
-            int drawn = Math.min(content.length(), MAX_DRAWN_COLUMNS);
-            return new LinePlan(
-                    new String[] {content.subSequence(0, drawn).toString()},
-                    new int[] {theme.defaultColor()},
-                    new int[] {0},
-                    new float[] {0.0f},
-                    null);
-        }
-        // la fusion L3 se paie par cuisson (pas par trame) : les
-        // annotations de la ligne, une passe
-        List<SemanticAnnotation> notes = documents.semantic() == null
-                ? List.of() : documents.semantic().annotationsAt(line);
-        int lineStart = buffer.getLineStart(line);
-        int kept = 0;
-        for (int at = 0; at < entry.tokenCount(); at++) {
-            int start = entry.startAt(at);
-            int end = entry.endAt(at);
-            if (end <= start) {
-                continue;
-            }
-            if (start >= MAX_DRAWN_COLUMNS) {
-                break;
-            }
-            kept++;
-        }
-        String[] texts = new String[kept];
-        int[] colors = new int[kept];
-        int[] cols = new int[kept];
-        float[] xs = new float[kept];
-        boolean[] bolds = new boolean[kept];
-        int at = 0;
-        for (int token = 0; token < entry.tokenCount(); token++) {
-            int start = entry.startAt(token);
-            int end = entry.endAt(token);
-            if (end <= start) {
-                continue;
-            }
-            if (start >= MAX_DRAWN_COLUMNS) {
-                break;
-            }
-            int endColumn = Math.min(end, MAX_DRAWN_COLUMNS);
-            jo.pigma.syntax.Scope scope = entry.scopeAt(token);
-            texts[at] = content.subSequence(start, endColumn).toString();
-            colors[at] = scope == null
-                    ? theme.defaultColor() : theme.colorOf(scope);
-            xs[at] = start * charWidth;
-            // la colonne de début vit au plan (la coupe du pli et la
-            // tranche de rangée y lisent des colonnes — l'abscisse
-            // seule y mensongeait à chasse réelle)
-            cols[at] = start;
-            if (scope == null && !notes.isEmpty()) {
-                // fusion L3 > L2 > L1 : seul un neutre peut se colorer —
-                // une couleur L1 affichée ne change jamais
-                for (SemanticAnnotation note : notes) {
-                    if (note.covers(lineStart + start, lineStart + endColumn)) {
-                        colors[at] = EditorThemes.semanticColor(theme, note.nature());
-                        bolds[at] = (note.modifiers() & SemanticAnnotation.BOLD) != 0;
-                        break;
-                    }
-                }
-            }
-            // fusion L4 : le serveur prime sur l'atelier — le jeton qui
-            // couvre le span y porte sa couleur (le genre à la palette),
-            // la déclaration y porte le gras ; un genre sans nature
-            // dans la palette laisse la couleur d'avant (la chaîne
-            // ouverte ne casse jamais le rendu). La règle de L3 y vit
-            // aussi : SEUL un neutre se recolore — le serveur de démo
-            // dit un jeton par mot du texte brut, les mots des
-            // commentaires et des chaînes n'y changent pas la couleur
-            // locale (la fusion ne casse pas la coloration)
-            if (scope == null && !serverSemantics.isEmpty()) {
-                for (LspSemanticToken served : serverSemantics) {
-                    if (served.range().start().line() == line
-                            && served.range().start().character() < endColumn
-                            && served.range().end().character() > start) {
-                        String nature = EditorThemes.serverTokenNature(served.type());
-                        if (nature != null) {
-                            colors[at] = EditorThemes.semanticColor(theme, nature);
-                            bolds[at] = served.modifiers().contains("declaration");
-                        }
-                        break;
-                    }
-                }
-            }
-            at++;
-        }
-        return new LinePlan(texts, colors, cols, xs, bolds);
     }
 
     // -------------------------------------------- complétion et diagnostics
@@ -11463,16 +11138,6 @@ public final class EditorView extends View {
 
     // ------------------------------------------------------------ interne
 
-    private void drawComposeUnderline(Canvas canvas, int line, int start, int end, float baseline) {
-        int from = Math.max(composingStart, start);
-        int to = Math.min(composingEnd, end);
-        if (to <= from) {
-            return;
-        }
-        painter.drawComposeUnderline(canvas, from - start, to - start,
-                getPaddingLeft(), baseline);
-    }
-
     /**
      * LE BLAME EN LIGNE : le récit du dépôt (l'auteur, l'âge, le
      * geste) se lit à la fin de la ligne où le caret REPOSE — 450 ms
@@ -11512,10 +11177,7 @@ public final class EditorView extends View {
         }
         int lineStart = buffer.getLineStart(line);
         int lineEnd = buffer.getLineEnd(line);
-        LinePlan plan = odometer.frame(line,
-                documents.syntax().lineTokens(line),
-                fusionLabel(line),
-                () -> buffer.getText(lineStart, lineEnd), this::bakeLine);
+        LinePlan plan = body.planOf(line, lineStart, lineEnd);
         String[] pieces = plan.texts();
         if (pieces.length == 0) {
             return;
@@ -11682,14 +11344,14 @@ public final class EditorView extends View {
         render.translate(-getPaddingLeft() + scrollX, -lineTop);
         int revealEnd = buffer.getLineEnd(line);
         if (folds.isFolded(line)) {
-            int cut = lastOpenerColumn(buffer.getText(lineStart,
+            int cut = TextBodyPainter.lastOpenerColumn(buffer.getText(lineStart,
                     revealEnd).toString());
             if (cut >= 0) {
                 revealEnd = Math.max(lineStart, lineStart + cut);
             }
         }
         if (revealEnd > lineStart) {
-            drawTokens(render, line, lineStart, revealEnd,
+            body.drawTokens(render, line, lineStart, revealEnd,
                     lineBaseline(line));
         }
         loupeLineIndex = line;
