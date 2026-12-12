@@ -84,6 +84,13 @@ public final class DrawerMenu {
          * « Serveurs… »).
          */
         void onOpenServers();
+
+        /**
+         * L'ÉCRAN DES PROBLÈMES s'ouvre (phase 4 : les diagnostics
+         * du document branché, le saut à l'erreur — le bouton
+         * « Problèmes »).
+         */
+        void onOpenProblems();
     }
 
     private final Activity activity;
@@ -137,9 +144,11 @@ public final class DrawerMenu {
         // document courant, l'ouverture d'un dossier (le Storage
         // Access Framework — le cadre y choisit, l'écran y reçoit)
         menuColumn.addView(row(margin, saveButton(), openFolderButton()));
-        // L'ÉCRAN DES SERVEURS (phase 3) : le catalogue, le journal de
-        // trafic, le branchement
+        // L'ÉCRAN DES SERVEURS (phase 3) puis L'ÉCRAN DES PROBLÈMES
+        // (phase 4) : le catalogue et le journal, les diagnostics
+        // et le saut à l'erreur
         menuColumn.addView(row(margin, serversButton()));
+        menuColumn.addView(row(margin, problemsButton()));
         menuColumn.addView(row(margin, duoButton()));
         menuColumn.addView(row(margin, journalButton()));
         // L'IA DE DÉMONSTRATION (B6) : l'interrupteur (éteinte par
@@ -172,6 +181,18 @@ public final class DrawerMenu {
         button.setText("Ouvrir un dossier…");
         button.setContentDescription("Ouvrir un dossier de documents");
         button.setOnClickListener(view -> host.onOpenFolder());
+        return button;
+    }
+
+    /**
+     * LE BOUTON DE L'ÉCRAN DES PROBLÈMES (phase 4) : les
+     * diagnostics du document branché s'y listent, le tap y saute.
+     */
+    private Button problemsButton() {
+        Button button = new Button(activity);
+        button.setText("Problèmes");
+        button.setContentDescription("Les problèmes du document branché");
+        button.setOnClickListener(view -> host.onOpenProblems());
         return button;
     }
 

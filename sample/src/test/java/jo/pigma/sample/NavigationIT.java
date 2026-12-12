@@ -19,6 +19,8 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import static org.junit.Assert.assertNotNull;
+
 import jo.pigma.editor.EditorView;
 import jo.pigma.lsp.LspLocation;
 import jo.pigma.lsp.LspPosition;
@@ -78,6 +80,14 @@ public final class NavigationIT {
                 .onExternalEdits(Map.of("file:///demo.xml",
                         List.of(replacement)));
         assertTrue("l'hôte a tout posé", posed);
+        // la CONFIRMATION de la phase 4 vit — rien ne s'écrit sans
+        // avis, l'application passe par le bloc
+        android.app.AlertDialog confirmation =
+                org.robolectric.shadows.ShadowAlertDialog
+                        .getLatestAlertDialog();
+        assertNotNull("la confirmation vit", confirmation);
+        jo.pigma.sample.lsp.EditConfirmation.applyLatest(screen,
+                screen.harnessEditorHost());
         attendreQue(() -> {
             try {
                 return !original.equals(fileText(screen, "XML"));
