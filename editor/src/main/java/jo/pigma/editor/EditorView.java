@@ -323,6 +323,9 @@ public final class EditorView extends View {
     /** La jauge du texte (le corps, ses bornes, le zoom de gouttière). */
     public TextGauge gauge() { return textGauge; }
 
+    /** Les bornes du pincement (la façade du contrat externe). */
+    public void setZoomBoundsSp(float minSp, float maxSp) { textGauge.setZoomBoundsSp(minSp, maxSp); }
+
     /** L'hôte du corps (la trame des lignes visibles y vit). */
     final BodyHost bodyHost = new BodyHost(this);
 
