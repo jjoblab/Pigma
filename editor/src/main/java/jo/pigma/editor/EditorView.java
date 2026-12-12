@@ -3885,6 +3885,25 @@ public final class EditorView extends View {
     }
 
     /**
+     * Le décalage du SYMBOLE au curseur — la position que le protocole
+     * veut pour questionner un symbole. Le long-clic sélectionne le mot
+     * et place le curseur à sa FIN : une position hors du jeton
+     * ([début, fin)) fait répondre « aucune définition » au serveur
+     * (le terrain du goto mort : chaque requête partait d'un décalage
+     * qui ne portait plus le symbole). Le DÉBUT du mot y part donc —
+     * le milieu du mot au curseur, le début quand le curseur ferme le
+     * mot, le curseur tel quel quand il ne porte pas de mot.
+     *
+     * @return le décalage du symbole au curseur
+     */
+    public int symbolOffsetAtCaret() {
+        int caret = Math.min(selection.caret(), buffer.length());
+        int line = buffer.lineOfOffset(caret);
+        int lineStart = buffer.getLineStart(line);
+        return caretViewport.wordBoundsStart(caret, lineStart);
+    }
+
+    /**
      * La carte de recherche, DESSINÉE DANS LA VUE — jamais de
      * fenêtre flottante, pas de jeton de fenêtre, pas de conflit de
      * focus avec l'IME. La carte ne prend
@@ -9722,7 +9741,12 @@ public final class EditorView extends View {
             return;
         }
         int caret = Math.min(selection.caret(), buffer.length());
-        int line = buffer.lineOfOffset(caret);
+        // LA POSITION DU SYMBOLE, À SON DÉBUT (le long-clic place le
+        // curseur à la FIN du mot sélectionné : une colonne hors du
+        // jeton faisait répondre « aucune occurrence » au serveur —
+        // la même leçon que l'aller-à la définition)
+        int symbolOffset = symbolOffsetAtCaret();
+        int line = buffer.lineOfOffset(symbolOffset);
         // LE REPLI D'ABORD (la carte vit immédiate — la recherche du
         // document est locale et synchrone) ; le fournisseur répondra
         // s'il sait : sa réponse REMPLACE la liste (la présentation ne
@@ -9735,7 +9759,7 @@ public final class EditorView extends View {
         invalidate();
         if (usageProvider != null) {
             usageProvider.usagesFor(symbol, line,
-                    caret - buffer.getLineStart(line),
+                    symbolOffset - buffer.getLineStart(line),
                     usages -> post(() -> {
                         if (usages != null && !usages.isEmpty()) {
                             usageCard.open(symbol, usages);

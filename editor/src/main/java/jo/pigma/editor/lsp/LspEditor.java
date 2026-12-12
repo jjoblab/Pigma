@@ -2480,13 +2480,18 @@ public final class LspEditor {
     }
 
     /**
-     * La position LSP du curseur.
+     * La position LSP du SYMBOLE au curseur : le début du mot porté —
+     * le long-clic place le curseur à la FIN du mot sélectionné, et
+     * une position hors du jeton ([début, fin)) fait répondre «
+     * aucune définition » au serveur (le terrain du goto mort :
+     * chaque navigation partait d'un décalage qui ne portait plus le
+     * symbole). Sans mot, le curseur se porte tel quel.
      *
-     * @return la position du curseur au protocole
+     * @return la position du symbole au protocole
      */
     private LspPosition caretPosition() {
         TextBuffer buffer = view.getBuffer();
-        return LspPosition.ofOffset(buffer, view.getCaretOffset());
+        return LspPosition.ofOffset(buffer, view.symbolOffsetAtCaret());
     }
 
     /**

@@ -138,6 +138,14 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 — chantier 149 fermé : LE GOTO PART DU DÉBUT DU SYMBOLE
+  (le terrain de JoIDE : « les go to ne fonctionne pas… ça dit aucune
+  définition, de même pour les autres goto ») : la position LSP partait
+  de la FIN du mot sélectionné — hors du jeton, le serveur répondait
+  vide. `EditorView.symbolOffsetAtCaret()` rend le début du mot porté,
+  `LspEditor.caretPosition()` le prend pour TOUTES les navigations
+  (définition, déclaration, implémentation, type, aperçu, renommage,
+  surlignage) et les usages passent la colonne du début du symbole.
 - 2026-12-10 — chantier 146 fermé : LA PROGRESSION EN DIRECT ET LE
   COLIS MANQUANT (le retour du terrain JoIDE sur l'intégration
   forge-lsp 0.1.2) : l'indexation des serveurs se VOIT désormais
