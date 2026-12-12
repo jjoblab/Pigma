@@ -163,6 +163,53 @@ public final class LanguageRegistry {
     }
 
     /**
+     * LE NOM D'ONGLET D'UNE URI du protocole (phase 3 : l'aller-à la
+     * définition d'un serveur peut viser UN AUTRE document — l'hôte
+     * y ouvre l'onglet du document cible). L'URI du projet porte
+     * l'extension du langage ({@code file:///demo.xml} → XML) ; une
+     * URI inconnue rend null (le document d'ailleurs ne fait pas du
+     * projet).
+     *
+     * @param uri l'URI du document visé
+     * @return le nom d'onglet du document, null si l'URI ne fait pas
+     *         du projet
+     */
+    public String tabNameOfUri(String uri) {
+        if (uri == null) {
+            return null;
+        }
+        String fileName = uri.substring(uri.lastIndexOf('/') + 1);
+        int dot = fileName.lastIndexOf('.');
+        if (dot < 0 || dot == fileName.length() - 1) {
+            return null;
+        }
+        String extension = fileName.substring(dot + 1);
+        String name = strictTabNameOfExtension(extension);
+        return name;
+    }
+
+    /**
+     * Le nom d'onglet STRICT d'une extension (null : l'extension ne
+     * fait pas des langages de la démonstration).
+     */
+    private String strictTabNameOfExtension(String extension) {
+        return switch (extension.toLowerCase(java.util.Locale.ROOT)) {
+            case "java" -> "Java";
+            case "xml" -> "XML";
+            case "html" -> "HTML";
+            case "css" -> "CSS";
+            case "json" -> "JSON";
+            case "kt" -> "Kotlin";
+            case "lua" -> "Lua";
+            case "py" -> "Python";
+            case "js" -> "JavaScript";
+            case "ts" -> "TypeScript";
+            case "sql" -> "SQL";
+            default -> null;
+        };
+    }
+
+    /**
      * Le NOM DE FICHIER du document d'un onglet (phase 2 : le
      * document devient un vrai fichier de l'espace privé — le nom
      * lisible porte l'extension du langage).
