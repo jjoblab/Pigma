@@ -338,6 +338,80 @@ public final class MainActivity extends Activity
     }
 
     /**
+     * Le tiroir (les essais de caractérisation y ouvrent et y
+     * referment le menu).
+     *
+     * @return le panneau à tiroir, jamais null
+     */
+    public androidx.drawerlayout.widget.DrawerLayout drawer() {
+        return drawerLayout;
+    }
+
+    /**
+     * Le menu coulissant du tiroir (les essais y cherchent leurs
+     * boutons).
+     *
+     * @return le panneau du menu, jamais null
+     */
+    public LinearLayout drawerMenu() {
+        return drawerMenu;
+    }
+
+    /**
+     * La colonne du contenu (le second éditeur du Duo s'y insère).
+     *
+     * @return la colonne, jamais null
+     */
+    public LinearLayout contentColumn() {
+        return contentColumn;
+    }
+
+    /**
+     * Le comportement de la feuille des mesures (les essais y lisent
+     * l'état et le tirent).
+     *
+     * @return le comportement, jamais null
+     */
+    public BottomSheetBehavior<LinearLayout> sheetBehavior() {
+        return sheetBehavior;
+    }
+
+    /**
+     * Le tiroir s'ouvre ou se referme (le clic de navigation y mène
+     * — les essais y passent).
+     */
+    public void toggleDrawer() {
+        openCloseDrawer();
+    }
+
+    /**
+     * L'ONGLET d'indice se choisit (les essais y passent — la rangée
+     * y vit).
+     *
+     * @param index l'indice de l'onglet choisi
+     */
+    public void selectTab(int index) {
+        TabLayout.Tab tab = tabLayout.getTabAt(index);
+        if (tab != null) {
+            tab.select();
+        }
+    }
+
+    /**
+     * LE DOCUMENT DE L'ONGLET COURANT SE ROUVRE À NEUF (les essais y
+     * repassent entre leurs passages : l'état de l'écran d'avant ne
+     * doit pas survivre — le tap sur l'onglet courant RÉACTIVE sans
+     * réinitialiser, la réouverture à neuf JETTE l'état et repart du
+     * texte de la démo).
+     */
+    public void reopenCurrentTab() {
+        String name = MainViewModel.TAB_LABELS[
+                java.lang.Math.max(0, selectedTabIndex())];
+        model.dropStateOf(name);
+        editorHost.openDemoDocument(name);
+    }
+
+    /**
      * LES CONTENUS CONSTRUITS prennent la place de leurs
      * panneaux-hôtes XML : la feuille ([MetricsSheet]) remplace le
      * panneau-hôte du coordinateur — ses paramètres, le comportement

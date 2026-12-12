@@ -367,6 +367,21 @@ public final class Canvas {
     }
 
     /**
+     * L'échelle se pose autour d'un pivot (la loupe y zoome — le
+     * contenu s'y agrandit sur place).
+     *
+     * @param sx facteur horizontal
+     * @param sy facteur vertical
+     * @param pivotX l'abscisse du pivot
+     * @param pivotY l'ordonnée du pivot
+     */
+    public void scale(float sx, float sy, float pivotX, float pivotY) {
+        translate(pivotX, pivotY);
+        scale(sx, sy);
+        translate(-pivotX, -pivotY);
+    }
+
+    /**
      * Pose une fenêtre de découpe (bornes transformées vers l'écran).
      *
      * @param left   bord gauche

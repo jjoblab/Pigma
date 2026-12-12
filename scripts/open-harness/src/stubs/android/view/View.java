@@ -3,11 +3,16 @@ package android.view;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.util.AttributeSet;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
@@ -110,6 +115,16 @@ public class View {
             new PriorityQueue<>(Comparator.comparingLong((Deferred d) -> d.time)
                     .thenComparingLong(d -> d.order));
 
+    /**
+     * L'INDEX PAR EXÉCUTABLE (la leçon du stress : une suite posée
+     * à chaque frappe et retirée à la suivante ne doit JAMAIS
+     * payer le balayage de la file entière — le retrait y vit en
+     * O(k), k les instances vivantes de LA suite, la file ne
+     * s'y balaye plus).
+     */
+    private static final Map<Runnable, List<Deferred>> byRunnable =
+            new IdentityHashMap<>();
+
     /** La vue qui tient le focus. */
     private static View focusedView;
 
@@ -121,11 +136,25 @@ public class View {
         private final long order;
         private final Runnable runnable;
 
+        /** La pierre tombale du retrait (le drainage la ramasse sans l'exécuter). */
+        private boolean cancelled;
+
         private Deferred(long time, long order, Runnable runnable) {
             this.time = time;
             this.order = order;
             this.runnable = runnable;
         }
+    }
+
+    /**
+     * Une vue neuve du XML (aucun attribut propre — l'éditeur s'y
+     * construit pareil).
+     *
+     * @param context le contexte porteur
+     * @param attrs   les attributs XML (sans effet ici)
+     */
+    public View(Context context, AttributeSet attrs) {
+        this(context);
     }
 
     /**
@@ -166,8 +195,11 @@ public class View {
      * @return vrai si acceptée
      */
     public boolean postDelayed(Runnable action, long delayMillis) {
-        deferredQueue.add(new Deferred(clockMillis + Math.max(0L, delayMillis),
-                sequence++, action));
+        Deferred deferred = new Deferred(
+                clockMillis + Math.max(0L, delayMillis), sequence++, action);
+        deferredQueue.add(deferred);
+        byRunnable.computeIfAbsent(action, ignored -> new ArrayList<>())
+                .add(deferred);
         return true;
     }
 
@@ -182,17 +214,24 @@ public class View {
     }
 
     /**
-     * Retire les programmations d'une suite.
+     * Retire les programmations d'une suite (en O(k), k ses
+     * instances vivantes — l'index y sert, la file ne se balaye
+     * plus : les retraits y deviennent des pierres tombales, le
+     * drainage les y ramasse).
      *
      * @param action la suite à retirer
      * @return vrai si quelque chose fut retiré
      */
     public boolean removeCallbacks(Runnable action) {
+        List<Deferred> posted = action == null
+                ? null : byRunnable.remove(action);
+        if (posted == null) {
+            return false;
+        }
         boolean removed = false;
-        Iterator<Deferred> each = deferredQueue.iterator();
-        while (each.hasNext()) {
-            if (each.next().runnable == action) {
-                each.remove();
+        for (Deferred deferred : posted) {
+            if (!deferred.cancelled) {
+                deferred.cancelled = true;
                 removed = true;
             }
         }
@@ -388,6 +427,152 @@ public class View {
      * @param canvas le canevas
      */
     protected void onDraw(Canvas canvas) {
+    }
+
+    /**
+     * La taille change (les vues filles surchargent — leur géométrie
+     * s'y recalcule).
+     *
+     * @param w la largeur neuve (px)
+     * @param h la hauteur neuve (px)
+     * @param oldw la largeur d'avant (px)
+     * @param oldh la hauteur d'avant (px)
+     */
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+    }
+
+    /**
+     * La touche s'enfonce (les vues filles surchargent).
+     *
+     * @param keyCode le code de la touche
+     * @param event   l'événement porteur
+     * @return vrai quand la touche s'y consomme
+     */
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        return false;
+    }
+
+    /**
+     * Le focus arrive ou part (les vues filles surchargent — le
+     * clignotement du caret s'y arme).
+     *
+     * @param gainFocus   vrai quand le focus arrive
+     * @param direction   la direction du déplacement
+     * @param previouslyFocusedRect le rectangle de l'ancien détenteur
+     */
+    protected void onFocusChanged(boolean gainFocus, int direction,
+            Rect previouslyFocusedRect) {
+    }
+
+    /**
+     * L'invalidate s'aligne à la trame suivante (le vsync — la
+     * glissade y reboucle sa physique, jamais d'invalidate brut au
+     * fling).
+     */
+    public void postInvalidateOnAnimation() {
+        invalidate();
+    }
+
+    /** L'invalidate se file (hors trame de dessin). */
+    public void postInvalidate() {
+        invalidate();
+    }
+
+    /** La vue porte-t-elle le focus ? */
+    public boolean isFocused() {
+        return hasFocus();
+    }
+
+    /**
+     * L'écouteur de changement de focus (le champ de clé s'y
+     * sauvegarde au départ).
+     */
+    public void setOnFocusChangeListener(OnFocusChangeListener listener) {
+        focusListener = listener;
+    }
+
+    /** L'écouteur posé (null : aucun). */
+    private OnFocusChangeListener focusListener;
+
+    /** Le focus y change — l'écouteur s'y sert (le harnais le joue). */
+    void harnessFocusChanged(boolean focused) {
+        if (focusListener != null) {
+            focusListener.onFocusChange(this, focused);
+        }
+    }
+
+    /**
+     * L'écouteur du focus (l'interface du cadre — le champ de clé
+     * s'y coupe).
+     */
+    public interface OnFocusChangeListener {
+
+        /**
+         * Le focus de la vue change.
+         *
+         * @param v       la vue
+         * @param hasFocus vrai quand le focus arrive
+         */
+        void onFocusChange(View v, boolean hasFocus);
+    }
+
+    /**
+     * Les paramètres de mise en page de la vue (l'hôte XML les y
+     * avait posés — le binding du harnais y pose les comportements
+     * de feuille et de tiroir).
+     *
+     * @return les paramètres, jamais null (une instance neuve sinon)
+     */
+    public ViewGroup.LayoutParams getLayoutParams() {
+        if (layoutParams != null) {
+            return layoutParams;
+        }
+        return new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    /**
+     * Les paramètres de mise en page se posent (le binding du
+     * harnais y met la feuille et le tiroir à leur place).
+     *
+     * @param params les paramètres posés
+     */
+    public void setLayoutParams(ViewGroup.LayoutParams params) {
+        layoutParams = params;
+    }
+
+    /** Les paramètres posés (null : l'instance neuve par défaut). */
+    private ViewGroup.LayoutParams layoutParams;
+
+    /**
+     * La trame d'animation se joue (la glissade d'inertie y reboucle
+     * — la physique s'y lit, la trame suivante s'y réclame).
+     */
+    public void computeScroll() {
+    }
+
+    /**
+     * La position écran de la vue (l'ancre du clavier flottant y
+     * situe le curseur).
+     *
+     * @param outLocation le réceptacle [x, y], jamais null
+     */
+    public void getLocationOnScreen(int[] outLocation) {
+        if (outLocation != null && outLocation.length >= 2) {
+            outLocation[0] = 0;
+            outLocation[1] = 0;
+        }
+    }
+
+    /**
+     * La matrice de la vue (la transformation posée — l'ancre du
+     * clavier flottant la lit).
+     *
+     * @return la matrice (l'identité par défaut)
+     */
+    public android.graphics.Matrix getMatrix() {
+        return new android.graphics.Matrix();
     }
 
     /** L'attachement à la fenêtre (les vues filles surchargent). */
@@ -653,7 +838,8 @@ public class View {
     /**
      * Draine les différés dus dans l'horizon : l'horloge virtuelle
      * avance à chaque échéance, les suites repostées s'exécutent dans
-     * le même drainage si leur échéance tombe dans l'horizon.
+     * le même drainage si leur échéance tombe dans l'horizon — les
+     * pierres tombales des retraits s'y ramassent sans s'exécuter.
      *
      * @param horizonMillis la largeur de l'horizon en millisecondes
      */
@@ -662,6 +848,9 @@ public class View {
         while (!deferredQueue.isEmpty() && deferredQueue.peek().time <= horizon) {
             Deferred next = deferredQueue.remove();
             clockMillis = Math.max(clockMillis, next.time);
+            if (next.cancelled) {
+                continue;
+            }
             next.runnable.run();
         }
     }

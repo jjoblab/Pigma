@@ -15,6 +15,9 @@ public final class InputType {
     /** Texte multi-lignes. */
     public static final int TYPE_TEXT_FLAG_MULTI_LINE = 0x00020000;
 
+    /** Une variante mot de passe (la clé du fournisseur — jamais affichée). */
+    public static final int TYPE_TEXT_VARIATION_PASSWORD = 0x00000080;
+
     private InputType() {
     }
 }

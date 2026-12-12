@@ -102,6 +102,46 @@ public final class AlertDialog {
             return this;
         }
 
+        /**
+         * Pose le corps en texte (la liste d'annulation y raconte
+         * son refus — le texte du dialogue).
+         *
+         * @param message le corps du dialogue
+         * @return le constructeur (chaîné)
+         */
+        public Builder setMessage(CharSequence message) {
+            if (message != null) {
+                body = message.toString();
+            }
+            return this;
+        }
+
+        /**
+         * Pose un bouton négatif (rangé sans effet au harnais —
+         * l'annulation y refuse).
+         *
+         * @param which    le libellé du bouton
+         * @param listener l'écouteur du clic
+         * @return le constructeur (chaîné)
+         */
+        public Builder setNegativeButton(CharSequence which,
+                android.content.DialogInterface.OnClickListener listener) {
+            return this;
+        }
+
+        /**
+         * Pose une liste d'éléments (rangée sans effet au harnais —
+         * les dossiers récents s'y choisissent).
+         *
+         * @param items    les libellés de la liste
+         * @param listener l'écouteur du choix
+         * @return le constructeur (chaîné)
+         */
+        public Builder setItems(CharSequence[] items,
+                android.content.DialogInterface.OnClickListener listener) {
+            return this;
+        }
+
         /** Monte le dialogue (le harnais le retient). */
         public void show() {
             shown = new AlertDialog(title, body);

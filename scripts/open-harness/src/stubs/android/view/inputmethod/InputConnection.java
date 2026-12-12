@@ -107,4 +107,50 @@ public interface InputConnection {
      * @return les modes satisfaits
      */
     int getCursorCapsMode(int reqModes);
+
+    /**
+     * Le batch d'édition ouvre (les éditions groupent — UNE unité
+     * d'annulation, la composition entière d'un clavier).
+     *
+     * @return vrai si consommé
+     */
+    boolean beginBatchEdit();
+
+    /**
+     * Le batch d'édition ferme (l'unité groupée s'engage).
+     *
+     * @return vrai si consommé
+     */
+    boolean endBatchEdit();
+
+    /**
+     * Le texte extrait (le clavier en paysage y lit le document —
+     * borné).
+     *
+     * @param request la demande (le plafond demandé)
+     * @param flags   drapeaux (sans effet ici)
+     * @return l'extrait, jamais null
+     */
+    ExtractedText getExtractedText(ExtractedTextRequest request, int flags);
+
+    /**
+     * Le clavier veut le curseur (l'ancre s'y rend — l'immédiat ou
+     * le monitor).
+     *
+     * @param cursorUpdateMode le mode demandé (monitor, immédiat)
+     * @return vrai si servi
+     */
+    boolean requestCursorUpdates(int cursorUpdateMode);
+
+    /**
+     * Le clavier veut l'ancre à CHAQUE mouvement du curseur (le
+     * monitor de requestCursorUpdates).
+     */
+    int CURSOR_UPDATE_MONITOR = 1 << 1;
+
+    /**
+     * Le clavier veut UN relevé de l'ancre (l'immédiat de
+     * requestCursorUpdates).
+     */
+    int CURSOR_UPDATE_IMMEDIATE = 1 << 0;
 }

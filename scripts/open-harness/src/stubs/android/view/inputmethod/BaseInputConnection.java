@@ -82,4 +82,29 @@ public class BaseInputConnection implements InputConnection {
     public CharSequence getSelectedText(int flags) {
         return null;
     }
+
+    /** Le batch d'édition ouvre (le repli : rien ne groupe). */
+    @Override
+    public boolean beginBatchEdit() {
+        return false;
+    }
+
+    /** Le batch d'édition ferme (le repli : rien ne groupe). */
+    @Override
+    public boolean endBatchEdit() {
+        return false;
+    }
+
+    /** Le texte extrait (le repli : aucun extrait). */
+    @Override
+    public ExtractedText getExtractedText(ExtractedTextRequest request,
+            int flags) {
+        return null;
+    }
+
+    /** Le clavier veut le curseur (le repli : la demande se refuse). */
+    @Override
+    public boolean requestCursorUpdates(int cursorUpdateMode) {
+        return false;
+    }
 }

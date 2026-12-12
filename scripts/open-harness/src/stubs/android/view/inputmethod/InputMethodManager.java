@@ -45,4 +45,30 @@ public class InputMethodManager {
     public int harnessShowCount() {
         return showCount;
     }
+
+    /**
+     * La sélection se dit au clavier (le rapport de chaque mouvement
+     * du curseur — la région candidates y voyage).
+     *
+     * @param view            l'éditeur
+     * @param selStart        le début de la sélection
+     * @param selEnd          la fin de la sélection
+     * @param candidatesStart le début de la région de composition
+     * @param candidatesEnd   la fin de la région de composition
+     */
+    public void updateSelection(View view, int selStart, int selEnd,
+            int candidatesStart, int candidatesEnd) {
+    }
+
+    /**
+     * L'ancre du curseur se dit au clavier flottant (le panneau y
+     * accroche — la matrice, la sélection, le texte en composition,
+     * le repère d'insertion).
+     *
+     * @param view            l'éditeur
+     * @param cursorAnchorInfo l'ancre rendue au cadre
+     */
+    public void updateCursorAnchorInfo(View view,
+            CursorAnchorInfo cursorAnchorInfo) {
+    }
 }

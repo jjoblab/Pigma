@@ -39,8 +39,21 @@ public class KeyEvent {
     /** Tabulation (le fantôme se pose). */
     public static final int KEYCODE_TAB = 61;
 
+    /** La touche S (le raccourci Ctrl+S — l'enregistrement). */
+    public static final int KEYCODE_S = 47;
+
     private final int action;
     private final int keyCode;
+
+    /**
+     * Ctrl se tient enfoncé (le raccourci y vit — l'écriture du
+     * fichier).
+     *
+     * @return vrai quand le modificateur tient
+     */
+    public boolean isCtrlPressed() {
+        return false;
+    }
 
     /**
      * Un événement de touche.
