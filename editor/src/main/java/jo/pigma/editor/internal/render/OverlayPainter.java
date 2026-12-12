@@ -11,6 +11,13 @@ import android.graphics.Path;
  * tactile et du dessin coïncident en tout point) et l'âme ondulée
  * des soulignés de diagnostic.
  *
+ * <p>Le curseur clignote à la facture de l'éditeur de référence
+ * (CodeAssist) : solide pendant toute frappe ou déplacement (il ne
+ * s'efface qu'au repos — 530 ms), alterné ensuite par demi-cycles
+ * de 530 ms, caché hors focus et sous une sélection vivante — la
+ * phase vit chez l'hôte ({@code caretLit()}), le peintre la lit à
+ * la trame.</p>
+ *
  * <p>Le peintre détient le chemin de l'âme ondulée (réutilisé —
  * aucune allocation par trame) ; l'état (le curseur, la
  * sélection, le geste) vit chez l'hôte et s'y lit au moment de
@@ -50,6 +57,13 @@ public final class OverlayPainter {
      * @param canvas le canevas de la trame
      */
     public void drawCaret(Canvas canvas) {
+        // hors focus ou sélection vivante : le curseur ne se peint pas
+        // (la leçon de la référence — le caret marque la POSITION de
+        // frappe, une sélection vivante tient déjà le texte sous les
+        // yeux)
+        if (!host.caretLit()) {
+            return;
+        }
         // le temps du traîné-déposé, le curseur se dessine au point de
         // dépôt : le doigt y voit où le texte se posera
         int offset = Math.min(
@@ -64,8 +78,16 @@ public final class OverlayPainter {
         float x = host.paddingLeft() + column * host.charWidth();
         float top = host.paddingTop() + host.visibleIndexOf(line)
                 * host.lineHeight() - host.scrollY();
-        canvas.drawRect(x, top + host.dp(2), x + host.caretWidth(),
-                top + host.lineHeight() - host.dp(2), caretPaint);
+        // LA HAUTEUR DU CADRE DE PAIRE (le terrain du terrain : « il
+        // est plus long que le petit rectangle qui entoure les {} ») :
+        // la barre vit de la HAUTEUR DE LA POLICE à la baseline — la
+        // même géométrie que le cadre d'une paire d'accolades
+        // surlignée, plus jamais la hauteur de ligne entière
+        float baseline = top - host.fontTop();
+        float glyphTop = baseline + host.fontTop() + host.dp(2);
+        float glyphBottom = baseline + host.fontBottom() - host.dp(2);
+        canvas.drawRect(x, glyphTop, x + host.caretWidth(),
+                glyphBottom, caretPaint);
     }
 
     /**
@@ -121,20 +143,23 @@ public final class OverlayPainter {
         if (toX <= fromX) {
             return;
         }
+        // LA FACTURE DE LA RÉFÉRENCE (le terrain du terrain : « les
+        // squiggle de diagnostic doit se comporter comme dans
+        // codeassist ») : l'onde serrée et fine y vit — l'amplitude
+        // 1,6 px, le pas 2,2 px, le trait 1,4 px, posée au BAS de la
+        // LIGNE (y − 2 de la référence, pas la moitié de police sous la
+        // ligne de base) — une Onde nette et discrète sous le mot
         host.squigglePaint().setColor(color);
-        float y = baseline + host.dp(3);
-        float half = host.charWidth() / 2.0f;
-        if (half < 1.0f) {
-            half = 1.0f;
-        }
+        host.squigglePaint().setStrokeWidth(1.4f);
+        float y = host.squiggleBottom(baseline);
+        float amplitude = 1.6f;
+        float step = 2.2f;
         wave.reset();
         wave.moveTo(fromX, y);
         boolean up = true;
-        for (float x = fromX; x < toX; x += half) {
-            float nextX = Math.min(x + half, toX);
-            wave.quadTo((x + nextX) / 2.0f,
-                    up ? y - host.dp(2) * 1.25f : y + host.dp(2) * 1.25f,
-                    nextX, y);
+        for (float x = fromX; x < toX; x += step) {
+            float nextX = Math.min(x + step, toX);
+            wave.lineTo(nextX, up ? y - amplitude : y + amplitude);
             up = !up;
         }
         canvas.drawPath(wave, host.squigglePaint());
@@ -199,8 +224,21 @@ public final class OverlayPainter {
         /** Le pinceau du cœur de la poignée. */
         Paint handleCorePaint();
 
+        /** Le BAS DE LIGNE où l'âme ondulée se pose (la facture de la
+         * référence : deux pixels SOUS le bas de la ligne, pas sous la
+         * ligne de base). */
+        float squiggleBottom(float baseline);
+
         /** La largeur du curseur. */
         float caretWidth();
+
+        /** Le curseur est-il ALLUMÉ ? (la phase du clignotement — le
+         * repos du caret, le focus, l'absence de sélection).
+         */
+        boolean caretLit();
+
+        /** Le bas de la police (le descendant sous la ligne de base). */
+        float fontBottom();
 
         /** La largeur d'un caractère. */
         float charWidth();

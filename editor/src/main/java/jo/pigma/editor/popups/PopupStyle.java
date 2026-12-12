@@ -2,14 +2,17 @@ package jo.pigma.editor.popups;
 
 /**
  * Le style des cartes de popup, PORTÉ PAR L'HÔTE : l'application
- * porteuse peut tout y régler — le fond TRANSLUCIDE des cartes (la
- * vue se dessine dessous), les encres (texte, indication, secondaire,
+ * porteuse peut tout y régler — le fond des cartes (la vue se
+ * dessine dessous), les encres (texte, indication, secondaire,
  * accent), les teintes de diagnostic (erreur, avertissement) et
  * d'ampoule, la taille du texte principal et du texte secondaire, la
  * hauteur des rangées, les bornes de largeur des cartes, la forme (le
- * rayon des coins). Les valeurs par défaut portent le grand format :
- * texte de 18 sp, rangées de 54 dp, cartes de 380 à 480 dp, fond à
- * 91 pour cent d'opacité — l'éditeur les applique à toutes ses
+ * rayon des coins). Les valeurs par défaut portent LA FACTURE DE
+ * CODEASSIST (le terrain du terrain : « même taille etc. ») : le
+ * corps du texte à 13,5 sp, le secondaire à 12,5 sp, les cartes de
+ * 240 à 340 dp, le fond OPAQUE (surfaceContainerHigh — le code y
+ * transparaît JAMAIS, la leçon de la référence « opaque, comme la
+ * palette de commandes ») — l'éditeur les applique à toutes ses
  * cartes ; l'hôte qui veut le sien le bâtit et le pose
  * ({@code setPopupStyle} de la vue).
  *
@@ -19,17 +22,19 @@ package jo.pigma.editor.popups;
  */
 public final class PopupStyle {
 
-    /** L'opacité du fond translucide par défaut (91 pour cent). */
-    private static final int DEFAULT_BACKGROUND = 0xE9F6F8FA;
+    /** Le fond OPAQUE par défaut (la facture de la référence —
+     * surfaceContainerHigh : « opaque, comme la palette de commandes », le
+     * code y transparaît jamais). */
+    private static final int DEFAULT_BACKGROUND = 0xFFF6F8FA;
 
-    /** L'opacité du filet par défaut (78 pour cent). */
-    private static final int DEFAULT_BORDER = 0xC8B5B5B5;
+    /** Le filet par défaut (la teinte outlineVariant de la référence). */
+    private static final int DEFAULT_BORDER = 0xFFC8B5B5;
 
-    /** Le corps du texte principal par défaut (sp). */
-    private static final float DEFAULT_TEXT_SIZE = 18.0f;
+    /** Le corps du texte principal par défaut (sp) — le « code » de la référence. */
+    private static final float DEFAULT_TEXT_SIZE = 13.5f;
 
-    /** Le corps du texte secondaire par défaut (sp). */
-    private static final float DEFAULT_SECONDARY_SIZE = 14.0f;
+    /** Le corps du texte secondaire par défaut (sp) — le « codeSmall » de la référence. */
+    private static final float DEFAULT_SECONDARY_SIZE = 12.5f;
 
     /** La hauteur d'une rangée par défaut (dp). */
     private static final int DEFAULT_ROW_HEIGHT = 54;
@@ -37,14 +42,14 @@ public final class PopupStyle {
     /** La hauteur d'un titre d'étage par défaut (dp). */
     private static final int DEFAULT_HEADER_HEIGHT = 32;
 
-    /** La borne basse de largeur d'une carte par défaut (dp). */
-    private static final int DEFAULT_MIN_CARD_WIDTH = 380;
+    /** La borne basse de largeur d'une carte par défaut (dp) — le compact de la référence. */
+    private static final int DEFAULT_MIN_CARD_WIDTH = 240;
 
-    /** La borne haute de largeur d'une carte par défaut (dp). */
-    private static final int DEFAULT_MAX_CARD_WIDTH = 480;
+    /** La borne haute de largeur d'une carte par défaut (dp) — le compact de la référence. */
+    private static final int DEFAULT_MAX_CARD_WIDTH = 340;
 
-    /** Le rayon des coins d'une carte par défaut (dp). */
-    private static final int DEFAULT_CORNER_RADIUS = 16;
+    /** Le rayon des coins d'une carte par défaut (dp) — le radius md de la référence. */
+    private static final int DEFAULT_CORNER_RADIUS = 14;
 
     /** Le facteur de police par défaut (aucune mise à l'échelle). */
     private static final float DEFAULT_FONT_SCALE = 1.0f;

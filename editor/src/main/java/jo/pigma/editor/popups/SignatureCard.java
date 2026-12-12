@@ -264,6 +264,11 @@ public final class SignatureCard {
                 || y < poseY || y >= poseY + cardH) {
             return false;
         }
+        // LE SÉLECTEUR INTERACTIF (le terrain du terrain : « le i/N
+        // impossible d'interagir ») : la flèche ‹ vit dans la MOITIÉ
+        // GAUCHE de la carte, › dans la moitié droite — la zone tactile
+        // y prend 36 dp au moins (le doigt vise large) ; SANS surcharges
+        // le tap ne fait rien (la carte ne prend jamais le focus)
         armedSide = overloads.size() > 1
                 ? (x < poseX + cardW / 2.0f ? -1 : 1) : 0;
         return true;
@@ -282,6 +287,8 @@ public final class SignatureCard {
             peekedByHold = false;
             return true;
         }
+        // la carte GONFLÉE se REPLIE au tap AVANT la surcharge (le tap
+        // replie d'abord — la discipline de la référence)
         if (peek) {
             peek = false;
             return true;
@@ -449,16 +456,24 @@ public final class SignatureCard {
         float stepperH = stepperH();
         String label = overloads.get(shownSignature).label();
         float labelW = textPaint.measureText(label);
+        // LES BORNES DE LA RÉFÉRENCE (le terrain du terrain : « même
+        // taille etc. ») : la largeur suit le contenu entre 80 dp et
+        // maxW = (vue − 24 dp) borné [120, 560] ; la hauteur plafonne à
+        // 38 % de la vue (borné [120, 240]) repliée, 60 % (borné
+        // [160, 420]) gonflée — la carte ne peut JAMAIS avaler l'atelier
+        float maxW = Math.max(dp(120),
+                Math.min(dp(560), metrics.viewWidth() - dp(24)));
         cardW = Math.min(Math.max(labelW + dp(STEPPER_GAP_DP) + 2 * padX,
-                dp(style.minCardWidthDp() - 80)),
-                metrics.viewWidth() - 2 * margin);
+                dp(80)), maxW);
         float docH = documentationHeight(cardW - 2 * padX);
         float bodyH = peek
                 ? fullSignatureRows() * lineH + dp(7) + docH
                 : lineH + docH;
+        float maxH = peek
+                ? Math.max(dp(160), Math.min(dp(420), metrics.viewHeight() * 0.6f))
+                : Math.max(dp(120), Math.min(dp(240), metrics.viewHeight() * 0.38f));
         cardH = Math.min(2 * padY + stepperH + (stepperH > 0.0f
-                ? dp(STEPPER_GAP_DP) : 0.0f) + bodyH,
-                metrics.viewHeight() - 2 * margin);
+                ? dp(STEPPER_GAP_DP) : 0.0f) + bodyH, maxH);
         float aboveBottom = metrics.caretY() - gap;
         float aboveTop = aboveBottom - cardH;
         if (aboveTop >= margin) {

@@ -79,6 +79,14 @@ public final class InputBridge implements EditorContract {
     }
 
     @Override
+    public CharSequence document() {
+        // L'ÉDITION INTELLIGENTE lit le tampon SANS copie (le tampon
+        // EST un CharSequence) — ses scans restent bornés, la frappe
+        // ne paie jamais la copie du document
+        return host.buffer();
+    }
+
+    @Override
     public CharSequence textBetween(int start, int end) {
         return host.buffer().getText(start, end);
     }

@@ -117,6 +117,9 @@ public final class OverflowCard {
     /** Le pinceau des glyphes au trait (la nature de chaque rangée). */
     private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    /** Le pinceau du fond de la rangée ARMÉE (la pilule de sélection). */
+    private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     /**
      * Une carte neuve, ses pinceaux propres au style par défaut.
      *
@@ -163,6 +166,9 @@ public final class OverflowCard {
         glyphPaint.setStrokeWidth(1.6f * density);
         glyphPaint.setStrokeCap(Paint.Cap.ROUND);
         glyphPaint.setStrokeJoin(Paint.Join.ROUND);
+        // LE FOND DE SÉLECTION : l'accent translucide (le
+        // primaryContainer de la référence — la rangée tenue s'y teint)
+        selectionPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x33000000);
     }
 
     /**
@@ -248,14 +254,93 @@ public final class OverflowCard {
                 || y < poseY || y >= poseY + cardH) {
             return false;
         }
-        int flat = rowAt(y);
-        if (flat >= 0) {
-            Row chosen = flatRow(flat);
-            if (chosen != null) {
-                close();
-                chosen.action().run();
-            }
+        // LE DOIGT ARME, LE RELÂCHEMENT JOUE (le terrain du terrain :
+        // « corrigé aussi le poppup débordement Scroll fond sélection etc. ») :
+        // la rangée visée s'arme au DOWN et se TEINT — le fond de
+        // sélection la porte (la leçon de la famille des listes), la
+        // traîne au-delà du seuil ne JOUE JAMAIS (elle défile)
+        armedFlat = rowAt(y);
+        return true;
+    }
+
+    /** La rangée armée au DOWN (-1 : rien) — l'UP la joue. */
+    private int armedFlat = -1;
+
+    /** Le reste du défilement sous la rangée (px — le défilement fluide). */
+    private float dragRemainder;
+
+    /**
+     * LE RELÂCHEMENT JOUE LA RANGÉE ARMÉE : la traîne ne joue jamais —
+     * la carte se range d'abord, l'action s'exécute ensuite (le geste
+     * ne voit jamais la sélection se figer derrière sa carte).
+     *
+     * @return vrai quand la rangée armée s'est jouée
+     */
+    public boolean onRelease() {
+        if (armedFlat < 0) {
+            return false;
         }
+        int flat = armedFlat;
+        armedFlat = -1;
+        Row chosen = flatRow(flat);
+        if (chosen != null) {
+            close();
+            chosen.action().run();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * LE DÉCALAGE FLUIDE (px) : le résidu sous la rangée — les rangées
+     * suivent le doigt pixel par pixel (le scroll du terrain).
+     */
+    public float rowOffset() {
+        return dragRemainder;
+    }
+
+    /**
+     * LE DÉFILEMENT SE POSE (le relâchement) : la fenêtre se range à
+     * la rangée la plus proche (le snap du fluide).
+     */
+    public void settleScroll() {
+        float rowH = rowHeight();
+        if (rowH > 0.0f && Math.abs(dragRemainder) >= rowH / 2.0f) {
+            dragRows(dragRemainder > 0.0f ? rowH : -rowH);
+        }
+        dragRemainder = 0.0f;
+    }
+
+    /**
+     * LA TRAÎNE DÉFILE LA FENÊTRE (px par px — le résidu se VOIT) : la
+     * rangée entière se consomme quand il l'atteint, les murs
+     * l'arrêtent (le résidu s'y dissipe).
+     *
+     * @param dy le delta du doigt (px, positif vers le bas)
+     * @return vrai quand la fenêtre a bougé
+     */
+    public boolean dragRows(float dy) {
+        if (!isShown() || visibleRows <= 0) {
+            return false;
+        }
+        dragRemainder += dy;
+        float rowH = rowHeight();
+        if (rowH <= 0.0f) {
+            dragRemainder = 0.0f;
+            return false;
+        }
+        int rows = (int) (dragRemainder / rowH);
+        if (rows == 0) {
+            return true; // le résidu se VOIT
+        }
+        int floor = Math.max(0, flatCount() - visibleRows);
+        int target = Math.max(0, Math.min(floor, topRow - rows));
+        if (target == topRow) {
+            dragRemainder = 0.0f;
+            return false;
+        }
+        topRow = target;
+        dragRemainder -= rows * rowH;
         return true;
     }
 
@@ -284,14 +369,46 @@ public final class OverflowCard {
                 radius, radius, cardPaint);
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
+        // LE CONTENEUR CLIPPE LES RANGÉES (le défilement fluide y peint
+        // sous la fenêtre, jamais au-delà — « Scroll fond sélection
+        // etc. », le terrain du doigt)
+        int clipSave = canvas.save();
+        canvas.clipRect(poseX, poseY, poseX + cardW, poseY + cardH);
         for (int flat = topRow; flat < topRow + visibleRows
                 && flat < flatCount(); flat++) {
+            float rowTop = rowTops[flat - topRow] + rowOffset();
+            // LE FOND DE SÉLECTION (le terrain : « fond sélection ») : la
+            // rangée ARMÉE se teint (la pilule de la référence — le
+            // primaryContainer) tant que le doigt la tient
+            if (flat == armedFlat) {
+                canvas.drawRoundRect(poseX + 1.0f, rowTop,
+                        poseX + cardW - 1.0f, rowTop + rowHeight(),
+                        dp(6), dp(6), selectionPaint);
+            }
             if (leadsFamily(flat) && !familyOf(flat).title().isEmpty()) {
-                drawHeader(canvas, familyOf(flat), rowTops[flat - topRow]
+                drawHeader(canvas, familyOf(flat), rowTop
                         - headerHeight());
             }
-            drawRowLabel(canvas, flatRow(flat), rowTops[flat - topRow]);
+            drawRowLabel(canvas, flatRow(flat), rowTop);
         }
+        // LE POUCE (la fenêtre cache des rangées) : la piste au bord
+        // droit, le pouce au prorata — le défilement fluide y voyage
+        if (visibleRows < flatCount()) {
+            float trackTop = poseY + dp(PAD_Y_DP);
+            float trackBottom = poseY + cardH - dp(PAD_Y_DP);
+            float thumb = (trackBottom - trackTop) * visibleRows
+                    / flatCount();
+            float span = Math.max(0.0f, trackBottom - trackTop - thumb);
+            float rowH = rowHeight();
+            float drifted = rowH > 0.0f ? rowOffset() / rowH : 0.0f;
+            float position = Math.max(0.0f, Math.min(
+                    flatCount() - visibleRows, topRow + drifted));
+            float thumbTop = trackTop + span * position
+                    / Math.max(1, flatCount() - visibleRows);
+            canvas.drawRect(poseX + cardW - dp(4), thumbTop,
+                    poseX + cardW - dp(2), thumbTop + thumb, rulePaint);
+        }
+        canvas.restoreToCount(clipSave);
     }
 
     /** L'abscisse posée (le harnais la lit). */
@@ -488,9 +605,11 @@ public final class OverflowCard {
 
     /** Le haut d'une rangée au doigt (l'index plat, -1 hors carte). */
     private int rowAt(float y) {
+        // le hit-test suit le défilement FLUIDE (le résidu s'y déduit —
+        // la rangée visée est celle peinte sous le doigt)
         for (int flat = topRow; flat < topRow + visibleRows
                 && flat < flatCount(); flat++) {
-            float top = rowTops[flat - topRow];
+            float top = rowTops[flat - topRow] + rowOffset();
             if (y >= top && y < top + rowHeight()) {
                 return flat;
             }

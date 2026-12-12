@@ -138,6 +138,38 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 (jour deux) — chantier 158 fermé : LA RELÈVE DU CLAVIER ET
+  LA FACTURE EXACTE (le terrain de retour de JoIDE : « le curseur ne
+  clignote pas… plus long que le petit rectangle des {} », « les
+  fermantes ne sont pas ajoutées », « enter… les espaces ne sont pas
+  ajoutés », « je ne peux toujours pas faire défiler la liste », « le
+  fqn sous le mot en cours comme codeassist », « le poppup
+  débordement Scroll fond sélection », « le i/N impossible
+  d'interagir », « toolbar de sélection gone quand débordement est
+  affiché », « le minimap comme CodeAssist, agrandir la section undo
+  redo », « les squiggle de diagnostic comme dans codeassist ») : LE
+  CURSEUR CLIGNE (530 ms, solide à la frappe — la hauteur de la
+  POLICE, la géométrie du cadre de paire) ; L'ÉDITION INTELLIGENTE
+  (SmartEdit, la recette de la référence : paire fermée au caret,
+  fermant sauté, citation appariée, paire vide effacée, ENTRÉE
+  INDENTÉE — unité détectée du document, paire étalée sur trois
+  lignes, fermant aligné à son ouvreur, queue d'opérateur au cran) ;
+  LE DÉFILEMENT FLUIDE des listes (résidu visible, pouce au prorata,
+  clip au conteneur, snap au relâchement — complétion, bulle
+  d'import AVEC fenêtre plafonnée 6, débordement) ; LE DÉBORDEMENT
+  arme au DOWN (fond de sélection translucide) et JOUE à l'UP ; LA
+  BARRE DE SÉLECTION cède au débordement vivant ; LA COMPLÉTION À
+  DEUX LIGNES (le FQN SOUS le mot, le type à droite — la facture
+  exacte) ; LES TOKENS DE LA RÉFÉRENCE (13,5/12,5 sp, 240-340 dp,
+  rangée 40 dp, radius 14, fond OPAQUE ; signature 38 %/60 % bornée
+  [120,240]/[160,420]) ; LE GOTO OUVRE L'ONGLET (la cible du MÊME
+  document part à l'hôte — l'onglet s'active) ; LA BULLE D'IMPORT
+  PROACTIVE (600 ms au repos sur une ligne diagnostiquée — la
+  lightbulb de la référence) ; LE SQUIGGLE de la référence (amplitude
+  1,6 px, pas 2,2, trait 1,4, posé au bas de ligne) ; LA MINIMAP à 28
+  dp, section annuler/rétablir AGRANDIE (pastilles 28, barre 56).
+  Preuves : `SmartEditTest` (16 comportements JVM), la suite
+  `:editor:testDebugUnitTest` verte.
 - 2026-12-12 — chantier 157 fermé : LA BARRE DE SÉLECTION REFONDUE À LA
   FACTURE DE CODEASSIST (le terrain de JoIDE : « toolbar de sélection
   identique à celui de CodeAssist ») : les pastilles PLAINES sur la

@@ -51,6 +51,11 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
     /** La colonne de l'ampoule (dp). */
     private static final int ICON_COL_DP = 34;
 
+    /** Le plafond de rangées visibles de la liste ouverte — au-delà, la
+     * fenêtre DÉFILE (le terrain du terrain : « je ne peux toujours pas
+     * faire défiler la liste dans les popup view »). */
+    private static final int MAX_ROWS = 6;
+
     /**
      * Un candidat d'import : son titre (celui du correctif du serveur
      * — « Importer x.y.Z du paquet… ») et la pose de son
@@ -76,6 +81,81 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
 
     /** La rangée armée par le DOWN, -1 : aucune. */
     private int armedRow = -1;
+
+    /** La première rangée de la fenêtre (le défilement de la liste ouverte). */
+    private int topRow;
+
+    /** Le nombre de rangées visibles de la fenêtre (la place le resserre). */
+    private int shownRows = MAX_ROWS;
+
+    /** Le reste du défilement sous la rangée (px — le défilement fluide). */
+    private float dragRemainder;
+
+    /**
+     * LA FENÊTRE DÉFILE AU DOIGT (la refonte du clignotement — le terrain :
+     * « je ne peux toujours pas faire défiler la liste dans les popup
+     * view ») : la traîne de la liste ouverte y suit px par px (le
+     * résidu sous la rangée se VOIT), la rangée entière se consomme
+     * quand il l'atteint.
+     *
+     * @param dy le delta du doigt (px, positif vers le bas)
+     * @return vrai quand la fenêtre a bougé (le résidu se peint)
+     */
+    public boolean dragRows(float dy) {
+        if (!isShown() || !expanded) {
+            return false;
+        }
+        dragRemainder += dy;
+        float rowH = rowH();
+        if (rowH <= 0.0f) {
+            dragRemainder = 0.0f;
+            return false;
+        }
+        int rows = (int) (dragRemainder / rowH);
+        if (rows == 0) {
+            return true; // le résidu se VOIT (le défilement fluide)
+        }
+        int floor = Math.max(0, candidates.size() - shownRows());
+        int target = Math.max(0, Math.min(floor, topRow - rows));
+        if (target == topRow) {
+            dragRemainder = 0.0f; // au mur : le résidu se dissipe
+            return false;
+        }
+        topRow = target;
+        dragRemainder -= rows * rowH;
+        return true;
+    }
+
+    /**
+     * LE DÉCALAGE FLUIDE (px) : le résidu sous la rangée — les rangées
+     * suivent le doigt pixel par pixel.
+     */
+    public float rowOffset() {
+        return dragRemainder;
+    }
+
+    /**
+     * LE DÉFILEMENT SE POSE (le relâchement) : la fenêtre se range à
+     * la rangée la plus proche (le snap du fluide).
+     */
+    public void settleScroll() {
+        float rowH = rowH();
+        if (rowH > 0.0f && Math.abs(dragRemainder) >= rowH / 2.0f) {
+            dragRows(dragRemainder > 0.0f ? rowH : -rowH);
+        }
+        dragRemainder = 0.0f;
+    }
+
+    /** La fenêtre se borne (la fin de liste ne fuit jamais). */
+    private void clampWindow() {
+        int floor = Math.max(0, candidates.size() - shownRows());
+        topRow = Math.max(0, Math.min(floor, topRow));
+    }
+
+    /** Le nombre de rangées visibles de la fenêtre ouverte. */
+    private int shownRows() {
+        return Math.max(1, Math.min(shownRows, candidates.size()));
+    }
 
     /** La vue porteuse (la pose s'y exécute hors du geste). */
     private EditorView editor;
@@ -209,8 +289,12 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
                 && x <= poseX + cardW - dp(8)) {
             armedRow = -2;
         } else if (expanded && y >= poseY + bubbleH()) {
-            armedRow = (int) ((y - poseY - bubbleH()) / rowH());
-            if (armedRow >= candidates.size()) {
+            // le hit-test suit le défilement FLUIDE (le résidu s'y
+            // déduit — la rangée visée est celle peinte sous le doigt)
+            int shown = shownRows();
+            armedRow = (int) ((y - poseY - bubbleH() - rowOffset()) / rowH()) + topRow;
+            if (armedRow < topRow || armedRow >= topRow + shown
+                    || armedRow >= candidates.size()) {
                 armedRow = -1;
             }
         } else {
@@ -300,15 +384,38 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
         }
         drawCross(canvas, poseX + cardW - dp(24),
                 poseY + bubbleH() / 2.0f, glyphPaint);
-        // la liste ouverte : le filet, une rangée par candidat
+        // la liste ouverte : le filet, la FENÊTRE de candidats (le clip
+        // coupe — le défilement fluide y peint sous la fenêtre), le pouce
+        // quand la fenêtre cache des rangées
         if (expanded) {
             canvas.drawLine(poseX + dp(12), poseY + bubbleH() - dp(2),
                     poseX + cardW - dp(12), poseY + bubbleH() - dp(2),
                     rulePaint);
-            float cursor = poseY + bubbleH();
-            for (int at = 0; at < candidates.size(); at++) {
+            int shown = shownRows();
+            int clipSave = canvas.save();
+            canvas.clipRect(poseX, poseY + bubbleH(),
+                    poseX + cardW, poseY + bubbleH() + shown * rowH());
+            float cursor = poseY + bubbleH() + rowOffset();
+            for (int at = topRow; at < topRow + shown && at < candidates.size(); at++) {
                 drawRow(canvas, candidates.get(at), cursor);
                 cursor += rowH();
+            }
+            canvas.restoreToCount(clipSave);
+            if (shown < candidates.size()) {
+                // LE POUCE (la fenêtre cache des rangées) : la position
+                // suit le défilement fluide au prorata
+                float trackTop = poseY + bubbleH() + dp(2);
+                float trackBottom = poseY + bubbleH() + shown * rowH() - dp(2);
+                float thumb = (trackBottom - trackTop) * shown / candidates.size();
+                float span = Math.max(0.0f, trackBottom - trackTop - thumb);
+                float rowH = rowH();
+                float drifted = rowH > 0.0f ? dragRemainder / rowH : 0.0f;
+                float position = Math.max(0.0f, Math.min(
+                        candidates.size() - shown, topRow + drifted));
+                float thumbTop = trackTop + span * position
+                        / Math.max(1, candidates.size() - shown);
+                canvas.drawRect(poseX + cardW - dp(5), thumbTop,
+                        poseX + cardW - dp(3), thumbTop + thumb, rulePaint);
             }
         }
     }
@@ -331,8 +438,17 @@ public final class ImportBubbleCard extends CardBase implements VirtualRows {
     private void place(float anchorTop, float anchorBottom,
             PopupMetrics metrics) {
         float margin = dp(MARGIN_DP);
-        cardH = bubbleH() + (expanded
-                ? candidates.size() * rowH() : 0.0f);
+        // LA FENÊTRE BORNE LA LISTE (la refonte du clignotement) : au-delà de
+        // {@value #MAX_ROWS} candidats — ou de la place qui tient entre
+        // les murs — la liste DÉFILE au doigt, la carte ne s'étire
+        // JAMAIS au-delà de l'atelier
+        shownRows = Math.min(candidates.size(), MAX_ROWS);
+        if (expanded) {
+            float room = (metrics.viewHeight() - 2 * margin - bubbleH()) / rowH();
+            shownRows = Math.max(1, Math.min(shownRows, (int) Math.floor(room)));
+        }
+        clampWindow();
+        cardH = bubbleH() + (expanded ? shownRows * rowH() : 0.0f);
         float widest = textPaint.measureText(
                 "Importer « " + word + " » ?") + dp(ICON_COL_DP) + dp(64);
         for (Import candidate : candidates) {
