@@ -36,18 +36,18 @@ import jo.pigma.editor.popups.PopupStyle;
 public final class Minimap {
 
     /** La largeur de la bande (dp) — la zone tactile du pouce et des pastilles. */
-    private static final int WIDTH_DP = 42;
+    private static final int WIDTH_DP = 28;
 
     /** Le côté dessiné d'une pastille annuler/rétablir (dp) — deux
      * pastilles DE FRONT dans la bande. */
-    private static final int BUTTON_DP = 22;
+    private static final int BUTTON_DP = 28;
 
     /** L'écart entre les pastilles (dp). */
     private static final int BUTTON_GAP_DP = 4;
 
     /** La hauteur de la barre des pastilles (dp) — la barre COIFFE la
      * réglette, la réglette vit dessous. */
-    private static final int BAR_DP = 48;
+    private static final int BAR_DP = 56;
 
     /** La respiration de la barre (dp) — la zone tactile y déborde
      * du bouton dessiné (le doigt vise large). */

@@ -216,6 +216,40 @@ public final class EditorView extends View {
     private float lineHeight;
     private float caretWidth;
 
+    // --------------------------------------------------- le clignotement du curseur
+
+    /** LE DEMI-CYCLE DU CURSEUR (la facture de CodeAssist : 530 ms).
+     * La trame suivante se réclame au repos — jamais de fil
+     * d'horloge (la leçon du paquetage : la trame portante anime). */
+    private static final long CARET_BLINK_MS = 530L;
+
+    /** L'instant du dernier MOUVEMENT du curseur (frappe, déplacement,
+     * sélection) — le repos s'y mesure ; le curseur demeure SOLIDE
+     * pendant tout mouvement (la leçon de la référence : il ne
+     * s'efface qu'au repos, jamais sous la frappe). */
+    private long caretActivityAtMs;
+
+    /** Le curseur vu à la trame précédente — son changement marque
+     * l'activité (le repos repart à zéro à chaque mouvement). */
+    private int lastSeenCaretOffset = -1;
+
+    /**
+     * LE CURSEUR EST-IL ALLUMÉ ? Solide pendant les 530 premières ms
+     * de repos (toute frappe le rend solide), alterné en demi-cycles
+     * de 530 ms ensuite, éteint hors focus et sous une sélection
+     * vivante (la leçon de la référence : le caret marque la position
+     * de frappe — une sélection tient déjà le texte sous les yeux).
+     *
+     * @return vrai quand la barre se peint à cette trame
+     */
+    private boolean caretLit() {
+        if (!isFocused() || hasSelection()) {
+            return false;
+        }
+        long rest = android.os.SystemClock.uptimeMillis() - caretActivityAtMs;
+        return rest < CARET_BLINK_MS || rest / CARET_BLINK_MS % 2 == 0;
+    }
+
     /** Le corps du texte en pixels (le pincement y accède). */
     private float textPx;
 
@@ -386,7 +420,7 @@ public final class EditorView extends View {
 
     /**
      * LE CHANGEMENT DE TAILLE PRÉPARE LA GÉOMÉTRIE (le terrain du
-     * 2026-12-12 : « quand je mets en mode paysage, l'éditeur bugue ») :
+     * retour au paysage : « quand je mets en mode paysage, l'éditeur bugue ») :
      * la rotation (et tout changement de largeur — le pli, le panneau
      * de l'hôte) y recalcule les colonnes de coupe du retour à la
      * ligne (celles de l'ANCIENNE largeur coupaient les lignes aux
@@ -3228,10 +3262,11 @@ public final class EditorView extends View {
      */
     private static PopupStyle restylePopupForTheme(PopupStyle base,
             int background, boolean dark) {
-        // le fond des cartes : la teinte du thème, translucide à 91
-        // pour cent (l'opacité par défaut des cartes)
-        int cardBackground = (background & 0x00FFFFFF) | 0xE8000000;
-        int cardBorder = dark ? 0xC83A3A40 : 0xC8B5B5B5;
+        // le fond des cartes : la teinte du thème, OPAQUE (la facture de
+        // la référence — surfaceContainerHigh : le code y transparaît
+        // jamais, « opaque, comme la palette de commandes »)
+        int cardBackground = (background & 0x00FFFFFF) | 0xFF000000;
+        int cardBorder = dark ? 0xFF3A3A40 : 0xFFB5B5B5;
         PopupStyle.Builder builder = PopupStyle.builder()
                 .backgroundArgb(cardBackground)
                 .borderArgb(cardBorder)
@@ -4632,8 +4667,8 @@ public final class EditorView extends View {
     }
 
     /**
-     * Pose les déclencheurs de complétion ANNONCÉS PAR LE SERVEUR (le
-     * chantier des plans de parité XML/Java de l'atelier : le constat
+     * Pose les déclencheurs de complétion ANNONCÉS PAR LE SERVEUR (le plan
+     * de parité XML/Java de l'atelier : le constat
      * « le consommateur ne lit pas les triggerCharacters » y vivait
      * depuis le plan Kotlin §3.3). La liste remplace le repli natif
      * pour la naissance sans mot (le préfixe vide après le caractère) ;
@@ -5229,6 +5264,21 @@ public final class EditorView extends View {
             // le relâchement (ou l'annulation du parent) retire le gonflement
             // en attente — le tien du doigt reste, le tap suivant le replie
             removeCallbacks(signaturePeek);
+            // LE DÉFILEMENT FLUIDE SE POSE (la refonte du clignotement) : les fenêtres des
+            // cartes vivantes se rangent à la rangée la plus proche — le
+            // résidu du traîné ne reste jamais suspendu
+            if (cardDragged) {
+                if (completionCard != null && completionCard.isShown()) {
+                    completionCard.settleScroll();
+                }
+                if (importBubbleCard != null && importBubbleCard.isShown()) {
+                    importBubbleCard.settleScroll();
+                }
+                if (overflowCard != null && overflowCard.isShown()) {
+                    overflowCard.settleScroll();
+                }
+                invalidate();
+            }
             if (!cardDragged) {
                 if (usageCard != null) {
                     usageCard.onRelease();
@@ -5272,7 +5322,12 @@ public final class EditorView extends View {
                 if (diagnosticCard != null) {
                     diagnosticCard.onRelease();
                 }
-                // LES QUATRE DU TERRAIN (le 2026-12-12 : « la sélection
+                // LE DÉBORDEMENT joue sa rangée au relâchement (le terrain
+                // du terrain : l'action partait à la DESCENTE du doigt)
+                if (overflowCard != null) {
+                    overflowCard.onRelease();
+                }
+                // LES QUATRE DU TERRAIN (le retour du doigt : « la sélection
                 // est faite sans même que j'ai eu le temps de choisir ») :
                 // la complétion, la signature, les actions rapides et la
                 // barre de sélection ARMENT au DOWN et JOUENT au
@@ -5982,6 +6037,12 @@ public final class EditorView extends View {
         if (diagnosticCard != null && diagnosticCard.isShown()) {
             moved |= diagnosticCard.dragRows(dy);
         }
+        // LE DÉBORDEMENT défile pareillement (le terrain du terrain :
+        // « corrigé aussi le poppup débordement Scroll… ») — la traîne y
+        // suit le doigt pixel par pixel
+        if (overflowCard != null && overflowCard.isShown()) {
+            moved |= overflowCard.dragRows(dy);
+        }
         return moved;
     }
 
@@ -6094,6 +6155,15 @@ public final class EditorView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         long frameBegin = System.nanoTime();
+        // LE MOUVEMENT DU CURSEUR SE MARQUE (le clignotement du
+        // la refonte du clignotement) : le caret qui bouge à la frappe ou au doigt
+        // demeure SOLIDE — le repos seul le clignote (la leçon de la
+        // référence : 530 ms de barre posée, puis l'alternance)
+        int caretNow = Math.min(selection.caret(), buffer.length());
+        if (caretNow != lastSeenCaretOffset) {
+            lastSeenCaretOffset = caretNow;
+            caretActivityAtMs = android.os.SystemClock.uptimeMillis();
+        }
         lastFrameEngineNanos = 0L;
         // l'ancre de mémoire libre se relit à une trame sur
         // l'intervalle MEMORY_ANCHOR_INTERVAL (le rapport a montré deux lectures
@@ -6519,6 +6589,13 @@ public final class EditorView extends View {
      * l'horloge vit dans la trame qui la consomme).
      */
     private void drawAnimationsAndMinimap(Canvas canvas, long frameBegin) {
+        // LE CLIGNOTEMENT DU CURSEUR réclame la trame suivante au repos
+        // (la refonte du clignotement) : la barre alternée vit au rythme de 530 ms —
+        // postInvalidateDelayed repose la trame, jamais de fil
+        // d'horloge (la leçon du paquetage : la trame portante anime)
+        if (isFocused() && !hasSelection()) {
+            postInvalidateDelayed(CARET_BLINK_MS);
+        }
         // LE FLOT DES CARTES ET LE CLIGNOTEMENT DES CHAMPS : la trame
         // suivante se réclame tant qu'une carte glisse à sa pose neuve
         // ou qu'une barre à champ vit (son curseur clignote — la trame
@@ -7211,7 +7288,7 @@ public final class EditorView extends View {
         if (line == caretLine && !quickActions.isEmpty()) {
             return Gutter.MARKER_LIGHTBULB;
         }
-        // LA SÉVÉRITÉ SANS LA CARTE (le terrain du 2026-12-12 : « plusieurs
+        // LA SÉVÉRITÉ SANS LA CARTE (le terrain du terrain : « plusieurs
         // diagnostics publiés, l'application bugue ») : le marqueur ne paie
         // plus la pile complète à chaque trame — les correctifs du serveur
         // ne se demandent JAMAIS ici (la tempête des requêtes y tenait
@@ -8475,6 +8552,21 @@ public final class EditorView extends View {
         }
 
         @Override
+        public float squiggleBottom(float baseline) {
+            // la facture de la référence : l'onde vit à dp(2) SOUS le
+            // BAS DE LA LIGNE — baseline + fontMetrics.bottom est le bas
+            // de la police, lineHeight - 2 est le bas de la ligne
+            float lineBottom = baseline + fontMetrics.bottom;
+            float rowBottom = baseline - fontMetrics.top + lineHeight;
+            return Math.min(lineBottom + hostDp(2), rowBottom - hostDp(2));
+        }
+
+        /** Le dp local à la vue (le hôte interne n'a pas dp()). */
+        private float hostDp(int value) {
+            return EditorView.this.dp(value);
+        }
+
+        @Override
         public Paint handlePaint() {
             return handlePaint;
         }
@@ -8487,6 +8579,16 @@ public final class EditorView extends View {
         @Override
         public float caretWidth() {
             return caretWidth;
+        }
+
+        @Override
+        public boolean caretLit() {
+            return EditorView.this.caretLit();
+        }
+
+        @Override
+        public float fontBottom() {
+            return fontMetrics.bottom;
         }
 
         @Override
@@ -9298,6 +9400,16 @@ public final class EditorView extends View {
             signatureCard.set(List.of(), 0, 0);
             return;
         }
+        // LA COMPLÉTION TIENT LA LIGNE (le terrain du terrain : « quand
+        // on tape le poppups ne se marche dessus surtout aide signature
+        // et complétion ») : la carte de complétion vivante EST au caret —
+        // la signature s'y retire (la leçon de la référence : sa lookup
+        // occupe le caret seule, la signature revient à l'acceptation — le
+        // caret y retombe entre les parenthèses, l'appel y vit)
+        if (completionCard.isShown()) {
+            signatureCard.set(List.of(), 0, 0);
+            return;
+        }
         // une réponse en vol tient la place pareillement (la carte
         // d'attente de l'assistant vit au caret)
         if (infoPopup.cancelArmed()) {
@@ -9306,7 +9418,7 @@ public final class EditorView extends View {
         }
         int caret = Math.min(selection.caret(), buffer.length());
         // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport)… OU UN
-        // APPEL VIVANT : le terrain du 2026-12-12 — « le curseur
+        // APPEL VIVANT : le terrain du terrain — « le curseur
         // placé après un « ( » ne montrait rien » — la PORTE LOCALE
         // de l'éditeur de référence (le gate scanne, la question part
         // armée) remplace l'exigence de saisie : la carte naît dès que
@@ -9586,6 +9698,16 @@ public final class EditorView extends View {
             // gestionnaire (la barre, le débordement, l'historique)
             popups.dismissSelection();
             clipboardProbeFrame = -1;
+            return;
+        }
+        // LE DÉBORDEMENT TIENT LA PLACE (le terrain du terrain : « le
+        // popups toolbar de sélection gone quand débordement est
+        // affiché ») : la carte ouverte EST l'extension de la barre — la
+        // barre se retire tant qu'elle vit (le tap sur la carte referme
+        // et la barre revient, la leçon de la référence : son menu ouvert
+        // remplace la barre, jamais les deux sur la même sélection)
+        if (overflowCard.isShown()) {
+            selectionBar.hide();
             return;
         }
         selectionBar.show(clipboardHasText(), hostSelectionActions);
@@ -11814,6 +11936,9 @@ public final class EditorView extends View {
     @Override
     public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
+        // le clignotement du curseur (la refonte du clignotement) suit la fenêtre :
+        // le gain ou la perte se voit à la trame suivante
+        invalidate();
         // C2 DU PROMPT : la perte de focus de la fenêtre (une autre
         // application passe devant, le dialogue de l'hôte s'ouvre)
         // range la carte de complétion et retire sa minuterie — la
@@ -11827,6 +11952,19 @@ public final class EditorView extends View {
                 invalidate();
             }
         }
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gained, int direction,
+            android.graphics.Rect previouslyFocusedRect) {
+        super.onFocusChanged(gained, direction, previouslyFocusedRect);
+        // LE CURSEUR suit le focus (la refonte du clignotement) : la barre ne se
+        // peint que sur la vue focalisée — le changement s'y voit
+        // aussitôt (le caret caché ne clignote pas hors focus)
+        if (gained) {
+            caretActivityAtMs = android.os.SystemClock.uptimeMillis();
+        }
+        invalidate();
     }
 
     /**

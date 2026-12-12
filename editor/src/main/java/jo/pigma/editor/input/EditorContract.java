@@ -45,6 +45,15 @@ public interface EditorContract {
     int length();
 
     /**
+     * LE TAMPON ENTIER (le {@link CharSequence} du tampon — l'édition
+     * intelligente y lit ses signes SANS copie : le tampon de l'éditeur
+     * l'implémente déjà).
+     *
+     * @return le document lisible, jamais null
+     */
+    CharSequence document();
+
+    /**
      * Le texte du document entre deux bornes (la lecture
      * contextuelle du clavier — ses prédictions et sa capitalisation
      * s'y calculent).

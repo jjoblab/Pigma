@@ -362,10 +362,48 @@ public final class LspEditor {
                 insert = candidate.textEdit().newText();
             }
         }
-        return new CompletionCard.Entry(candidate.label(), candidate.detail(),
+        // LA SECONDE LIGNE (le terrain du terrain : « le fqn sous le
+        // mot en cours comme codeassist, pas à son opposé ») : le détail
+        // du serveur se PARTAGE — un CHEMIN QUALIFIÉ (le fqcn d'un type
+        // du classpath, « java.util.ArrayList ») vit sous le nom comme
+        // l'ORIGINE ; une signature ou un type (« (E) -> Boolean », « int »)
+        // demeure le TYPE à droite de la seconde ligne — la facture de
+        // la référence (l'origine à gauche, le type à droite)
+        String origin = "";
+        String type = candidate.detail();
+        if (isQualifiedName(type)) {
+            origin = type;
+            type = "";
+        }
+        return new CompletionCard.Entry(candidate.label(), origin, type,
                 kindOf(candidate.kind()), candidate.deprecated(),
                 candidate.documentation(), candidate.markdownDoc(),
                 insert, insertStart, insertEnd);
+    }
+
+    /**
+     * Le détail du serveur est-il un CHEMIN QUALIFIÉ (le fqcn d'un
+     * type — « java.util.ArrayList ») ? Un chemin à points, sans
+     * espace, sans parenthèse ni flèche — les serveurs forge y posent
+     * le fqcn des types du classpath et la SIGNATURE des méthodes.
+     *
+     * @param detail le détail du candidat (peut être vide)
+     * @return vrai quand le détail vit SOUS le nom comme origine
+     */
+    private static boolean isQualifiedName(String detail) {
+        if (detail == null || detail.length() < 3
+                || detail.indexOf('.') < 0) {
+            return false;
+        }
+        for (int at = 0; at < detail.length(); at++) {
+            char sign = detail.charAt(at);
+            if (sign == ' ' || sign == '(' || sign == ')'
+                    || sign == '<' || sign == '>' || sign == ','
+                    || sign == '=' || sign == '-') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -637,6 +675,16 @@ public final class LspEditor {
 
     /** Le report du surlignage vers le serveur (le curseur qui glisse ne questionne qu'à la pose). */
     private final Runnable highlightSync = this::pushHighlightToServer;
+
+    /** LE TEMPS DE REPOS du caret avant que la bulle d'import se propose (ms)
+     * — le miroir du délai de la référence (CodeAssist : le caret doit
+     * se REPOSER, la frappe d'un mot à demi tapé n'y questionne pas). */
+    private static final long IMPORT_BUBBLE_MS = 600L;
+
+    /** LA BULLE D'IMPORT AU REPOS DU CURSEUR (la refonte du clignotement) : l'ampoule
+     * proactive de la référence — le caret posé sur une ligne
+     * diagnostiquée y propose ses correctifs. */
+    private final Runnable importSync = this::askImportBubbleAtRest;
 
     /** La ligne des corrections serveur vivantes (la clef du cache des actions). */
     private volatile int codeActionsLine = -1;
@@ -1193,6 +1241,7 @@ public final class LspEditor {
             String documentUri = uri;
             view.removeCallbacks(documentSync);
             view.removeCallbacks(highlightSync);
+            view.removeCallbacks(importSync);
             view.setInfoProvider(null);
             view.setSuggestionProvider(null);
             view.setCompletionAcceptHandler(null);
@@ -1230,6 +1279,7 @@ public final class LspEditor {
         }
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
+        view.removeCallbacks(importSync);
         view.setInfoProvider(null);
         view.setSuggestionProvider(null);
         view.setCompletionAcceptHandler(null);
@@ -1330,6 +1380,7 @@ public final class LspEditor {
         // doit pas partir sous l'URI neuve
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
+        view.removeCallbacks(importSync);
         // le document servi CHANGE : les réponses ponctuelles en vol
         // de l'ancien se périment
         documentChangeGeneration.incrementAndGet();
@@ -1453,6 +1504,7 @@ public final class LspEditor {
         }
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
+        view.removeCallbacks(importSync);
     }
 
     /**
@@ -2126,6 +2178,13 @@ public final class LspEditor {
         if (place == null) {
             return;
         }
+        // LE GOTO OUVRE L'ONGLET (le terrain du jour deux : « il
+        // devrait être comme codeassist, par exemple pour déclaration,
+        // ouvrir un nouvel onglet ») : la cible du MÊME document part AUSSI à
+        // l'écouteur de l'hôte quand il vit — l'hôte qui tient les onglets
+        // y pose le sien (l'onglet déjà ouvert s'ACTIVE et la ligne s'y
+        // révèle, le retour reste au tampon) ; sans écouteur, le saut
+        // interne demeure (l'éditeur seul n'a jamais eu d'onglet)
         if (uri != null && uri.equals(place.uri())) {
             TextBuffer buffer = view.getBuffer();
             int offset = Math.min(offsetOf(buffer, place.range().start()),
@@ -2141,6 +2200,13 @@ public final class LspEditor {
             view.recentFiles().recordLocation(fileNameOf(uri), line,
                     excerpt, android.os.SystemClock.uptimeMillis(),
                     () -> view.caretTo(offset));
+            if (navigationListener != null) {
+                // l'hôte ouvre (ou ACTIVE) l'onglet du document — le saut
+                // interne ne part QUE s'il n'y prend pas le geste
+                navigationListener.onExternalPlaces(place.uri(), List.of(place));
+                view.caretTo(offset);
+                return;
+            }
             view.caretTo(offset);
             return;
         }
@@ -2530,12 +2596,47 @@ public final class LspEditor {
      * @param anchor l'ancre après le mouvement (-1 sans sélection)
      */
     private void onSelectionMoved(int caret, int anchor) {
+        // LA BULLE D'IMPORT SE REPROGRAMME (la refonte du clignotement — le terrain :
+        // « Pigma a un popups pour import que joide n'utilise pas ») :
+        // le caret au repos sur une ligne diagnostiquée propose ses
+        // correctifs — l'ampoule PROACTIVE de la référence (CodeAssist ne
+        // résout que là, jamais à chaque déplacement)
+        view.removeCallbacks(importSync);
+        view.postDelayed(importSync, IMPORT_BUBBLE_MS);
         if (session == null || !documentHighlightEnabled
                 || !capabilities.documentHighlight()) {
             return;
         }
         view.removeCallbacks(highlightSync);
         view.postDelayed(highlightSync, HIGHLIGHT_SYNC_MS);
+    }
+
+    /**
+     * LA BULLE D'IMPORT SE PROPOSE (la refonte du clignotement) : le caret au repos
+     * sur une LIGNE DIAGNOSTIQUÉE — l'ampoule de la référence (CodeAssist :
+     * « Resolve actions PROACTIVELY only when the caret is on a
+     * diagnostic — the lightbulb case ») ; les correctifs de la ligne se
+     * demandent (le cache par ligne y vit — une seule demande par ligne,
+     * la réponse y naît la bulle d'import automatique, l'ouverture de la
+     * carte d'actions rapides y reste la voie explicite).
+     */
+    private void askImportBubbleAtRest() {
+        if (session == null || !capabilities.codeAction()) {
+            return;
+        }
+        TextBuffer buffer = view.getBuffer();
+        int caret = Math.min(view.getCaretOffset(), buffer.length());
+        int line = buffer.lineOfOffset(caret);
+        // LA LIGNE DOIT PORTER UN DIAGNOSTIC : hors diagnostic, l'ampoule
+        // se tait (les intentions hors diagnostic se demandent au menu
+        // explicite — jamais la tempête de requêtes à chaque pose)
+        if (diagnosticsOf(line).isEmpty()) {
+            return;
+        }
+        // LA DEMANDE PROTÉGÉE PAR LIGNE (le cache y vit — la réponse y
+        // ouvre la bulle des imports proposés, les actions rapides s'y
+        // rouvrent fraîches)
+        codeActionsAt(line);
     }
 
     /**
@@ -3297,7 +3398,7 @@ public final class LspEditor {
             flying.cancel();
         }
         completionCache.clear();
-        // LA SIGNATURE SURVIT AU didChange (le terrain du 2026-12-12 :
+        // LA SIGNATURE SURVIT AU didChange (le terrain du terrain :
         // « le popup signature devrait suivre les paramètres pendant
         // la frappe ») : la réponse en vol N'EST PLUS JETÉE — la
         // génération ne monte qu'au départ d'une NOUVELLE question (la

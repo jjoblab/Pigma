@@ -78,15 +78,22 @@ public final class CompletionCard {
     public static final int KIND_MODULE = 6;
 
     /**
-     * Un candidat : son nom, son détail (la colonne de droite — la
-     * nature, la ligne de déclaration), sa nature (l'icône), son
-     * obsolescence (le BARRÉ du nom), sa documentation (le panneau
+     * Un candidat : son nom, son origine (LE FQN sous le mot — le
+     * paquet d'un type, la classe déclarante d'un membre ; vide pour
+     * un local), son détail (le TYPE, la signature), sa nature (l'icône),
+     * son obsolescence (le BARRÉ du nom), sa documentation (le panneau
      * adjacent du candidat CHOISI — le balisage du serveur y vit)
      * et son insertion propre (le texte à poser, la plage à remplacer
      * — le remplacement du serveur PRIME sur le préfixe tapé).
      *
+     * <p>LA RANGÉE À DEUX LIGNES (le terrain du terrain : « le fqn
+     * sous le mot en cours comme codeassist, pas à son opposé ») : le
+     * nom sur la première ligne, l'ORIGINE dessous à gauche et le type
+     * à droite — la facture de la référence.</p>
+     *
      * @param name       le nom insérable, jamais vide
-     * @param detail     le détail de droite, vide pour aucun
+     * @param origin     le FQN sous le nom, vide pour aucun
+     * @param detail     le type / la signature, vide pour aucun
      * @param kind       la nature, une des constantes KIND_ de la carte
      * @param deprecated le candidat est-il obsolète (le barré) ?
      * @param documentation la documentation du candidat, vide pour aucune
@@ -95,18 +102,40 @@ public final class CompletionCard {
      * @param insertStart le début de la plage remplacée, -1 : le mot tapé
      * @param insertEnd   la fin de la plage remplacée, -1 : le curseur
      */
-    public record Entry(String name, String detail, int kind, boolean deprecated,
-            String documentation, boolean markdownDoc, String insertText,
-            int insertStart, int insertEnd) {
+    public record Entry(String name, String origin, String detail, int kind,
+            boolean deprecated, String documentation, boolean markdownDoc,
+            String insertText, int insertStart, int insertEnd) {
 
         /** Le candidat normalisé : les textes jamais nuls, la plage saine. */
         public Entry {
+            origin = origin == null ? "" : origin;
             documentation = documentation == null ? "" : documentation;
             insertText = insertText == null ? "" : insertText;
             if (insertStart < 0 || insertEnd < insertStart) {
                 insertStart = -1;
                 insertEnd = -1;
             }
+        }
+
+        /**
+         * Le candidat d'avant (sans origine) : la rangée d'une ligne
+         * de l'ancienne facture — l'origine s'y vit vide.
+         *
+         * @param name   le nom insérable, jamais vide
+         * @param detail le détail de droite, vide pour aucun
+         * @param kind   la nature, une des constantes KIND_ de la carte
+         * @param deprecated le candidat est-il obsolète ?
+         * @param documentation la documentation, vide pour aucune
+         * @param markdownDoc  la documentation est-elle balisée ?
+         * @param insertText le texte à poser, vide : le nom se pose
+         * @param insertStart le début de la plage remplacée, -1 : le mot tapé
+         * @param insertEnd   la fin de la plage remplacée, -1 : le curseur
+         */
+        public Entry(String name, String detail, int kind, boolean deprecated,
+                String documentation, boolean markdownDoc, String insertText,
+                int insertStart, int insertEnd) {
+            this(name, "", detail, kind, deprecated, documentation,
+                    markdownDoc, insertText, insertStart, insertEnd);
         }
 
         /**
@@ -118,7 +147,7 @@ public final class CompletionCard {
          * @param kind   la nature, une des constantes KIND_ de la carte
          */
         public Entry(String name, String detail, int kind) {
-            this(name, detail, kind, false, "", false, "", -1, -1);
+            this(name, "", detail, kind, false, "", false, "", -1, -1);
         }
     }
 
@@ -251,11 +280,13 @@ public final class CompletionCard {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
+        // LA FACTURE DE LA RÉFÉRENCE : le nom des rangées à 12 sp (son
+        // labelStyle), la seconde ligne à 11 sp (son detailStyle)
+        textPaint.setTextSize(Math.max(9.0f, style.textSizeSp() - 1.5f) * density * style.fontScale());
         accentPaint.setColor(style.accentArgb());
-        accentPaint.setTextSize((style.textSizeSp() - 2.0f) * density * style.fontScale());
+        accentPaint.setTextSize(Math.max(9.0f, style.textSizeSp() - 1.5f) * density * style.fontScale());
         detailPaint.setColor(style.hintArgb());
-        detailPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
+        detailPaint.setTextSize(Math.max(8.0f, style.secondarySizeSp() - 1.5f) * density * style.fontScale());
         footerPaint.setColor(style.secondaryArgb());
         footerPaint.setTextSize((style.secondarySizeSp() - 2.0f) * density * style.fontScale());
         selectionPaint.setColor((style.accentArgb() & 0x00FFFFFF) | 0x33000000);
@@ -378,7 +409,7 @@ public final class CompletionCard {
         for (int at = 0; at < entries.size(); at++) {
             if (entries.get(at).name().equals(name)) {
                 Entry old = entries.get(at);
-                Entry fresh = new Entry(old.name(), old.detail(), old.kind(),
+                Entry fresh = new Entry(old.name(), old.origin(), old.detail(), old.kind(),
                         old.deprecated(), doc == null ? "" : doc, markdown,
                         old.insertText(), old.insertStart(), old.insertEnd());
                 List<Entry> rebuilt = new ArrayList<>(entries);
@@ -516,13 +547,41 @@ public final class CompletionCard {
     private float dragRemainder;
 
     /**
+     * LE DÉCALAGE FLUIDE DE LA FENÊTRE (px) : le résidu sous la
+     * rangée se VOIT — les rangées suivent le doigt pixel par pixel
+     * (le terrain du terrain : « je ne peux toujours pas faire
+     * défiler la liste dans les popup view ») ; la rangée entière se
+     * consomme quand il l'atteint, le résidu retombe à zéro.
+     *
+     * @return la translation courante des rangées (px, positif vers le bas)
+     */
+    public float rowOffset() {
+        return dragRemainder;
+    }
+
+    /**
+     * LE DÉFILEMENT SE POSE (le relâchement du doigt) : le résidu se
+     * RANGER — la fenêtre se pose à la rangée la plus proche (le
+     * snap du défilement fluide : à moitié passée, la rangée se
+     * consomme ; le résidu restant s'efface d'un coup).
+     */
+    public void settleScroll() {
+        float rowH = rowHeight();
+        if (rowH > 0.0f && Math.abs(dragRemainder) >= rowH / 2.0f) {
+            dragRows(dragRemainder > 0.0f ? rowH : -rowH);
+        }
+        dragRemainder = 0.0f;
+    }
+
+    /**
      * Le doigt TRAÎNE dans la carte : la fenêtre de candidats suit la
-     * traîne (px par px — le reste sous une rangée s'accumule) ; la
-     * carte ne prend jamais le focus, le défilement y vit au doigt.
+     * traîne (px par px — le reste sous une rangée s'accumule et se
+     * VOIT) ; la carte ne prend jamais le focus, le défilement y vit
+     * au doigt.
      *
      * @param dy le delta du doigt depuis la trame d'avant (px, positif
      *           vers le bas)
-     * @return vrai quand la fenêtre a bougé
+     * @return vrai quand la fenêtre a bougé (le résidu se peint)
      */
     public boolean dragRows(float dy) {
         if (!isShown()) {
@@ -536,14 +595,21 @@ public final class CompletionCard {
         }
         int rows = (int) (dragRemainder / rowH);
         if (rows == 0) {
-            return false;
+            // pas une rangée entière : le résidu se VOIT (le défilement
+            // fluide — la carte réclame sa trame)
+            return true;
         }
         int floor = Math.max(0, entries.size() - shownRows);
         int target = Math.max(0, Math.min(floor, topRow - rows));
-        boolean moved = target != topRow;
+        if (target == topRow) {
+            // au MUR de la liste : le résidu se dissipe (le doigt
+            // n'étire pas la fenêtre)
+            dragRemainder = 0.0f;
+            return false;
+        }
         topRow = target;
         dragRemainder -= rows * rowH;
-        return moved;
+        return true;
     }
 
     /** Le rang armé au DOWN (−1 : rien) — l'UP joue, la traîne défile. */
@@ -551,7 +617,7 @@ public final class CompletionCard {
 
     /**
      * Le doigt tombé sur la carte lui appartient : la rangée s'ARME
-     * au DOWN (l'UP la joue — le terrain du 2026-12-12 : « la
+     * au DOWN (l'UP la joue — le terrain du terrain : « la
      * sélection est faite sans même que j'ai eu le temps de choisir
      * », l'insertion à la DESCENTE ne laissait AUCUNE place au choix) ;
      * la traîne au-delà du seuil défile la liste au lieu de jouer (la
@@ -571,7 +637,9 @@ public final class CompletionCard {
         float rowsBottom = poseY + dp(PAD_DP) + shownRows * rowH;
         armedRow = -1;
         if (y < rowsBottom) {
-            int row = (int) ((y - poseY - dp(PAD_DP)) / rowH) + topRow;
+            // le hit-test suit le défilement FLUIDE (le résidu y se
+            // déduit — la rangée visée est celle peinte sous le doigt)
+            int row = (int) ((y - poseY - dp(PAD_DP) - rowOffset()) / rowH) + topRow;
             if (row >= topRow && row < topRow + shownRows && row < entries.size()) {
                 armedRow = row;
                 highlighted = row;
@@ -674,11 +742,15 @@ public final class CompletionCard {
         float rowH = rowHeight();
         float pad = dp(PAD_DP);
         float rowsBottom = poseY + pad + shownRows * rowH;
+        // LE CONTENEUR CLIPPE LES RANGÉES (la leçon de la référence) : le
+        // défilement fluide y peint sous la fenêtre, jamais au-delà
+        int clipSave = canvas.save();
+        canvas.clipRect(poseX, poseY, poseX + cardW, rowsBottom);
         for (int at = topRow; at < topRow + shownRows && at < entries.size(); at++) {
-            float top = poseY + pad + (at - topRow) * rowH;
+            float top = poseY + pad + (at - topRow) * rowH + rowOffset();
             if (at == highlighted) {
                 // LE FOND DE SÉLECTION AUX COINS DE LA CARTE (le terrain
-                // du 2026-12-12 : « le popupview complétion sont top left
+                // du terrain : « le popupview complétion sont top left
                 // et right à un corner radius, quand son fond de
                 // sélection est sur le premier de la liste il doit aussi
                 // avoir ce corner radius ») : à la façon de la référence —
@@ -698,29 +770,42 @@ public final class CompletionCard {
             }
             drawIcon(canvas, entries.get(at).kind(),
                     poseX + dp(10), top + rowH / 2.0f);
+            // LA RANGÉE À DEUX LIGNES (le terrain du terrain : « le fqn
+            // sous le mot en cours comme codeassist, pas à son opposé ») :
+            // le NOM sur la première ligne, l'ORIGINE (le FQN, le paquet,
+            // la classe déclarante) SOUS le mot à gauche, le TYPE à droite
+            // — la facture exacte de la référence (12 sp / 11 sp outline)
             String name = ellipsize(entries.get(at).name(), nameColumnWidth());
-            drawLabel(canvas, name,
-                    poseX + dp(ICON_DP) + dp(8), top + rowH * 0.68f, at == highlighted);
+            float nameX = poseX + dp(ICON_DP) + dp(8);
+            drawLabel(canvas, name, nameX, top + rowH * 0.42f, at == highlighted);
             if (entries.get(at).deprecated()) {
                 // l'OBSOLÈTE : le nom se barre (la référence barre ses
                 // candidats déconseillés — le serveur le dit, la carte
                 // l'affiche)
                 strikePaint.setStrokeWidth(1.0f);
                 float nameW = textPaint.measureText(name);
-                canvas.drawLine(poseX + dp(ICON_DP) + dp(8),
-                        top + rowH * 0.55f,
-                        poseX + dp(ICON_DP) + dp(8) + nameW,
-                        top + rowH * 0.55f, strikePaint);
+                canvas.drawLine(nameX,
+                        top + rowH * 0.34f,
+                        nameX + nameW,
+                        top + rowH * 0.34f, strikePaint);
+            }
+            String origin = entries.get(at).origin();
+            if (!origin.isEmpty()) {
+                String shownOrigin = shrink(origin, detailPaint,
+                        secondLineColumnWidth());
+                canvas.drawText(shownOrigin, nameX,
+                        top + rowH * 0.82f, detailPaint);
             }
             String detail = entries.get(at).detail();
             if (!detail.isEmpty()) {
                 String shownDetail = shrink(detail, detailPaint, detailColumnWidth());
                 canvas.drawText(shownDetail,
                         poseX + cardW - dp(14) - detailPaint.measureText(shownDetail),
-                        top + rowH * 0.68f, detailPaint);
+                        top + rowH * 0.82f, detailPaint);
             }
         }
         drawScrollbar(canvas, rowsBottom);
+        canvas.restoreToCount(clipSave);
         drawFooter(canvas, rowsBottom);
         drawDocumentation(canvas, metrics);
         canvas.restore();
@@ -847,12 +932,12 @@ public final class CompletionCard {
             return -1.0f;
         }
         return poseY + dp(PAD_DP)
-                + (index - topRow + 0.5f) * rowHeight();
+                + (index - topRow + 0.5f) * rowHeight() + rowOffset();
     }
 
-    /** La hauteur d'une rangée : le style la porte, la carte y respire. */
+    /** La hauteur d'une rangée : le plancher de la référence (≥ 40 dp). */
     float rowHeight() {
-        return dp(style.rowHeightDp() - 8) * style.fontScale();
+        return dp(40) * style.fontScale();
     }
 
     /**
@@ -870,8 +955,8 @@ public final class CompletionCard {
         float rowH = rowHeight();
         float pad = dp(PAD_DP);
         cardW = Math.min(Math.max(measuredWidth(),
-                dp(style.minCardWidthDp() - 80)),
-                Math.min(dp(style.maxCardWidthDp() - 60),
+                dp(style.minCardWidthDp())),
+                Math.min(dp(style.maxCardWidthDp()),
                         metrics.viewWidth() - 2 * margin));
         int rows = Math.min(MAX_ROWS, entries.size());
         float belowTop = metrics.caretY() + metrics.lineHeight() + gap;
@@ -944,26 +1029,37 @@ public final class CompletionCard {
     }
 
     /**
-     * La largeur qu'il faut pour le plus large nom + l'icône + le plus
-     * large détail, respirations comprises.
+     * La largeur qu'il faut pour le plus large nom + l'icône, la plus
+     * large ORIGINE et le plus large type de la seconde ligne,
+     * respirations comprises.
      */
     private float measuredWidth() {
         float widestName = 0.0f;
-        float widestDetail = 0.0f;
+        float widestSecond = 0.0f;
         for (Entry entry : entries) {
             widestName = Math.max(widestName, textPaint.measureText(entry.name()));
-            if (!entry.detail().isEmpty()) {
-                widestDetail = Math.max(widestDetail,
-                        detailPaint.measureText(entry.detail()));
+            float second = 0.0f;
+            if (!entry.origin().isEmpty()) {
+                second += detailPaint.measureText(entry.origin());
             }
+            if (!entry.detail().isEmpty()) {
+                second += dp(16) + detailPaint.measureText(entry.detail());
+            }
+            widestSecond = Math.max(widestSecond, second);
         }
-        return dp(ICON_DP) + dp(8) + widestName
-                + (widestDetail > 0 ? dp(16) + widestDetail : 0)
+        return dp(ICON_DP) + dp(8) + Math.max(widestName, widestSecond)
                 + 2 * dp(14);
     }
 
-    /** La largeur de la colonne du nom. */
+    /** La largeur de la colonne du nom (LA LIGNE ENTIÈRE — le type
+     * vit sur la seconde ligne, plus jamais à droite du nom). */
     private float nameColumnWidth() {
+        return cardW - dp(ICON_DP) - dp(8) - 2 * dp(14);
+    }
+
+    /** La largeur de la colonne de la seconde ligne (l'origine à
+     * gauche, le type à droite). */
+    private float secondLineColumnWidth() {
         return cardW - dp(ICON_DP) - dp(8) - detailReserved() - 2 * dp(14);
     }
 
@@ -1172,8 +1268,15 @@ public final class CompletionCard {
         float trackBottom = rowsBottom - dp(2);
         float thumb = (trackBottom - trackTop) * shownRows / entries.size();
         float trackSpan = trackBottom - trackTop - thumb;
+        // le pouce suit le défilement FLUIDE (le résidu sous la rangée
+        // y voyage au prorata)
+        float rowH = rowHeight();
+        float drifted = rowH > 0.0f ? rowOffset() / rowH : 0.0f;
+        float position = topRow + drifted;
         float thumbTop = entries.size() <= 1 ? trackTop
-                : trackTop + trackSpan * topRow / (entries.size() - shownRows);
+                : trackTop + trackSpan * Math.max(0.0f,
+                        Math.min(entries.size() - shownRows, position))
+                        / (entries.size() - shownRows);
         canvas.drawRect(poseX + cardW - dp(5), thumbTop,
                 poseX + cardW - dp(3), thumbTop + thumb, scrollbarPaint);
     }
