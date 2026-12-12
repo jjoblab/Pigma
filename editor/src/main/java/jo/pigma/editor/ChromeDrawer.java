@@ -115,7 +115,7 @@ final class ChromeDrawer {
                     (view.themeBackground & 0x00FFFFFF) | 0x14000000, EditorView.CARET_COLOR);
             view.minimap.draw(canvas, view.getWidth(), view.getHeight(), view.scrollY,
                     view.maxScroll(), view.buffer.getLineCount(), view.scrubberTicks,
-                    view.scrubDragging, view.scrubberBubbleText(firstVisible),
+                    view.scrubDragging, view.touchActions().scrubberBubbleText(firstVisible),
                     nowMillis);
         }
         // la fenêtre visible est payée : le reste remplit au fil de fond
@@ -382,7 +382,7 @@ final class ChromeDrawer {
         // geste de copie (16,55, ni moteur ni collecteur) venait des
         // glyphes rastérisés à l'échelle 2 à chaque trame ; le blit
         // ne paie plus que la texture, la première trame non plus
-        view.ensureLoupeLine(line, lineStart, lineTop);
+        view.touchActions().ensureLoupeLine(line, lineStart, lineTop);
         float srcLeft = view.clampToRange(
                 centerX - width / (2.0f * EditorView.LOUPE_SCALE), view.getPaddingLeft(),
                 Math.max(view.getPaddingLeft(),

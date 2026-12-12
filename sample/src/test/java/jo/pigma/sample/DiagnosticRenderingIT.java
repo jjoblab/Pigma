@@ -423,8 +423,8 @@ public final class DiagnosticRenderingIT {
         // gouttière — le mur gauche du texte la borne), AU-DESSUS de
         // la rangée (le centre précède le bord haut), à la colonne du
         // MOT (le premier caractère de la plage)
-        float badgeX = editor.diagnosticBadgeCenterX();
-        float badgeY = editor.diagnosticBadgeCenterY();
+        float badgeX = editor.touchActions().diagnosticBadgeCenterX();
+        float badgeY = editor.touchActions().diagnosticBadgeCenterY();
         assertTrue("la pastille vit dans le texte, hors gouttière ("
                 + badgeX + " < " + editor.getPaddingLeft() + ")",
                 badgeX >= editor.getPaddingLeft());

@@ -46,7 +46,7 @@ final class GutterHost implements GutterPainter.Host {
 
     @Override
     public int gutterGlyph(int line, int caretLine) {
-        return view.gutterGlyph(line, caretLine);
+        return view.touchActions().gutterGlyph(line, caretLine);
     }
 
     @Override

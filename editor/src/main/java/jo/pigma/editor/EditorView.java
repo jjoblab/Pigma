@@ -338,7 +338,7 @@ public final class EditorView extends View {
      * retire au doigt — l'hôte y lira et y branchera son
      * débogueur). Trié : le dessin et la lecture y vont en ordre.
      */
-    private final TreeSet<Integer> breakpoints = new TreeSet<>();
+    final TreeSet<Integer> breakpoints = new TreeSet<>();
 
     /**
      * Les régions repliables du serveur de langage (le protocole
@@ -621,6 +621,14 @@ public final class EditorView extends View {
     /** ImeReporter : le satellite du paquet. */
     final ImeReporter imeReporter = new ImeReporter(this);
 
+    /** TouchActions : le satellite du paquet. */
+    final TouchActions touchActions = new TouchActions(this);
+
+    /** L'accesseur du satellite (contract public). */
+    public TouchActions touchActions() {
+        return touchActions;
+    }
+
     /**
      * Le rapport au clavier : la sélection, sa région
      * candidates — et l'ancre si le monitor écoute.
@@ -701,10 +709,10 @@ public final class EditorView extends View {
     android.graphics.Bitmap loupeLine;
 
     /** La ligne du rendu de loupe en cache (-1 : aucun). */
-    private int loupeLineIndex = -1;
+    int loupeLineIndex = -1;
 
     /** La révision du rendu de loupe en cache (-1 : aucune). */
-    private int loupeLineRevision = -1;
+    int loupeLineRevision = -1;
 
     /** Le changement de document : la langue et le triplet de
      * documents y vivent (le fil de fond avec). */
@@ -840,7 +848,7 @@ public final class EditorView extends View {
     int diagnosticBadgeLine = -1;
     /** La colonne du MOT diagnostiqué (le diagnostic y survit à la
      * re-construction — la pastille s'y centre). */
-    private int diagnosticBadgeColumn;
+    int diagnosticBadgeColumn;
 
     /** L'encre de l'ampoule de la pastille (au trait, à l'accent —
      * LA MÊME que l'étage des correctifs de la carte : le tap y
@@ -2328,62 +2336,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * Le doigt est-il sur l'ampoule vivante ? Le tap y ouvre la carte
-     * de la ligne ancrée.
-     *
-     * @param x l'abscisse du doigt (px, coordonnées de la vue)
-     * @param y l'ordonnée du doigt (px, coordonnées de la vue)
-     * @return vrai quand la pastille a pris le geste
-     */
-    boolean tapDiagnosticBadge(float x, float y) {
-        if (diagnosticBadgeLine < 0
-                || System.nanoTime() > diagnosticBadgeUntilNanos) {
-            diagnosticBadgeLine = -1;
-            return false;
-        }
-        float cx = diagnosticBadgeCenterX();
-        float cy = diagnosticBadgeCenterY();
-        float radius = dp(14);
-        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius) {
-            int line = diagnosticBadgeLine;
-            diagnosticBadgeLine = -1;
-            serverMenus.openDiagnosticsAtLine(line);
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * L'ordonnée du CENTRE de l'ampoule vivante (l'accès du harnais
-     * et du nœud d'accessibilité : la géométrie du dessin s'y lit,
-     * le doigt s'y pose).
-     *
-     * @return le centre vertical en pixels, {@link Float#MAX_VALUE}
-     *         si aucune pastille ne vit
-     */
-    public float diagnosticBadgeCenterY() {
-        if (diagnosticBadgeLine < 0) {
-            return Float.MAX_VALUE;
-        }
-        // la ligne ANCRÉE : le bord haut de sa rangée visible (le pli
-        // décale l'indice)
-        float top = getPaddingTop()
-                + visibleIndexOf(diagnosticBadgeLine) * lineHeight - scrollY;
-        float side = dp(18);
-        float gap = dp(6);
-        // AU-DESSUS de la ligne (la leçon de la référence : son
-        // ampoule flotte au-dessus du curseur — le pied à un pas de
-        // la rangée) ; sans la place au-dessus (la première rangée de
-        // la fenêtre), la pastille TOMBE SOUS la ligne — jamais dans
-        // la gouttière
-        if (top - gap - side >= 0.0f) {
-            return top - gap - side / 2.0f;
-        }
-        return Math.min(top + lineHeight + gap + side / 2.0f,
-                getHeight() - side / 2.0f);
-    }
-
-    /**
      * La paire d'appariement du curseur (L2) : la dernière calculée au
      * dessin — le harnais s'en sert pour vérifier la marche.
      *
@@ -2928,7 +2880,7 @@ public final class EditorView extends View {
     }
 
     /** L'écouteur de la flèche d'exécution d'un test (l'hôte y lance le sien). */
-    private TestLineListener testLineListener;
+    TestLineListener testLineListener;
 
     /**
      * L'écouteur du tap sur la flèche d'exécution d'un test : la
@@ -3014,41 +2966,12 @@ public final class EditorView extends View {
      * @param line l'indice de la ligne
      * @return l'étirement, null quand la ligne ne change pas
      */
-    private LineChange changeStretchAt(int line) {
+    LineChange changeStretchAt(int line) {
         for (LineChange change : changeStretches) {
             if (change.newStart() <= line && line < change.newEnd()) {
                 return change;
             }
             if (change.newStart() == line && change.newEnd() == line) {
-                return change;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * L'étirement visé par un tap : celui de la ligne touchée, sinon
-     * le chevron de suppression voisin (il vit à la FRONTIÈRE entre
-     * deux lignes : le doigt qui le vise tombe sur l'une ou l'autre).
-     *
-     * @param line la ligne touchée
-     * @param y    l'ordonnée du doigt (px, coordonnées de la vue)
-     * @return l'étirement, null quand rien ne change là
-     */
-    LineChange changeStretchAtTap(int line, float y) {
-        LineChange direct = changeStretchAt(line);
-        if (direct != null) {
-            return direct;
-        }
-        float fraction = (y - getPaddingTop() + scrollY) / lineHeight
-                - (float) Math.floor((y - getPaddingTop() + scrollY) / lineHeight);
-        int neighbour = fraction > 0.5f ? line + 1 : line - 1;
-        if (neighbour < 0 || neighbour > buffer.getLineCount()) {
-            return null;
-        }
-        for (LineChange change : changeStretches) {
-            if (change.kind() == LineChange.Kind.DELETED
-                    && change.newStart() == (fraction > 0.5f ? neighbour : line)) {
                 return change;
             }
         }
@@ -3755,29 +3678,6 @@ public final class EditorView extends View {
         return new EditorInputConnection(this, inputContract);
     }
 
-    /**
-     * Le centre d'une poignée de sélection : sous la borne (le cercle
-     * du bas de ligne), au-dessus si la ligne touche le bas de la vue
-     * — le dessin et la saisie partagent la géométrie.
-     */
-    float[] handleCenter(int offset) {
-        int line = buffer.lineOfOffset(offset);
-        int column = offset - buffer.getLineStart(line);
-        float x = getPaddingLeft() + column * charWidth - scrollX;
-        float top = getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
-        float y = top + lineHeight + dp(5);
-        if (y + dp(7) > getHeight() - getPaddingBottom()) {
-            y = top - dp(5);
-        }
-        return new float[] {x, y};
-    }
-
-    static float distanceTo(float x, float y, float toX, float toY) {
-        float dx = x - toX;
-        float dy = y - toY;
-        return (float) Math.sqrt(dx * dx + dy * dy);
-    }
-
     @Override
     protected void onDraw(Canvas canvas) {
         long frameBegin = System.nanoTime();
@@ -4091,213 +3991,11 @@ public final class EditorView extends View {
     }
 
     /**
-     * Le texte de la BULLE de la réglette : la chaîne des
-     * déclarations qui entourent la ligne du haut de la fenêtre («
-     * Classe › méthode »), la ligne avec — la structure lue aux
-     * graduations (les bornes de plis).
-     *
-     * @param topLine la ligne du haut de la fenêtre
-     * @return le texte de la bulle, la ligne seule hors déclaration
-     */
-    String scrubberBubbleText(int topLine) {
-        StringBuilder chain = new StringBuilder();
-        for (int want = 0; want <= 2; want++) {
-            Minimap.Tick found = null;
-            for (Minimap.Tick tick : scrubberTicks) {
-                if (tick.level() == want && tick.line() <= topLine
-                        && topLine <= tick.endLine()) {
-                    found = tick;
-                    break;
-                }
-            }
-            if (found == null) {
-                break;
-            }
-            if (chain.length() > 0) {
-                chain.append(" › ");
-            }
-            String head = buffer.getText(buffer.getLineStart(found.line()),
-                    buffer.getLineEnd(found.line())).toString().strip();
-            chain.append(head, 0, Math.min(head.length(), 22));
-        }
-        if (chain.length() == 0) {
-            return Integer.toString(topLine + 1);
-        }
-        return chain + " · " + (topLine + 1);
-    }
-
-    /**
-     * LE GLYPHE de la colonne des icônes d'une ligne — UN SEUL y vit
-     * (la discipline de l'éditeur de référence : sa gouttière n'y
-     * tient qu'un glyphe, la marque de l'ordre le plus haut y
-     * gagne). La priorité y parle : le point d'arrêt (l'état que le
-     * doigt y a posé ne se cache pas), l'ampoule de la ligne du
-     * curseur (l'appel à l'action), la sévérité (la pire y vit :
-     * l'erreur domine l'avertissement), l'aperçu Compose, le
-     * renseignement.
-     *
-     * @param line      l'indice de la ligne
-     * @param caretLine l'indice de la ligne du curseur
-     * @return le code du marqueur, zéro quand la colonne reste vide
-     */
-    int gutterGlyph(int line, int caretLine) {
-        if (breakpoints.contains(line)) {
-            return Gutter.MARKER_BREAKPOINT;
-        }
-        if (line == caretLine && !quickActions.isEmpty()) {
-            return Gutter.MARKER_LIGHTBULB;
-        }
-        // LA SÉVÉRITÉ SANS LA CARTE (le terrain du terrain : « plusieurs
-        // diagnostics publiés, l'application bugue ») : le marqueur ne paie
-        // plus la pile complète à chaque trame — les correctifs du serveur
-        // ne se demandent JAMAIS ici (la tempête des requêtes y tenait
-        // l'atelier : chaque trame redemandait codeActions, la réponse
-        // invalidait, la trame suivante redemandait) ; les sévérités se
-        // lisent là où elles vivent déjà (l'hôte, le serveur, l'analyse)
-        int severity = diagnosticController.markerSeverityAt(line);
-        if (severity == 1) {
-            return Gutter.MARKER_ERROR;
-        }
-        if (severity == 2) {
-            return Gutter.MARKER_WARNING;
-        }
-        if (lineCarriesPreview(line)) {
-            return Gutter.MARKER_PREVIEW;
-        }
-        if (lineCarriesTest(line)) {
-            return Gutter.MARKER_RUN;
-        }
-        if (severity == 3) {
-            return Gutter.MARKER_INFO;
-        }
-        return 0;
-    }
-
-    /**
      * Le cadre d'une borne de la paire du curseur — retourne sa
      * VISIBILITÉ (dans la fenêtre, pas cachée par un pli) : le fil de
      * la paire ne se tire qu'entre deux bornes qui se voient.
      */
     // --------------------------------------------------- plis (régions repliables)
-
-    /**
-     * Le doigt sur la colonne des marqueurs de la gouttière : LE
-     * MARQUEUR SEUL ouvre sa carte (la leçon de la référence : son
-     * icône d'erreur gouttière s'y clique — la LIGNE sans marqueur
-     * ne prend rien, le caret ne bouge pas au tap dans la gouttière
-     * vide) — le rond d'erreur ouvre la carte de diagnostic,
-     * l'ampoule de la ligne du curseur ouvre ses actions rapides.
-     *
-     * @param line la ligne touchée
-     * @return vrai quand un marqueur a pris le geste
-     */
-    boolean handleGutterMarkerTap(int line) {
-        if (line < 0 || line >= buffer.getLineCount()) {
-            return false;
-        }
-        if (serverMenus.lineHasDiagnostics(line)) {
-            return serverMenus.openDiagnosticsAtLine(line);
-        }
-        if (line == caretLine() && !quickActions.isEmpty()) {
-            return serverMenus.openQuickActionsAtLine(line);
-        }
-        if (lineCarriesTest(line) && testLineListener != null) {
-            // LA FLÈCHE D'EXÉCUTION du test : l'hôte y lance le sien
-            // (la ligne touchée lui voyage — Pigma n'exécute rien)
-            testLineListener.onTestLineTapped(line);
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * La ligne porte-t-elle une annotation @Preview (la fonction
-     * d'aperçu Compose — la référence y pose l'icône de son
-     * gestionnaire) : l'annotation se lit dans la fenêtre de la
-     * ligne, les lignes au-dessus à un blanc près (l'annotation
-     * surplombe sa fonction).
-     *
-     * @param line l'indice de la ligne
-     * @return vrai quand une annotation @Preview y vit
-     */
-    private boolean lineCarriesPreview(int line) {
-        int look = Math.max(0, Math.min(line, buffer.getLineCount() - 1));
-        for (int up = 0; up <= 2 && look - up >= 0; up++) {
-            int at = look - up;
-            String text = buffer.getText(buffer.getLineStart(at),
-                    buffer.getLineEnd(at)).toString().strip();
-            if (text.isEmpty()) {
-                continue;
-            }
-            if (text.contains("@Preview")) {
-                return true;
-            }
-            // une autre annotation ou la signature se lit : la
-            // fenêtre de recherche s'arrête à la première ligne de
-            // code non vide
-            if (!text.startsWith("@") && !text.startsWith("fun")) {
-                break;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * La ligne porte-t-elle une annotation de TEST (la flèche
-     * d'exécution s'y pose, à la ligne de l'annotation même — la
-     * référence y pose la sienne au test) : les annotations de test
-     * connues s'y lisent (le test, le test paramétré, le test répété,
-     * la fabrique de tests).
-     *
-     * @param line l'indice de la ligne
-     * @return vrai quand une annotation de test y vit
-     */
-    private boolean lineCarriesTest(int line) {
-        if (line < 0 || line >= buffer.getLineCount()) {
-            return false;
-        }
-        String text = buffer.getText(buffer.getLineStart(line),
-                buffer.getLineEnd(line)).toString().strip();
-        if (!text.startsWith("@")) {
-            return false;
-        }
-        return text.contains("@Test") || text.contains("@ParameterizedTest")
-                || text.contains("@RepeatedTest")
-                || text.contains("@TestFactory");
-    }
-
-    /**
-     * Pose ou retire le point d'arrêt d'une ligne (le tap de la
-     * gouttière l'appelle — un point posé s'y retire, une ligne
-     * libre en pose un). Le geste premier de la gouttière demeure
-     * les marqueurs d'erreur ; le point d'arrêt se pose au tap
-     * simple d'une ligne sans marqueur.
-     *
-     * @param line la ligne
-     * @return vrai quand la gouttière a pris le geste
-     */
-    public boolean toggleBreakpoint(int line) {
-        if (line < 0 || line >= buffer.getLineCount()) {
-            return false;
-        }
-        if (breakpoints.contains(line)) {
-            breakpoints.remove(line);
-        } else {
-            breakpoints.add(line);
-        }
-        invalidate();
-        return true;
-    }
-
-    /**
-     * Les lignes en point d'arrêt (l'hôte y branche son débogueur,
-     * le harnais y vérifie la pose).
-     *
-     * @return les lignes triées, jamais null
-     */
-    public java.util.SortedSet<Integer> breakpoints() {
-        return java.util.Collections.unmodifiableSortedSet(breakpoints);
-    }
 
     /**
      * Bascule le pli d'une ligne d'en-tête : replié s'ouvre, ouvert
@@ -4461,30 +4159,6 @@ public final class EditorView extends View {
     float lineBaseline(int line) {
         int visible = folds.visibleIndexOf(line);
         return getPaddingTop() - fontMetrics.top + visible * lineHeight - scrollY;
-    }
-
-    /**
-     * L'abscisse du CENTRE de l'ampoule vivante : le MOT la porte —
-     * le premier caractère de la plage diagnostiquée (la leçon de la
-     * référence : son ampoule se pose au-dessus du curseur) — BORNÉE
-     * au texte (le mur gauche de la gouttière, le mur droit de la
-     * vue : la pastille ne retourne jamais dans la gouttière, les
-     * marqueurs y vivent leur vie).
-     *
-     * @return l'abscisse en pixels, {@link Float#MAX_VALUE} si aucune
-     *         pastille ne vit
-     */
-    public float diagnosticBadgeCenterX() {
-        if (diagnosticBadgeLine < 0) {
-            return Float.MAX_VALUE;
-        }
-        float side = dp(18);
-        float x = getPaddingLeft()
-                + diagnosticBadgeColumn * charWidth
-                + charWidth / 2.0f;
-        return clampToRange(x, getPaddingLeft() + side / 2.0f,
-                Math.max(getPaddingLeft() + side / 2.0f,
-                        getWidth() - side / 2.0f));
     }
 
     /**
@@ -4658,140 +4332,6 @@ public final class EditorView extends View {
     String revertRestoreWord = "Restaurer";
 
     // ------------------------------------------------------------ interne
-
-    /**
-     * Le doigt du traîné tient-il une zone du bord (haut ou bas) ? Le
-     * défilement s'y programme : le point de dépôt se lit dans la
-     * fenêtre visible pendant que la vue glisse (le dépôt hors
-     * fenêtre suivrait sinon).
-     */
-    void scheduleEdgeScroll() {
-        edgeScroller.scheduleNearEdges(dp(48));
-    }
-
-    /**
-     * Le rendu de la ligne sous la loupe, à l'échelle 1, hors trame :
-     * les jetons y dessinent une fois (le rendu logiciel), la trame
-     * la blitte. Le rendu se cache par ligne et révision — le
-     * traînement ne change ni l'un ni l'autre, le rendu ne se paie
-     * qu'aux traversées de ligne.
-     */
-    void ensureLoupeLine(int line, int lineStart, float lineTop) {
-        if (loupeLine != null && loupeLineIndex == line
-                && loupeLineRevision == buffer.getRevision()) {
-            return;
-        }
-        int width = Math.max(1, getWidth() - getPaddingLeft() - getPaddingRight());
-        int tall = Math.max(1, (int) lineHeight);
-        loupeLine = android.graphics.Bitmap.createBitmap(width, tall,
-                android.graphics.Bitmap.Config.ARGB_8888);
-        Canvas render = new Canvas(loupeLine);
-        // les coordonnées de la vue se ramènent au bitmap : la ligne
-        // occupe [0, largeur] × [0, hauteur-de-ligne]
-        render.translate(-getPaddingLeft() + scrollX, -lineTop);
-        int revealEnd = buffer.getLineEnd(line);
-        if (folds.isFolded(line)) {
-            int cut = TextBodyPainter.lastOpenerColumn(buffer.getText(lineStart,
-                    revealEnd).toString());
-            if (cut >= 0) {
-                revealEnd = Math.max(lineStart, lineStart + cut);
-            }
-        }
-        if (revealEnd > lineStart) {
-            body.drawTokens(render, line, lineStart, revealEnd,
-                    lineBaseline(line));
-        }
-        loupeLineIndex = line;
-        loupeLineRevision = buffer.getRevision();
-    }
-
-    void placeCaretAt(float x, float y) {
-        int offset = caretViewport.offsetNearest(x, y);
-        // LE VERDICT DU TAP SE PREND AVANT LA POSE (la migration événementielle —
-        // P0-4 : le mouvement du curseur est UN ÉVÉNEMENT qui
-        // re-filtre la carte à SA survenue — armé d'un tap d'avant,
-        // la pose y re-ferait naître une carte que le verdict du
-        // §9 devait tenir muette). LE TAP DANS UN MOT Y OUVRE LA
-        // COMPLÉTION (§9 du rapport) : la carte y naît à l'origine
-        // TOUCHER — elle vivra quelques secondes (le temps de
-        // lire), le doigt qui défile ou repose ailleurs la range.
-        // La frappe reprend ses droits au caractère suivant
-        // (l'origine redevient FRAPPE).
-        int wordStart = caretViewport.wordStartAt(offset);
-        boolean tapOpensCompletion = tapCompletionEnabled
-                && wordStart >= 0
-                && offset > wordStart
-                && offset < buffer.length()
-                && CaretAndViewport.isWordChar(buffer.charAt(offset));
-        suggestionsArmed = tapOpensCompletion;
-        selection.setCaret(offset);
-        // un tap pose le curseur : la sélection se range
-        selection.setAnchor(-1);
-        if (tapOpensCompletion) {
-            completionOrigin = COMPLETION_ORIGIN_TAP;
-            completionEngine.wakeCompletionIdle();
-            // l'origine du TOUCHER porte sa durée : la minuterie se
-            // pose APRÈS la pose du curseur (les événements de la
-            // pose ont re-filtré à l'origine d'avant)
-            completionEngine.updateSuggestions();
-        }
-        invalidate();
-    }
-
-    /**
-     * Le dépôt du traîné-déposé : le texte sélectionné se déplace au
-     * point de dépôt, en une seule unité à défaire. Un dépôt dans la
-     * sélection (ou sur elle) ne déplace rien : le texte reste où il
-     * est, aucune unité ne naît.
-     *
-     * @param drop le décalage de dépôt, caractère le plus proche du
-     *             doigt au lâcher
-     */
-    void dropTextAtSelection(int drop) {
-        int start = selectionStart();
-        int end = selectionEnd();
-        String moved = buffer.getText(start, end);
-        if (drop < start || drop > end) {
-            pendingEditLabel = "déplacement";
-            try (TextTransaction transaction = undoStack.newTransaction()) {
-                transaction.replace(start, end, "");
-                // un dépôt après la sélection : la suppression a
-                // décalé la cible d'autant
-                if (drop > end) {
-                    drop -= moved.length();
-                }
-                transaction.replace(drop, drop, moved);
-            }
-            caretViewport.caretTo(Math.min(drop + moved.length(), buffer.length()));
-            caretViewport.ensureCaretVisible();
-        }
-        // la sélection se range : le texte déposé s'achève au curseur
-        selection.setAnchor(-1);
-        invalidate();
-    }
-
-    /**
-     * Sélectionne le mot sous le doigt : les bornes du mot se lisent
-     * dans la fenêtre de la ligne (jamais le document pour un mot).
-     */
-    void selectWordAt(float x, float y) {
-        int offset = caretViewport.offsetNearest(x, y);
-        int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        int wordStart = caretViewport.wordBoundsStart(offset, lineStart);
-        int wordEnd = caretViewport.wordBoundsEnd(offset, lineEnd);
-        // le curseur d'abord (le poser range la sélection), l'ancre
-        // ensuite la rouvre ; la barre de sélection naît de la
-        // sélection — la documentation rapide s'y ouvre par le « i »
-        selection.setAnchor(-1);
-        caretViewport.caretTo(offset);
-        if (wordEnd > wordStart) {
-            selection.setAnchor(wordStart);
-            selection.setCaret(wordEnd);
-            invalidate();
-        }
-    }
 
     /** Le début du mot qui contient l'offset (ou l'offset lui-même). */
 

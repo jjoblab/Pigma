@@ -461,7 +461,7 @@ final class TouchRouter {
                 // curseur de dépôt — l'appui ne compte pas pour un
                 // tap non plus ; le défilement au bord se range
                 view.edgeScroller.cancel();
-                view.dropTextAtSelection(view.touch.dropOffset());
+                view.touchActions().dropTextAtSelection(view.touch.dropOffset());
                 view.touch.releaseTextDrag();
                 view.touch.forgetTap();
                 return;
@@ -484,7 +484,7 @@ final class TouchRouter {
                 // texte continue : la recette de la référence)
                 view.touch.settle();
                 launchGlide();
-            } else if (view.tapDiagnosticBadge(event.getX(), event.getY())) {
+            } else if (view.touchActions().tapDiagnosticBadge(event.getX(), event.getY())) {
                 // LA PASTILLE FLOTTE AU-DESSUS DU MOT (B4, le
                 // retour du terrain à la leçon de la référence) :
                 // son tap s'y éprouve AVANT toute autre branche —
@@ -542,7 +542,7 @@ final class TouchRouter {
                 int line = view.lineOfVisibleIndex(
                         (int) ((event.getY() - view.getPaddingTop() + view.scrollY) / view.lineHeight));
                 if (event.getX() < view.columns.markersZoneRight()
-                        && view.handleGutterMarkerTap(line)) {
+                        && view.touchActions().handleGutterMarkerTap(line)) {
                     view.imeReporter().clearComposing();
                     view.touch.forgetTap();
                     return;
@@ -556,7 +556,7 @@ final class TouchRouter {
                         && view.lineNumbersEnabled
                         && event.getX() > view.columns.markersZoneRight()
                         && event.getX() < view.columns.numbersRight()) {
-                    view.toggleBreakpoint(line);
+                    view.touchActions().toggleBreakpoint(line);
                     view.imeReporter().clearComposing();
                     view.touch.forgetTap();
                     return;
@@ -569,7 +569,7 @@ final class TouchRouter {
                 // bord des numéros au chevron de pli)
                 if (event.getX() >= view.columns.stripeTouchLeft(view.lineNumbersEnabled)
                         && event.getX() < view.columns.stripeTouchRight(view.lineNumbersEnabled)) {
-                    LineChange touched = view.changeStretchAtTap(line,
+                    LineChange touched = view.touchActions().changeStretchAtTap(line,
                             event.getY());
                     if (touched != null) {
                         view.serverMenus().openRevertCard(touched);
@@ -595,7 +595,7 @@ final class TouchRouter {
                 int offset = view.caretViewport.offsetNearest(event.getX(), event.getY());
                 if (!view.serverMenus().openColorPickerAtTap(offset)
                         && !view.serverMenus().openDiagnosticAtTap(offset)) {
-                    view.selectWordAt(event.getX(), event.getY());
+                    view.touchActions().selectWordAt(event.getX(), event.getY());
                 }
                 view.imeReporter().clearComposing();
             } else {
@@ -608,7 +608,7 @@ final class TouchRouter {
                 // chemin précis), la pastille sert le doigt — elle
                 // COMPLÈTE le tap direct, elle ne le remplace pas
                 int offset = view.caretViewport.offsetNearest(event.getX(), event.getY());
-                if (view.tapDiagnosticBadge(event.getX(), event.getY())) {
+                if (view.touchActions().tapDiagnosticBadge(event.getX(), event.getY())) {
                     // la pastille a pris le geste : la carte s'ouvre
                 } else {
                     // LE PLACEHOLDER DU PLI REPLIÉ (B5) : le tap
@@ -623,7 +623,7 @@ final class TouchRouter {
                             && event.getX() > view.foldPlaceholderLeft(tapLine)) {
                         view.toggleFoldAt(tapLine);
                     } else {
-                        view.placeCaretAt(event.getX(), event.getY());
+                        view.touchActions().placeCaretAt(event.getX(), event.getY());
                         // le tap sur un mot diagnostiqué y pose la
                         // pastille (elle meurt au geste qui déplace
                         // le curseur ailleurs)
@@ -704,7 +704,7 @@ final class TouchRouter {
                 // bord programme le défilement — le point de dépôt
                 // reste lisible pendant que la vue glisse
                 view.touch.finger(event.getX(), event.getY());
-                view.scheduleEdgeScroll();
+                view.touchActions().scheduleEdgeScroll();
                 view.touch.dropAt(view.caretViewport.offsetNearest(event.getX(), event.getY()));
                 view.invalidate();
                 return;
@@ -719,7 +719,7 @@ final class TouchRouter {
                 // reste au pli
                 int line = view.lineOfVisibleIndex(
                         (int) ((event.getY() - view.getPaddingTop() + view.scrollY) / view.lineHeight));
-                view.toggleBreakpoint(line);
+                view.touchActions().toggleBreakpoint(line);
                 view.imeReporter().clearComposing();
                 view.touch.forgetTap();
                 return;
@@ -734,7 +734,7 @@ final class TouchRouter {
                 view.requestFocus();
                 view.imeReporter().clearComposing();
                 if (!view.hasSelection()) {
-                    view.selectWordAt(view.touch.startX(), view.touch.startY());
+                    view.touchActions().selectWordAt(view.touch.startX(), view.touch.startY());
                 }
                 view.serverMenus().dismissInfoPopup();
                 engageSelectionDrag(event.getX(), event.getY());
@@ -1103,10 +1103,10 @@ final class TouchRouter {
         if (!view.hasSelection()) {
             return;
         }
-        float[] start = view.handleCenter(view.selectionStart());
-        float[] end = view.handleCenter(view.selectionEnd());
-        float toStart = view.distanceTo(x, y, start[0], start[1]);
-        float toEnd = view.distanceTo(x, y, end[0], end[1]);
+        float[] start = view.touchActions().handleCenter(view.selectionStart());
+        float[] end = view.touchActions().handleCenter(view.selectionEnd());
+        float toStart = view.touchActions().distanceTo(x, y, start[0], start[1]);
+        float toEnd = view.touchActions().distanceTo(x, y, end[0], end[1]);
         float radius = view.dp(24);
         if (Math.min(toStart, toEnd) > radius) {
             return;
@@ -1123,10 +1123,10 @@ final class TouchRouter {
      * traînée.
      */
     void engageSelectionDrag(float x, float y) {
-        float[] start = view.handleCenter(view.selectionStart());
-        float[] end = view.handleCenter(view.selectionEnd());
-        int bound = view.distanceTo(x, y, start[0], start[1])
-                <= view.distanceTo(x, y, end[0], end[1]) ? 1 : 2;
+        float[] start = view.touchActions().handleCenter(view.selectionStart());
+        float[] end = view.touchActions().handleCenter(view.selectionEnd());
+        int bound = view.touchActions().distanceTo(x, y, start[0], start[1])
+                <= view.touchActions().distanceTo(x, y, end[0], end[1]) ? 1 : 2;
         view.touch.holdsHandle(bound, bound == 1 ? view.selectionEnd() : view.selectionStart(), y);
     }
 

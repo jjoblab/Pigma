@@ -80,7 +80,7 @@ final class OverlayHost implements OverlayPainter.Host {
 
     @Override
     public float[] handleCenter(int offset) {
-        return view.handleCenter(offset);
+        return view.touchActions().handleCenter(offset);
     }
 
     @Override

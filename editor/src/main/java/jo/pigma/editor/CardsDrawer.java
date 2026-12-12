@@ -338,8 +338,8 @@ final class CardsDrawer {
                 || view.isHidden(view.diagnosticBadgeLine)) {
             return;
         }
-        float cx = view.diagnosticBadgeCenterX();
-        float cy = view.diagnosticBadgeCenterY();
+        float cx = view.touchActions().diagnosticBadgeCenterX();
+        float cy = view.touchActions().diagnosticBadgeCenterY();
         float side = view.dp(18);
         // le pop de naissance (la référence : l'échelle part de la
         // moitié, ancrée AU PIED de la pastille — l'ampoule monte

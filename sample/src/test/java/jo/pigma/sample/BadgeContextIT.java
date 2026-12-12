@@ -80,7 +80,7 @@ public final class BadgeContextIT {
         editor.setLanguage(Languages.JAVA, editor.getBuffer().toString());
         frame();
         check("la réouverture range la pastille (elle ne se dessine plus)",
-                editor.diagnosticBadgeCenterY() == Float.MAX_VALUE);
+                editor.touchActions().diagnosticBadgeCenterY() == Float.MAX_VALUE);
         tap(badge[0], badge[1]);
         frame();
         check("la pastille morte n'ouvre plus la carte",
@@ -100,7 +100,7 @@ public final class BadgeContextIT {
         editor.setLanguage(Languages.XML, DemoTexts.XML);
         frame();
         check("la pastille ne se dessine plus dans le document neuf",
-                editor.diagnosticBadgeCenterY() == Float.MAX_VALUE);
+                editor.touchActions().diagnosticBadgeCenterY() == Float.MAX_VALUE);
         // la pastille morte ne se tape pas : son ancienne place
         // n'ouvre aucune carte de diagnostic
         int caret = editor.getCaretOffset();
@@ -128,7 +128,7 @@ public final class BadgeContextIT {
         connection.commitText("x", 1);
         frame();
         check("l'édition range la pastille",
-                editor.diagnosticBadgeCenterY() == Float.MAX_VALUE);
+                editor.touchActions().diagnosticBadgeCenterY() == Float.MAX_VALUE);
         assertTrue(failures + " échec(s)", failures == 0);
     }
 
@@ -159,10 +159,10 @@ public final class BadgeContextIT {
         tap(x, y);
         frame();
         check("le tap sur le mot diagnostiqué pose la pastille (pré-requis)",
-                editor.diagnosticBadgeCenterY() != Float.MAX_VALUE);
+                editor.touchActions().diagnosticBadgeCenterY() != Float.MAX_VALUE);
         return new float[] {
-                editor.diagnosticBadgeCenterX(),
-                editor.diagnosticBadgeCenterY() };
+                editor.touchActions().diagnosticBadgeCenterX(),
+                editor.touchActions().diagnosticBadgeCenterY() };
     }
 
     private void tap(float x, float y) {

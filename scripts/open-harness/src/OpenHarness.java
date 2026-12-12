@@ -1454,8 +1454,8 @@ public final class OpenHarness {
             check("le re-tap le rend", editor.hiddenLineCount() == 0);
             // les points d'arrêt du scénario se rangent (le scénario
             // suivant exige le départ propre)
-            for (int line : new java.util.ArrayList<>(editor.breakpoints())) {
-                editor.toggleBreakpoint(line);
+            for (int line : new java.util.ArrayList<>(editor.touchActions().breakpoints())) {
+                editor.touchActions().toggleBreakpoint(line);
             }
             frame();
         }
@@ -2398,13 +2398,13 @@ public final class OpenHarness {
                 editor.getPaddingLeft() + editor.charWidth() / 2.0f, markerY));
         frame();
         check("le tap sur le souligné pose la pastille (B4)",
-                editor.diagnosticBadgeCenterY() != Float.MAX_VALUE);
+                editor.touchActions().diagnosticBadgeCenterY() != Float.MAX_VALUE);
         editor.onTouchEvent(MotionEvent.obtain(MotionEvent.ACTION_DOWN,
-                editor.diagnosticBadgeCenterX(),
-                editor.diagnosticBadgeCenterY()));
+                editor.touchActions().diagnosticBadgeCenterX(),
+                editor.touchActions().diagnosticBadgeCenterY()));
         editor.onTouchEvent(MotionEvent.obtain(MotionEvent.ACTION_UP,
-                editor.diagnosticBadgeCenterX(),
-                editor.diagnosticBadgeCenterY()));
+                editor.touchActions().diagnosticBadgeCenterX(),
+                editor.touchActions().diagnosticBadgeCenterY()));
         frame();
         check("le tap sur la pastille ouvre la carte (B4)",
                 editor.diagnosticCard().isShown());
@@ -3706,25 +3706,25 @@ public final class OpenHarness {
         begin("points d'arrêt : la gouttière pose, retire, y lit");
         openLanguage("Java", 10_000L);
         check("aucun point d'arrêt au départ",
-                editor.breakpoints().isEmpty());
+                editor.touchActions().breakpoints().isEmpty());
         // le tap de la colonne des marqueurs à la ligne 2 : le point s'y pose
-        editor.toggleBreakpoint(2);
+        editor.touchActions().toggleBreakpoint(2);
         frame();
         check("le point se pose à la ligne posée",
-                editor.breakpoints().contains(2));
+                editor.touchActions().breakpoints().contains(2));
         // une seconde ligne : l'ensemble porte les deux, en ordre
-        editor.toggleBreakpoint(5);
+        editor.touchActions().toggleBreakpoint(5);
         frame();
         check("les deux points se lisent en ordre",
-                editor.breakpoints().size() == 2
-                        && editor.breakpoints().first() == 2
-                        && editor.breakpoints().last() == 5);
+                editor.touchActions().breakpoints().size() == 2
+                        && editor.touchActions().breakpoints().first() == 2
+                        && editor.touchActions().breakpoints().last() == 5);
         // le re-tap retire : la ligne redevient libre
-        editor.toggleBreakpoint(2);
+        editor.touchActions().toggleBreakpoint(2);
         frame();
         check("le re-tap retire le point",
-                !editor.breakpoints().contains(2)
-                        && editor.breakpoints().size() == 1);
+                !editor.touchActions().breakpoints().contains(2)
+                        && editor.touchActions().breakpoints().size() == 1);
         // l'appui long immobile de la colonne : la ligne 5 se retire
         // au geste du débogueur (le tap simple y reste au pli)
         float markY = lineTop(5) + LINE_HEIGHT / 2.0f;
@@ -3741,17 +3741,17 @@ public final class OpenHarness {
                 12.0f, markY));
         frame();
         check("l'appui long gouttière retire le point au doigt",
-                editor.breakpoints().isEmpty());
+                editor.touchActions().breakpoints().isEmpty());
         // la ligne hors borne ne pose rien
         check("la ligne hors borne ne pose rien",
-                !editor.toggleBreakpoint(999_999));
+                !editor.touchActions().toggleBreakpoint(999_999));
         // le marqueur se dessine : la pose d'un point, une trame —
         // le rond s'y dessine (la colonne des marqueurs vit avant
         // les numéros)
-        editor.toggleBreakpoint(1);
+        editor.touchActions().toggleBreakpoint(1);
         frame();
-        check("le point posé s'y lit", editor.breakpoints().contains(1));
-        editor.toggleBreakpoint(1);
+        check("le point posé s'y lit", editor.touchActions().breakpoints().contains(1));
+        editor.touchActions().toggleBreakpoint(1);
         frame();
     }
 
