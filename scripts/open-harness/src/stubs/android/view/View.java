@@ -130,6 +130,16 @@ public class View {
     private static final Map<Runnable, List<Deferred>> byRunnable =
             new IdentityHashMap<>();
 
+    /**
+     * LE VERROU DES DIFFÉRÉS : les fils du serveur de démo y posent
+     * des suites (la publication des diagnostics passe à
+     * postInvalidate DEPUIS le fil du lecteur — le dessein du
+     * moteur) pendant que le fil du harnais y draine — la file,
+     * non sûre, s'y corrompait : l'élément mort y tuait le
+     * comparateur. Tout passage à la file y vit sous verrou.
+     */
+    private static final Object deferredLock = new Object();
+
     /** La vue qui tient le focus. */
     private static View focusedView;
 
@@ -200,12 +210,14 @@ public class View {
      * @return vrai si acceptée
      */
     public boolean postDelayed(Runnable action, long delayMillis) {
-        Deferred deferred = new Deferred(
-                clockMillis + Math.max(0L, delayMillis), sequence++, action);
-        deferredQueue.add(deferred);
-        byRunnable.computeIfAbsent(action, ignored -> new ArrayList<>())
-                .add(deferred);
-        return true;
+        synchronized (deferredLock) {
+            Deferred deferred = new Deferred(
+                    clockMillis + Math.max(0L, delayMillis), sequence++, action);
+            deferredQueue.add(deferred);
+            byRunnable.computeIfAbsent(action, ignored -> new ArrayList<>())
+                    .add(deferred);
+            return true;
+        }
     }
 
     /**
@@ -245,19 +257,21 @@ public class View {
      * @return vrai si quelque chose fut retiré
      */
     public boolean removeCallbacks(Runnable action) {
-        List<Deferred> posted = action == null
-                ? null : byRunnable.remove(action);
-        if (posted == null) {
-            return false;
-        }
-        boolean removed = false;
-        for (Deferred deferred : posted) {
-            if (!deferred.cancelled) {
-                deferred.cancelled = true;
-                removed = true;
+        synchronized (deferredLock) {
+            List<Deferred> posted = action == null
+                    ? null : byRunnable.remove(action);
+            if (posted == null) {
+                return false;
             }
+            boolean removed = false;
+            for (Deferred deferred : posted) {
+                if (!deferred.cancelled) {
+                    deferred.cancelled = true;
+                    removed = true;
+                }
+            }
+            return removed;
         }
-        return removed;
     }
 
     /** Demande un redessin : se compte, le harnais dessine lui-même. */
@@ -903,14 +917,26 @@ public class View {
      * @param horizonMillis la largeur de l'horizon en millisecondes
      */
     public static void harnessDrain(long horizonMillis) {
+        // La file se touche SOUS VERROU (les fils du serveur y posent
+        // des suites en plein drainage — la course tuait la file :
+        // l'élément mort au comparateur) ; les suites s'exécutent
+        // HORS verrou (une suite peut servir le serveur de démo en
+        // attente synchrone — son fil y poste, le verrou tenu y
+        // mortel ; la suite qui re-poste repasse par le verrou)
         long horizon = clockMillis + Math.max(0L, horizonMillis);
-        while (!deferredQueue.isEmpty() && deferredQueue.peek().time <= horizon) {
-            Deferred next = deferredQueue.remove();
-            clockMillis = Math.max(clockMillis, next.time);
-            if (next.cancelled) {
-                continue;
+        while (true) {
+            Deferred next;
+            synchronized (deferredLock) {
+                if (deferredQueue.isEmpty()
+                        || deferredQueue.peek().time > horizon) {
+                    return;
+                }
+                next = deferredQueue.remove();
+                clockMillis = Math.max(clockMillis, next.time);
             }
-            next.runnable.run();
+            if (!next.cancelled) {
+                next.runnable.run();
+            }
         }
     }
 }

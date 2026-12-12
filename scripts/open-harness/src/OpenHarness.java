@@ -1888,10 +1888,17 @@ public final class OpenHarness {
                         && repliees.contains("Tout sélectionner")
                         && repliees.contains("Quitter la sélection"));
         // la puce referme la carte (le menu se rabat)
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        // LE TAP SUR LA CARTE HORS RANGÉE la referme (le dessein du
+        // moteur : « le tap sur la carte referme et la barre revient »
+        // — la barre se retire tant que la carte vit, son ⋯ n'est plus
+        // au doigt ; le tap à l'étage referme sans jouer, la
+        // sélection survit, la barre revient à la trame suivante)
+        tap(editor.overflowCard().poseX() + editor.overflowCard().width() / 2.0f,
+                editor.overflowCard().poseY() + 6.0f * DENSITY);
         frame();
-        check("la puce referme la carte de débordement",
-                !editor.overflowCard().isShown());
+        check("le tap à l'étage referme la carte, la barre revient",
+                !editor.overflowCard().isShown()
+                        && editor.selectionBar().isShown());
         // Couper : la carte se referme avant d'exécuter, la sélection
         // copiée puis effacée, la barre se range avec elle
         tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
