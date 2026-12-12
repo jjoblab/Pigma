@@ -385,6 +385,36 @@ public final class EditorView extends View {
     }
 
     /**
+     * LE CHANGEMENT DE TAILLE PRÉPARE LA GÉOMÉTRIE (le terrain du
+     * 2026-12-12 : « quand je mets en mode paysage, l'éditeur bugue ») :
+     * la rotation (et tout changement de largeur — le pli, le panneau
+     * de l'hôte) y recalcule les colonnes de coupe du retour à la
+     * ligne (celles de l'ANCIENNE largeur coupaient les lignes aux
+     * mauvais endroits — le test tactile se décalait du texte), re-borne
+     * le défilement aux murs neufs et ramène le caret à l'écran. Les
+     * cartes se re-posent d'elles-mêmes (la géométrie des popups se
+     * recalcule à chaque trame).
+     *
+     * @param width     la largeur neuve
+     * @param height    la hauteur neuve
+     * @param oldWidth  la largeur d'avant
+     * @param oldHeight la hauteur d'avant
+     */
+    @Override
+    protected void onSizeChanged(int width, int height, int oldWidth,
+            int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        if (width == oldWidth && height == oldHeight) {
+            return;
+        }
+        rebuildWrapModel();
+        scrollY = clampToRange(scrollY, 0.0f, maxScroll());
+        scrollX = clampToRange(scrollX, 0.0f, maxScrollX());
+        caretViewport.ensureCaretVisible();
+        invalidate();
+    }
+
+    /**
      * Le modèle du wrap se recalcule : le plafond de colonnes naît de
      * la largeur du texte (la vue moins ses paddings), les longueurs
      * et indents se lisent au tampon PAR TRANCHES (jamais le document
