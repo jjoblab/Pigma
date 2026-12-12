@@ -17,8 +17,12 @@ final class SoftWrapModel {
     /** Le seuil d'une coupe (le pas des rangées de suite). */
     private static final int MIN_STEP = 8;
 
-    private final int[] lengths;
-    private final int[] indents;
+    private int[] lengths;
+
+    /** Le premier non-blanc de chaque ligne. */
+    private int[] indents;
+
+    /** La largeur de coupe en colonnes. */
     private final int columns;
 
     /**
@@ -77,5 +81,19 @@ final class SoftWrapModel {
         int indent = Math.min(indents[line], Math.max(0, columns - 1));
         int step = Math.max(MIN_STEP, columns - indent);
         return Math.min(lengths[line], columns + (row - 1) * step);
+    }
+
+    /**
+     * LA CHIRURGIE DE LA COUPE : les tableaux changent d'adresse quand
+     * la capacité pousse — le modèle s'y REBRANCHE (la fenêtre et la
+     * queue se posaient en place, l'adresse neuve y rejoint la vue).
+     * La largeur ne s'y touche pas (elle vit à la bascule seule).
+     *
+     * @param lengths les longueurs des lignes neuves (partagées)
+     * @param indents les indents de suite neufs (partagés)
+     */
+    void rebind(int[] lengths, int[] indents) {
+        this.lengths = lengths;
+        this.indents = indents;
     }
 }

@@ -64,6 +64,16 @@ public final class LayoutModel {
     /** La coupe du soft wrap (null : le soft wrap est éteint). */
     private SoftWrapModel wrap;
 
+    /** Les longueurs des lignes de la coupe (la chirurgie d'édition
+     * y vit — le modèle de coupe les PARTAGE : la fenêtre s'y pose,
+     * la queue s'y décale, plus jamais le document ne se re-balaye
+     * à la frappe). */
+    private int[] wrapLengths = new int[0];
+
+    /** Les indents de suite des lignes de la coupe (partagés comme
+     * les longueurs). */
+    private int[] wrapIndents = new int[0];
+
     private Metrics metrics =
             new Metrics(0.0f, 1.0f, 1.0f, 0.0f);
 
@@ -172,7 +182,76 @@ public final class LayoutModel {
             }
             indents[line] = indent;
         }
+        // la chirurgie d'édition vit sur CES tableaux (le modèle les
+        // partage — la fenêtre s'y pose, la queue s'y décale, plus
+        // jamais le document ne se re-balaye à la frappe)
+        wrapLengths = lengths;
+        wrapIndents = indents;
         wrap = new SoftWrapModel(lengths, indents, columns);
+        invalidateGeometry();
+    }
+
+    /**
+     * LA COUPE SUIT L'ÉDITION INCRÉMENTALEMENT : la fenêtre de lignes
+     * de l'édition se pose dans les tableaux partagés, la queue se
+     * décale du delta de lignes — la frappe ne paie plus le document
+     * (le second balayage du rebuild et ses tableaux neufs y
+     * mouraient : la coupe mesurée au fil de la référence). Le
+     * document ENTIER ne se re-balaye qu'aux bascules (l'ouverture,
+     * la largeur, le corps) — l'édition y passe SA fenêtre.
+     *
+     * <p>L'appel vit APRÈS l'édition du tampon (la fenêtre se lit
+     * neuve) ; la coupe morte ({@code wrap == null}) ne s'y
+     * maintient pas — la bascule la rallume par un rebuild
+     * complet.</p>
+     *
+     * @param windowLengths la longueur des lignes de la fenêtre neuve
+     * @param windowIndents l'indent de suite des lignes de la fenêtre
+     * @param firstLine     la première ligne de la fenêtre
+     * @param windowLines   le compte de lignes NEUVES de la fenêtre
+     * @param destroyed     le compte de lignes ANCIENNES détruites
+     */
+    public void updateForEdit(int[] windowLengths, int[] windowIndents,
+            int firstLine, int windowLines, int destroyed) {
+        if (wrap == null) {
+            return;
+        }
+        int newCount = buffer.getLineCount();
+        int oldCount = newCount + destroyed - windowLines;
+        int oldWindowEnd = firstLine + destroyed;
+        int newWindowEnd = firstLine + windowLines;
+        int tailLines = oldCount - oldWindowEnd;
+        if (wrapLengths.length < newCount) {
+            // la capacité pousse (le double, l'amorti) : la coupe se
+            // REBRANCHE aux tableaux neufs (elle tenait les anciens)
+            int capacity = Math.max(newCount, wrapLengths.length * 2);
+            int[] freshLengths = new int[capacity];
+            int[] freshIndents = new int[capacity];
+            System.arraycopy(wrapLengths, 0, freshLengths, 0, firstLine);
+            System.arraycopy(wrapIndents, 0, freshIndents, 0, firstLine);
+            if (tailLines > 0) {
+                System.arraycopy(wrapLengths, oldWindowEnd,
+                        freshLengths, newWindowEnd, tailLines);
+                System.arraycopy(wrapIndents, oldWindowEnd,
+                        freshIndents, newWindowEnd, tailLines);
+            }
+            wrapLengths = freshLengths;
+            wrapIndents = freshIndents;
+            wrap.rebind(wrapLengths, wrapIndents);
+        } else if (tailLines > 0) {
+            System.arraycopy(wrapLengths, oldWindowEnd,
+                    wrapLengths, newWindowEnd, tailLines);
+            System.arraycopy(wrapIndents, oldWindowEnd,
+                    wrapIndents, newWindowEnd, tailLines);
+        }
+        if (newCount < oldCount) {
+            // la queue rendue vide se tait (isWrapped n'y lirait plus
+            // une ligne disparue)
+            java.util.Arrays.fill(wrapLengths, newCount, oldCount, 0);
+            java.util.Arrays.fill(wrapIndents, newCount, oldCount, 0);
+        }
+        System.arraycopy(windowLengths, 0, wrapLengths, firstLine, windowLines);
+        System.arraycopy(windowIndents, 0, wrapIndents, firstLine, windowLines);
         invalidateGeometry();
     }
 
