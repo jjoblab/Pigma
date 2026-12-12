@@ -34,6 +34,9 @@ import jo.pigma.core.TextBuffer;
 import jo.pigma.core.TextListener;
 import jo.pigma.core.TextPosition;
 import jo.pigma.core.UndoStack;
+import jo.pigma.sample.di.DemoGraph;
+import jo.pigma.sample.domain.LanguageRegistry;
+import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.syntax.LanguageSyntax;
 import jo.pigma.syntax.Languages;
 import jo.pigma.syntax.StructureDocument;
@@ -68,13 +71,12 @@ public final class MainActivity extends Activity {
     /** Lignes du journal au-delà desquelles les plus anciennes tombent. */
     private static final int LOG_LIMIT = 24;
 
-    /** Les étiquettes des onglets de documents. */
-    private static final String[] TAB_LABELS =
-            {"Java", "XML", "HTML", "CSS", "JSON", "Kotlin", "Lua", "Python", "JavaScript", "TypeScript", "SQL", "Tests"};
-
-    /** L'indice de l'onglet Tests (le harnais le demande — le dernier de la rangée). */
+    /**
+     * L'indice de l'onglet Tests (le harnais le demande — le dernier de
+     * la rangée) ; l'état vit désormais au modèle, l'écran délègue.
+     */
     static int testsTabIndex() {
-        return TAB_LABELS.length - 1;
+        return MainViewModel.testsTabIndex();
     }
 
     /** L'onglet choisi et son texte : l'état sauvegardé s'y pose. */
@@ -108,16 +110,17 @@ public final class MainActivity extends Activity {
         if (text != null) {
             // le texte revient comme un contenu posé (pas une
             // édition à défaire : l'histoire repart vide)
-            editorView.setLanguage(languageOf(TAB_LABELS[tab]), text);
+            editorView.setLanguage(
+                    languages.languageOf(MainViewModel.TAB_LABELS[tab]), text);
             editorView.getUndoStack().clear();
             // l'onglet restauré redevient le courant (l'état des
             // autres onglets repart vide — la rotation ne les portait
             // pas, le passage suivant les rouvrira propres)
-            currentTab = TAB_LABELS[tab];
-            editorView.setHostDocument(uriOf(TAB_LABELS[tab]));
-            currentScenario = TAB_LABELS[tab] + " (démo)";
-            CrashJournal.setSection(currentScenario);
-            loggedFirstColoration = false;
+            model.setCurrentDocument(MainViewModel.TAB_LABELS[tab],
+                    MainViewModel.TAB_LABELS[tab] + " (démo)");
+            editorView.setHostDocument(languages.uriOf(MainViewModel.TAB_LABELS[tab]));
+            CrashJournal.setSection(model.currentScenario());
+            model.setLoggedFirstColoration(false);
             updateStatus();
             watchDiagnostics();
         }
@@ -143,6 +146,19 @@ public final class MainActivity extends Activity {
     private com.google.android.material.appbar.MaterialToolbar toolbar;
     private androidx.drawerlayout.widget.DrawerLayout drawerLayout;
     private LinearLayout drawerMenu;
+
+    /**
+     * LE GRAPHE de la démonstration (phase 1 de la refonte —
+     * l'activité pioche, elle ne construit plus) : le registre des
+     * langages et l'ÉTAT DE L'ÉCRAN y vivent, l'{@link App} les tient.
+     */
+    private DemoGraph graph;
+
+    /** Le registre des langages (nom → langage, identifiant, URI, texte). */
+    private LanguageRegistry languages;
+
+    /** L'état de l'écran principal (les onglets, le scénario). */
+    private MainViewModel model;
 
     /** LE MOTEUR DE DÉMONSTRATION (B6) : l'« IA de démonstration » —
      * jamais un fournisseur, déterministe, sans réseau. */
@@ -186,71 +202,12 @@ public final class MainActivity extends Activity {
     private static final String DOC_URI = "file:///demo.java";
 
     /**
-     * L'URI du document d'un onglet (le protocole y route : chaque
-     * onglet est son document, le serveur ne voit jamais le contenu
-     * d'un onglet sous l'URI d'un autre).
-     *
-     * @param name le nom de l'onglet
-     * @return l'URI du document de l'onglet
+     * L'état de chaque onglet, l'onglet courant, le scénario, le
+     * langage du serveur — TOUT l'état de domaine vit au
+     * [MainViewModel] depuis la phase 1 de la refonte (l'écran
+     * observe et délègue).
      */
-    private static String uriOf(String name) {
-        return "file:///demo." + switch (name) {
-            case "XML" -> "xml";
-            case "HTML" -> "html";
-            case "CSS" -> "css";
-            case "JSON" -> "json";
-            case "Kotlin" -> "kt";
-            case "Lua" -> "lua";
-            case "Python" -> "py";
-            case "JavaScript" -> "js";
-            case "TypeScript" -> "ts";
-            case "SQL" -> "sql";
-            default -> "java";
-        };
-    }
-
-    /**
-     * L'identifiant de langage au protocole d'un onglet (le didOpen
-     * l'emporte — le serveur y sait quel langage il lit).
-     *
-     * @param name le nom de l'onglet
-     * @return l'identifiant du langage
-     */
-    private static String languageIdOf(String name) {
-        return switch (name) {
-            case "XML" -> "xml";
-            case "HTML" -> "html";
-            case "CSS" -> "css";
-            case "JSON" -> "json";
-            case "Kotlin" -> "kotlin";
-            case "Lua" -> "lua";
-            case "Python" -> "python";
-            case "JavaScript" -> "javascript";
-            case "TypeScript" -> "typescript";
-            case "SQL" -> "sql";
-            default -> "java";
-        };
-    }
-
-    /**
-     * L'état de chaque onglet (le passage d'onglet y sauvegarde
-     * celui qui s'en va et y rend celui qui arrive : l'annulation,
-     * la position, les plis et la sélection survivent au voyage).
-     */
-    private final java.util.Map<String, EditorView.DocumentState> tabStates =
-            new java.util.HashMap<>();
-
-    /** L'onglet ouvert (null : aucun — les hors normes y passent). */
-    private String currentTab;
-
-    /** Le langage du serveur branché (null : aucun serveur) — la
-     * liaison ne parle que le langage de son document, l'onglet d'un
-     * autre langage la débranche. */
-    private String lspLanguage;
-
     private final List<String> scenarioLog = new ArrayList<>();
-    private String currentScenario = "Java (démo)";
-    private boolean loggedFirstColoration;
     private boolean filling;
 
     private final TextListener statusListener = new TextListener() {
@@ -294,7 +251,7 @@ public final class MainActivity extends Activity {
                 filling = false;
                 logScenario(String.format(Locale.ROOT,
                         "remplissage fini - %s (fond %d ms, %d tranche(s))",
-                        currentScenario,
+                        model.currentScenario(),
                         editorView.backgroundFillNanos() / 1_000_000L,
                         editorView.backgroundFillSlices()));
             }
@@ -304,11 +261,14 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // le filet des crashs d'ABORD : un plantage pendant la
-        // construction de l'écran s'écrit au journal (la pile, le
-        // fil, la section « ouverture ») avant la fermeture —
-        // l'installation ne lève jamais, la section courante suit
-        CrashJournal.install(getFilesDir());
+        // le graphe de la démonstration (phase 1 de la refonte —
+        // l'App l'a construit, l'écran y pioche) : le filet des
+        // crashs y est DÉJÀ posé (un plantage pendant la
+        // construction de l'écran s'y écrit — la section
+        // « ouverture » suit)
+        graph = ((App) getApplication()).graph();
+        languages = graph.languages();
+        model = graph.main();
         CrashJournal.setSection("ouverture");
         editorView = new EditorView(this);
         statusView = new TextView(this);
@@ -360,8 +320,8 @@ public final class MainActivity extends Activity {
                 Toast.LENGTH_SHORT).show());
         // le premier onglet vit : son document porte son URI (les
         // passages suivants y sauvegarderont son état)
-        currentTab = "Java";
-        editorView.setHostDocument(uriOf("Java"));
+        model.setCurrentDocument("Java", "Java (démo)");
+        editorView.setHostDocument(languages.uriOf("Java"));
         // le style des popups : l'hôte pose le sien — fond translucide
         // un peu plus léger, coins plus ronds, largeur accrue (l'API
         // de la bibliothèque, tout y se règle)
@@ -491,7 +451,7 @@ public final class MainActivity extends Activity {
      * @param index l'indice de l'onglet choisi
      */
     private void onDocumentTabSelected(int index) {
-        openDocument(TAB_LABELS[index]);
+        openDocument(MainViewModel.TAB_LABELS[index]);
     }
 
     /**
@@ -503,11 +463,11 @@ public final class MainActivity extends Activity {
      * recharger passe par ici.
      */
     void harnessReopenCurrent() {
-        String name = TAB_LABELS[java.lang.Math.max(0, selectedTabIndex())];
+        String name = MainViewModel.TAB_LABELS[
+                java.lang.Math.max(0, selectedTabIndex())];
         // la réouverture à neuf force le passage : l'état de l'onglet
         // courant se jette, le document repart du texte de la démo
-        tabStates.remove(name);
-        currentTab = null;
+        model.dropStateOf(name);
         openDocument(name);
     }
 
@@ -562,20 +522,21 @@ public final class MainActivity extends Activity {
         // récents, le retour du harnais) rouvre le document vivant,
         // l'instantané sauvegardé y serait périmé (l'écran a vécu
         // depuis son départ)
-        boolean passing = currentTab != null && !currentTab.equals(name);
+        boolean passing = model.isPassingTo(name);
         if (passing) {
-            tabStates.put(currentTab, editorView.saveState());
+            model.saveLeavingState(editorView.saveState());
         }
         // T6 DU PROMPT ONGLETS : RÉACTIVER L'ONGLET COURANT ne
         // réinitialise RIEN — l'annulation, le défilement, les plis
         // et le caret demeurent (ouvrir LE même texte par
         // openDocument repartirait de zéro ; le tap sur l'onglet
         // déjà affiché ne doit rien casser)
-        if (!passing && currentTab != null && currentTab.equals(name)) {
+        if (!passing && model.currentTab() != null
+                && model.currentTab().equals(name)) {
             editorView.activateDocument();
             return;
         }
-        EditorView.DocumentState state = passing ? tabStates.get(name) : null;
+        EditorView.DocumentState state = passing ? model.savedStateOf(name) : null;
         if (state != null) {
             // l'onglet REVIENT : son état se rend (le didOpen du
             // serveur y emportera le texte restauré)
@@ -585,16 +546,17 @@ public final class MainActivity extends Activity {
             // EXTRAITS du langage, l'enregistrement AUX RÉCENTS —
             // l'hôte n'inscrit plus que ses SURCHARGES propres (le
             // même document rouvre son état cuit — le trait de la vue)
-            editorView.openDocument(languageOf(name), textOf(name),
+            editorView.openDocument(languages.languageOf(name),
+                    languages.textOf(name),
                     name + " (démo)", () -> openDocument(name));
-            editorView.setHostDocument(uriOf(name));
+            editorView.setHostDocument(languages.uriOf(name));
         }
         // LA RÉFÉRENCE DES BARRES DE CHANGEMENT suit l'onglet : le
         // texte de démonstration y vit la référence (l'onglet rouvre
         // son état cuit ou frais, la référence demeure le texte de la
         // démo — les barres vivent à la frappe : le vert de l'ajouté,
         // l'ambre du modifié, le chevron de la suppression)
-        editorView.setChangeBase(textOf(name));
+        editorView.setChangeBase(languages.textOf(name));
         // LE BLAME SUIT LA RÉFÉRENCE : le récit factice de la démo y
         // vit (l'auteur, l'âge, le geste) ; la ligne reposée du caret
         // y lit le sien, la ligne changée y lit son non déposé
@@ -612,9 +574,10 @@ public final class MainActivity extends Activity {
         // de côté protocole ; autre langage, la liaison se débranche
         // (aucune requête ne part pour un document qu'elle ne connaît
         // pas)
-        if (lsp.hasConnection() && lspLanguage != null) {
-            if (lspLanguage.equals(languageIdOf(name))) {
-                lsp.switchDocument(uriOf(name), languageIdOf(name));
+        if (lsp.hasConnection() && model.lspLanguage() != null) {
+            if (model.lspLanguage().equals(languages.languageIdOf(name))) {
+                lsp.switchDocument(languages.uriOf(name),
+                        languages.languageIdOf(name));
             } else {
                 detachLsp();
             }
@@ -623,49 +586,14 @@ public final class MainActivity extends Activity {
         // le langage voyagent dans chaque demande, la politique s'y
         // éprouve)
         if (demoAssistant != null) {
-            demoAssistant.setDocument(name + " (démo)", languageIdOf(name));
+            demoAssistant.setDocument(name + " (démo)",
+                    languages.languageIdOf(name));
         }
-        currentTab = name;
-        currentScenario = name + " (démo)";
-        CrashJournal.setSection(currentScenario);
-        loggedFirstColoration = false;
+        model.setCurrentDocument(name, name + " (démo)");
+        CrashJournal.setSection(model.currentScenario());
+        model.setLoggedFirstColoration(false);
         updateStatus();
         watchDiagnostics();
-    }
-
-    /**
-     * Le texte de démonstration d'un langage.
-     *
-     * @param name le nom du langage
-     * @return le texte de démonstration
-     */
-    private String textOf(String name) {
-        switch (name) {
-            case "XML":
-                return DemoTexts.XML;
-            case "JSON":
-                return DemoTexts.JSON;
-            case "Kotlin":
-                return DemoTexts.KOTLIN;
-            case "Lua":
-                return DemoTexts.LUA;
-            case "Python":
-                return DemoTexts.PYTHON;
-            case "JavaScript":
-                return DemoTexts.JAVASCRIPT;
-            case "TypeScript":
-                return DemoTexts.TYPESCRIPT;
-            case "HTML":
-                return DemoTexts.HTML;
-            case "CSS":
-                return DemoTexts.CSS;
-            case "SQL":
-                return DemoTexts.SQL;
-            case "Tests":
-                return DemoTexts.TESTS;
-            default:
-                return DemoTexts.JAVA;
-        }
     }
 
     /**
@@ -716,7 +644,7 @@ public final class MainActivity extends Activity {
         toolbar.setNavigationOnClickListener(view ->
                 openCloseDrawer());
         tabLayout = new TabLayout(this);
-        for (String label : TAB_LABELS) {
+        for (String label : MainViewModel.TAB_LABELS) {
             tabLayout.addTab(tabLayout.newTab().setText(label));
         }
         tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -903,7 +831,8 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show());
             demoAssistant.setInlineCompletionEnabled(true);
             demoAssistant.setDocument(
-                    currentTab + " (démo)", languageIdOf(currentTab));
+                    model.currentTab() + " (démo)",
+                    languages.languageIdOf(model.currentTab()));
             Toast.makeText(this,
                     "IA de démonstration — jamais un fournisseur : "
                             + "les réponses se devinent du code même",
@@ -998,12 +927,12 @@ public final class MainActivity extends Activity {
             // le document ouvert n'est plus celui d'un onglet : l'état
             // des onglets y demeure, le prochain passage ne
             // sauvegardera pas le hors normes sous un nom d'onglet
-            currentTab = null;
-            currentScenario = "Gros".equals(label) ? "gros fichier Java"
+            model.leaveCurrentDocument(
+                    "Gros".equals(label) ? "gros fichier Java"
                     : "50k l.".equals(label) ? "fichier 52 000 lignes"
-                    : label + " (démo)";
-            CrashJournal.setSection(currentScenario);
-            loggedFirstColoration = false;
+                    : label + " (démo)");
+            CrashJournal.setSection(model.currentScenario());
+            model.setLoggedFirstColoration(false);
             updateStatus();
             watchDiagnostics();
         });
@@ -1029,52 +958,15 @@ public final class MainActivity extends Activity {
         button.setOnClickListener(view -> {
             String key = HUGE_CYCLE[hugeCycleAt % HUGE_CYCLE.length];
             hugeCycleAt++;
-            editorView.setLanguage(languageOf(key), DemoTexts.hugeFile(key));
-            currentTab = null;
-            currentScenario = "fichier 52 000 lignes (" + key + ")";
+            editorView.setLanguage(languages.languageOf(key),
+                    DemoTexts.hugeFile(key));
+            model.leaveCurrentDocument("fichier 52 000 lignes (" + key + ")");
             CrashJournal.setSection("fichier 52 000 lignes (" + key + ")");
-            loggedFirstColoration = false;
+            model.setLoggedFirstColoration(false);
             updateStatus();
             watchDiagnostics();
         });
         return button;
-    }
-
-    /**
-     * Le langage d'un nom du dépôt (l'onglet ou la clef du cycle).
-     *
-     * @param name le nom ("Java", "XML", "JSON", "Kotlin", "Lua", "SQL",
-     *             ou la clef du cycle en capitales)
-     * @return le langage correspondant, Java par défaut
-     */
-    private LanguageSyntax languageOf(String name) {
-        switch (name) {
-            case "XML":
-            case "xml":
-                return Languages.XML;
-            case "JSON":
-                return Languages.JSON;
-            case "Kotlin":
-            case "KOTLIN":
-                return Languages.KOTLIN;
-            case "Lua":
-            case "LUA":
-                return Languages.LUA;
-            case "Python":
-                return Languages.PYTHON;
-            case "JavaScript":
-                return Languages.JAVASCRIPT;
-            case "TypeScript":
-                return Languages.TYPESCRIPT;
-            case "HTML":
-                return Languages.HTML;
-            case "CSS":
-                return Languages.CSS;
-            case "SQL":
-                return Languages.SQL;
-            default:
-                return Languages.JAVA;
-        }
     }
 
     /**
@@ -1109,7 +1001,7 @@ public final class MainActivity extends Activity {
         // document du registre — l'avis y reviendra par SON URI)
         String xml = "<?xml version=\"1.0\"?>\n<configuration>\n  <seuil valeur=\"12\"/>\n</configuration>\n";
         duoEditor = new EditorView(this);
-        duoEditor.setLanguage(languageOf("XML"), xml);
+        duoEditor.setLanguage(languages.languageOf("XML"), xml);
         // la façade du second au registre (l'URI du document XML)
         try {
             duo = LspEditor.attach(duoEditor);
@@ -1209,7 +1101,7 @@ public final class MainActivity extends Activity {
     }
 
     private void onCopyClicked(View button) {
-        logScenario("copie - " + currentScenario);
+        logScenario("copie - " + model.currentScenario());
         String measures = buildCopyText();
         ClipboardManager clipboard =
                 (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1239,7 +1131,7 @@ public final class MainActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
             return;
         }
-        lspLanguage = "java";
+        model.setLspLanguage("java");
         lspLabel = "serveur de démo";
         CrashJournal.setSection("LSP démo (branché)");
         lspButton.setText("LSP ✔");
@@ -1322,10 +1214,9 @@ public final class MainActivity extends Activity {
         // montre, la coloration suit (le lexeur Lua généré)
         editorView.setLanguage(Languages.LUA, DemoTexts.LUA);
         editorView.getUndoStack().clear();
-        currentTab = null;
-        currentScenario = "Lua (démo)";
+        model.leaveCurrentDocument("Lua (démo)");
         CrashJournal.setSection("LSP Lua (branchement)");
-        loggedFirstColoration = false;
+        model.setLoggedFirstColoration(false);
         updateStatus();
         watchDiagnostics();
 
@@ -1334,7 +1225,7 @@ public final class MainActivity extends Activity {
         // que son bouton et son toast
         try {
             lsp.connectEmmyLua(this, DemoTexts.LUA);
-            lspLanguage = "lua";
+            model.setLspLanguage("lua");
         } catch (java.io.IOException noServer) {
             Toast.makeText(this, "le serveur Lua ne part pas : "
                     + noServer.getMessage(), Toast.LENGTH_LONG).show();
@@ -1356,9 +1247,9 @@ public final class MainActivity extends Activity {
      */
     private void detachLsp() {
         lsp.disconnect();
-        lspLanguage = null;
+        model.setLspLanguage(null);
         lspLabel = null;
-        CrashJournal.setSection(currentScenario);
+        CrashJournal.setSection(model.currentScenario());
         lspButton.setText("LSP");
         lspLuaButton.setText("LSP Lua");
         updateDiagnostics();
@@ -1569,9 +1460,9 @@ public final class MainActivity extends Activity {
                 editorView.wordCount(),
                 editorView.diagnosticCount());
         diagnosticsView.setText(text);
-        if (!loggedFirstColoration && syntax.firstLexNanos() > 0L) {
-            loggedFirstColoration = true;
-            logScenario("première coloration - " + currentScenario);
+        if (!model.loggedFirstColoration() && syntax.firstLexNanos() > 0L) {
+            model.setLoggedFirstColoration(true);
+            logScenario("première coloration - " + model.currentScenario());
         }
     }
 
