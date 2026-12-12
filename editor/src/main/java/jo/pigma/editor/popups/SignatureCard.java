@@ -345,9 +345,14 @@ public final class SignatureCard {
             cursorY += stepperH + dp(STEPPER_GAP_DP);
         }
         if (peek) {
+            // BORNES DU GONFLEMENT : la carte est plafonnée aux murs — la
+            // signature entière et la documentation ne peignent JAMAIS
+            // au-delà du bord (les rangées qui ne tiennent pas se taisent)
+            float peekBottom = poseY + cardH - padY;
+            int rowsFit = Math.max(1, (int) ((peekBottom - cursorY - dp(8)) / lineH));
             drawFullSignature(canvas, poseX + padX, cursorY + lineH * 0.9f,
-                    cardW - 2 * padX);
-            cursorY += fullSignatureRows() * lineH;
+                    cardW - 2 * padX, rowsFit);
+            cursorY += Math.min(fullSignatureRows(), rowsFit) * lineH;
             // LE FILET de l'aperçu gonflé (la référence sépare la signature
             // entière de sa documentation d'un trait d'encre de bord)
             canvas.drawRect(poseX + padX, cursorY + dp(3),
@@ -355,13 +360,13 @@ public final class SignatureCard {
                     separatorPaint);
             cursorY += dp(7);
             drawParameterDocumentation(canvas, poseX + padX, cursorY,
-                    cardW - 2 * padX);
+                    cardW - 2 * padX, peekBottom);
         } else {
             drawSignature(canvas, poseX + padX, cursorY + lineH * 0.9f,
                     cardW - 2 * padX);
             cursorY += lineH;
             drawParameterDocumentation(canvas, poseX + padX, cursorY,
-                    cardW - 2 * padX);
+                    cardW - 2 * padX, poseY + cardH);
         }
     }
 
@@ -490,10 +495,12 @@ public final class SignatureCard {
     /**
      * La documentation du paramètre actif : repliée à la largeur, le
      * plafond borne la carte (la queue s'abrège en « … ») — SANS
-     * plafond d'abréviation quand l'aperçu est gonflé.
+     * plafond d'abréviation quand l'aperçu est gonflé ; les rangées
+     * ne peignent JAMAIS au-delà du bord bas (la carte plafonnée aux
+     * murs y coupe).
      */
     private void drawParameterDocumentation(Canvas canvas, float x, float top,
-            float width) {
+            float width, float bottom) {
         String documentation = parameterDocumentation();
         if (documentation.isEmpty()) {
             return;
@@ -512,6 +519,9 @@ public final class SignatureCard {
         }
         float baseline = top + rowH * 0.8f;
         for (String row : rows) {
+            if (baseline - rowH * 0.5f > bottom) {
+                break;
+            }
             canvas.drawText(row, x, baseline, mutedPaint);
             baseline += rowH;
         }
@@ -600,15 +610,21 @@ public final class SignatureCard {
     /**
      * La signature ENTIÈRE de l'aperçu gonflé : repliée à la largeur,
      * l'encre du texte (sans fenêtre ni accent — la définition se lit
-     * telle quelle, à la façon de la référence gonflée).
+     * telle quelle, à la façon de la référence gonflée) ; les rangées
+     * au-delà du plafond se taisent (la carte plafonnée aux murs).
      */
     private void drawFullSignature(Canvas canvas, float x, float baseline,
-            float width) {
+            float width, int maxRows) {
         String label = overloads.get(shownSignature).label();
         List<String> rows = wrap(label, textPaint, width);
+        int drawn = 0;
         for (String row : rows) {
+            if (drawn >= maxRows) {
+                return;
+            }
             canvas.drawText(row, x, baseline, textPaint);
             baseline += lineH();
+            drawn++;
         }
     }
 
