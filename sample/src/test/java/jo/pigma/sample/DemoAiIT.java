@@ -75,23 +75,23 @@ public final class DemoAiIT {
         assertNull("éteinte par défaut : aucun moteur", ((MainActivity) activity)
                 .editorHost().demoBackend());
         assertTrue("aucune entrée d'IA sans l'interrupteur",
-                labelOf(editor.quickActionsOfLine(0), "Expliquer") == null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Expliquer") == null);
         // L'ALLUMAGE fait naître les entrées des tâches déclarées
         ((MainActivity) activity).editorHost().toggleDemoAi();
         assertNotNull("le moteur vit allumé", ((MainActivity) activity)
                 .editorHost().demoBackend());
         assertTrue("l'explication se propose allumée",
-                labelOf(editor.quickActionsOfLine(0), "Expliquer") != null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Expliquer") != null);
         assertTrue("la documentation se propose",
-                labelOf(editor.quickActionsOfLine(0), "Documenter") != null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Documenter") != null);
         assertTrue("l'écriture du test se propose",
-                labelOf(editor.quickActionsOfLine(0), "Écrire le test") != null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Écrire le test") != null);
         // L'EXTINCTION les retire (la preuve du « désactivé par défaut »)
         ((MainActivity) activity).editorHost().toggleDemoAi();
         assertNull("le moteur se range éteint", ((MainActivity) activity)
                 .editorHost().demoBackend());
         assertTrue("aucune entrée d'IA à l'extinction",
-                labelOf(editor.quickActionsOfLine(0), "Expliquer") == null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Expliquer") == null);
     }
 
     /**
@@ -106,18 +106,18 @@ public final class DemoAiIT {
         FakeAiBackend backend = ((MainActivity) activity).editorHost().demoBackend();
         backend.setDelayMs(1L);
         QuickActionCard.Entry explain = labelOf(
-                editor.quickActionsOfLine(0), "Expliquer");
+                editor.serverMenus().quickActionsOfLine(0), "Expliquer");
         assertNotNull("l'explication se propose", explain);
         explain.action().run();
         // l'attente vit AVANT la file (la carte naît au départ même du
         // vol — la réponse la remplacera à son arrivée)
         assertEquals("l'attente vit d'abord", "Réflexion…",
-                editor.infoPopupText());
+                editor.serverMenus().infoPopupText());
         drain();
         assertTrue("l'explication de démonstration arrive (elle parle du"
-                + " document)", editor.infoPopupText() != null
-                && editor.infoPopupText().contains("Explication (démo)")
-                && editor.infoPopupText().contains("Java"));
+                + " document)", editor.serverMenus().infoPopupText() != null
+                && editor.serverMenus().infoPopupText().contains("Explication (démo)")
+                && editor.serverMenus().infoPopupText().contains("Java"));
     }
 
     /**
@@ -134,25 +134,25 @@ public final class DemoAiIT {
         backend.setMode(FakeAiBackend.Mode.DELAI);
         run("Expliquer");
         assertEquals("la phrase du délai",
-                "Le temps de réponse est écoulé.", editor.infoPopupText());
+                "Le temps de réponse est écoulé.", editor.serverMenus().infoPopupText());
         // LE REFUS
         backend.setMode(FakeAiBackend.Mode.REFUS);
         run("Expliquer");
         assertEquals("la phrase du refus",
-                "La demande fut refusée.", editor.infoPopupText());
+                "La demande fut refusée.", editor.serverMenus().infoPopupText());
         // LA RÉPONSE MUETTE
         backend.setMode(FakeAiBackend.Mode.MUETTE);
         run("Expliquer");
         assertEquals("la phrase du silence",
-                "La réponse est vide.", editor.infoPopupText());
+                "La réponse est vide.", editor.serverMenus().infoPopupText());
         // L'INDISPONIBLE ne propose rien
         backend.setMode(FakeAiBackend.Mode.INDISPONIBLE);
         assertTrue("l'indisponible ne propose rien",
-                labelOf(editor.quickActionsOfLine(0), "Expliquer") == null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Expliquer") == null);
         // le retour à la normale rend les entrées
         backend.setMode(FakeAiBackend.Mode.NORMALE);
         assertTrue("la normale rend les entrées",
-                labelOf(editor.quickActionsOfLine(0), "Expliquer") != null);
+                labelOf(editor.serverMenus().quickActionsOfLine(0), "Expliquer") != null);
     }
 
     /**
@@ -192,7 +192,7 @@ public final class DemoAiIT {
     /** Lance une entrée de l'ampoule par son libellé. */
     private void run(String label) {
         QuickActionCard.Entry entry = labelOf(
-                editor.quickActionsOfLine(0), label);
+                editor.serverMenus().quickActionsOfLine(0), label);
         assertNotNull("l'entrée " + label + " se propose", entry);
         entry.action().run();
         drain();

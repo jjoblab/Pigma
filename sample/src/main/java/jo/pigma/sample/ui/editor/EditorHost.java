@@ -288,7 +288,7 @@ public final class EditorHost {
         // le style des popups : l'hôte pose le sien — fond translucide
         // un peu plus léger, coins plus ronds, largeur accrue (l'API
         // de la bibliothèque, tout y se règle)
-        editor.setPopupStyle(PopupStyle.builder()
+        editor.serverMenus().setPopupStyle(PopupStyle.builder()
                 .backgroundArgb(0xD9F6F8FA)
                 .borderArgb(0xA8B5B5B5)
                 .cornerRadiusDp(20)

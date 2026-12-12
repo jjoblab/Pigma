@@ -490,7 +490,7 @@ public final class HistoryCard {
     /** La restauration : la ligne du passé remet, la carte se range. */
     private void restore(LocalHistory.Version trace) {
         if (editor != null) {
-            editor.restoreHistoryVersion(trace);
+            editor.serverMenus().restoreHistoryVersion(trace);
             close();
         }
     }

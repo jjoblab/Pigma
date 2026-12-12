@@ -149,7 +149,7 @@ public final class AiAssistantIT {
         backend.capabilities = new AiCapabilities(java.util.Set.of(
                 AiTask.EXPLAIN, AiTask.DOCUMENT, AiTask.WRITE_TEST,
                 AiTask.EXPLAIN_ERROR, AiTask.FIX), false);
-        List<QuickActionCard.Entry> entries = editor.quickActionsOfLine(2);
+        List<QuickActionCard.Entry> entries = editor.serverMenus().quickActionsOfLine(2);
         assertTrue("l'explication se propose",
                 labelOf(entries, "Expliquer") != null);
         assertTrue("la documentation se propose",
@@ -163,7 +163,7 @@ public final class AiAssistantIT {
         // le moteur muet ne propose rien
         backend.capabilities = AiCapabilities.NONE;
         assertTrue("le moteur muet ne propose rien",
-                labelOf(editor.quickActionsOfLine(2), "Expliquer") == null);
+                labelOf(editor.serverMenus().quickActionsOfLine(2), "Expliquer") == null);
         // la politique retranche le document refusé
         backend.capabilities = new AiCapabilities(java.util.Set.of(
                 AiTask.EXPLAIN), false);
@@ -172,7 +172,7 @@ public final class AiAssistantIT {
         new AiAssistant(editor, backend, strict).setDocument(
                 "A.java", "java");
         assertTrue("le document refusé ne propose rien",
-                labelOf(editor.quickActionsOfLine(2), "Expliquer") == null);
+                labelOf(editor.serverMenus().quickActionsOfLine(2), "Expliquer") == null);
     }
 
     /**
@@ -197,16 +197,16 @@ public final class AiAssistantIT {
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.EXPLAIN), false);
         QuickActionCard.Entry explain = labelOf(
-                editor.quickActionsOfLine(2), "Expliquer");
+                editor.serverMenus().quickActionsOfLine(2), "Expliquer");
         assertNotNull("l'explication se propose", explain);
         explain.action().run();
         idle();
         assertEquals("la carte d'attente vit immédiate",
-                "Réflexion…", editor.infoPopupText());
+                "Réflexion…", editor.serverMenus().infoPopupText());
         assertTrue("le bouton d'annulation vit armé",
-                editor.isInfoCancelArmed());
+                editor.serverMenus().isInfoCancelArmed());
         frame();
-        RectF pill = editor.infoPopupCancelRect();
+        RectF pill = editor.serverMenus().infoPopupCancelRect();
         assertFalse("le bouton se pose à la trame", pill.isEmpty());
         // la demande part avec le contexte préparé
         assertNotNull("la demande est partie", backend.lastRequest);
@@ -230,9 +230,9 @@ public final class AiAssistantIT {
                 "Le `total` rend **1**.\n"));
         idle();
         assertEquals("la réponse remplace l'attente",
-                "Le `total` rend **1**.\n", editor.infoPopupText());
+                "Le `total` rend **1**.\n", editor.serverMenus().infoPopupText());
         assertFalse("le bouton se range à l'issue",
-                editor.isInfoCancelArmed());
+                editor.serverMenus().isInfoCancelArmed());
     }
 
     /**
@@ -249,12 +249,12 @@ public final class AiAssistantIT {
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.EXPLAIN), false);
         QuickActionCard.Entry explain = labelOf(
-                editor.quickActionsOfLine(0), "Expliquer");
+                editor.serverMenus().quickActionsOfLine(0), "Expliquer");
         assertNotNull("l'explication se propose", explain);
         explain.action().run();
         idle();
         frame();
-        RectF pill = editor.infoPopupCancelRect();
+        RectF pill = editor.serverMenus().infoPopupCancelRect();
         assertFalse("le bouton se pose à la trame", pill.isEmpty());
         // LE TAP RÉEL sur la pastille
         editor.dispatchTouchEvent(MotionEvent.obtain(
@@ -268,15 +268,15 @@ public final class AiAssistantIT {
         idle();
         assertTrue("la poignée fut annulée", backend.cancelled);
         assertEquals("la phrase d'annulation remplace l'attente",
-                "La demande fut annulée.", editor.infoPopupText());
+                "La demande fut annulée.", editor.serverMenus().infoPopupText());
         assertTrue("la carte vit (le geste se consomme au bouton)",
-                editor.isInfoPopupVisible());
+                editor.serverMenus().isInfoPopupVisible());
         // la réponse du vol tué se jette
         backend.pending.get().onComplete(
                 new AiResult.Text("Trop tard.\n"));
         idle();
         assertEquals("la réponse du vol tué se jette",
-                "La demande fut annulée.", editor.infoPopupText());
+                "La demande fut annulée.", editor.serverMenus().infoPopupText());
     }
 
     /**
@@ -290,15 +290,15 @@ public final class AiAssistantIT {
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.EXPLAIN), false);
         QuickActionCard.Entry explain = labelOf(
-                editor.quickActionsOfLine(0), "Expliquer");
+                editor.serverMenus().quickActionsOfLine(0), "Expliquer");
         assertNotNull("l'explication se propose", explain);
         explain.action().run();
         idle();
-        assertTrue("le vol vit", editor.isInfoCancelArmed());
-        editor.dismissInfoPopup();
+        assertTrue("le vol vit", editor.serverMenus().isInfoCancelArmed());
+        editor.serverMenus().dismissInfoPopup();
         idle();
         assertTrue("la fermeture coupe le vol", backend.cancelled);
-        assertFalse("le bouton se range", editor.isInfoCancelArmed());
+        assertFalse("le bouton se range", editor.serverMenus().isInfoCancelArmed());
     }
 
     /**
@@ -328,13 +328,13 @@ public final class AiAssistantIT {
         idle();
         String code = base + ")";
         int diagLine = editor.getBuffer().getLineCount() - 1;
-        List<DiagnosticCard.Entry> before = editor.diagnosticsOfLine(diagLine);
+        List<DiagnosticCard.Entry> before = editor.serverMenus().diagnosticsOfLine(diagLine);
         assertTrue("le diagnostic local vit", !before.isEmpty());
         assertTrue("le correctif local vit",
                 !before.get(0).fixes().isEmpty());
         backend.capabilities = new AiCapabilities(java.util.Set.of(
                 AiTask.FIX, AiTask.EXPLAIN_ERROR), false);
-        List<DiagnosticCard.Entry> found = editor.diagnosticsOfLine(diagLine);
+        List<DiagnosticCard.Entry> found = editor.serverMenus().diagnosticsOfLine(diagLine);
         DiagnosticCard.Fix fix = fixOf(found, "Corriger avec l'assistant");
         assertNotNull("la rangée de l'assistant vit à l'étage", fix);
         assertTrue("l'explication de l'erreur vit aussi",
@@ -355,16 +355,16 @@ public final class AiAssistantIT {
         idle();
         frame();
         assertTrue("l'aperçu de la modification vit",
-                editor.aiDiffCard() != null && editor.aiDiffCard().isShown());
+                editor.serverMenus().aiDiffCard() != null && editor.serverMenus().aiDiffCard().isShown());
         assertEquals("l'aperçu porte l'AVANT (l'orphelin)", ")",
-                editor.aiDiffCard().beforeText());
+                editor.serverMenus().aiDiffCard().beforeText());
         assertEquals("l'aperçu porte l'APRÈS (le retrait)", "",
-                editor.aiDiffCard().afterText());
+                editor.serverMenus().aiDiffCard().afterText());
         assertEquals("rien ne se pose sans verdict", code,
                 editor.getBuffer().toString());
         // LE TAP RÉEL sur « Accepter » POSE le remplacement
-        tap(editor.aiDiffCard().verdictCenterX(0),
-                editor.aiDiffCard().verdictCenterY());
+        tap(editor.serverMenus().aiDiffCard().verdictCenterX(0),
+                editor.serverMenus().aiDiffCard().verdictCenterY());
         idle();
         assertEquals("le remplacement accepté se pose", base,
                 editor.getBuffer().toString());
@@ -376,8 +376,8 @@ public final class AiAssistantIT {
         frame();
         idle();
         assertFalse("aucune erreur née n'est signalée",
-                editor.infoPopupText() != null
-                && editor.infoPopupText().contains("erreurs"));
+                editor.serverMenus().infoPopupText() != null
+                && editor.serverMenus().infoPopupText().contains("erreurs"));
     }
 
     /**
@@ -406,19 +406,19 @@ public final class AiAssistantIT {
         int diagLine = editor.getBuffer().getLineCount() - 1;
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.FIX), false);
-        DiagnosticCard.Fix fix = fixOf(editor.diagnosticsOfLine(diagLine),
+        DiagnosticCard.Fix fix = fixOf(editor.serverMenus().diagnosticsOfLine(diagLine),
                 "Corriger avec l'assistant");
         assertNotNull("la rangée de l'assistant vit à l'étage", fix);
         fix.action().run();
         idle();
-        assertTrue("le vol vit", editor.isInfoCancelArmed());
+        assertTrue("le vol vit", editor.serverMenus().isInfoCancelArmed());
         // le texte BOUGE pendant le vol : la carte meurt (l'ancre ne
         // désigne plus rien) — sa fermeture coupe le vol
         editor.applyEdit(0, 0, "// parti\n");
         idle();
         assertTrue("l'édition coupe le vol", backend.cancelled);
         assertFalse("la carte d'attente meurt à l'édition",
-                editor.isInfoPopupVisible());
+                editor.serverMenus().isInfoPopupVisible());
         // la réponse du vol tué se jette : le texte demeure
         backend.pending.get().onComplete(new AiResult.Replacement(
                 0, editor.getBuffer().length(), "tout neuf"));
@@ -461,8 +461,8 @@ public final class AiAssistantIT {
                 editor.selectionBar().centerY());
         idle();
         assertTrue("la barre d'instruction vit",
-                editor.aiEditBar() != null && editor.aiEditBar().isShown());
-        editor.dismissAiEditPopup();
+                editor.serverMenus().aiEditBar() != null && editor.serverMenus().aiEditBar().isShown());
+        editor.serverMenus().dismissAiEditPopup();
         // le moteur qui RETIRE la tâche ôte la pastille
         backend.capabilities = AiCapabilities.NONE;
         assistant.refreshEditAction();
@@ -512,7 +512,7 @@ public final class AiAssistantIT {
                 editor.selectionBar().centerY());
         idle();
         assertTrue("la barre d'instruction vit",
-                editor.aiEditBar() != null && editor.aiEditBar().isShown());
+                editor.serverMenus().aiEditBar() != null && editor.serverMenus().aiEditBar().isShown());
         // la frappe DÉLÉGUÉE écrit la barre (le document ne bouge pas)
         android.view.inputmethod.InputConnection connection =
                 editor.onCreateInputConnection(
@@ -520,7 +520,7 @@ public final class AiAssistantIT {
         connection.commitText("double la valeur", 1);
         idle();
         assertEquals("l'instruction s'écrit à la barre",
-                "double la valeur", editor.aiEditBar().instructionText());
+                "double la valeur", editor.serverMenus().aiEditBar().instructionText());
         assertEquals("rien ne s'écrit dans le document", base,
                 editor.getBuffer().toString());
         // la VALIDATION démarre le vol : la tâche, l'instruction ET
@@ -535,9 +535,9 @@ public final class AiAssistantIT {
         assertEquals("la sélection voyage (son texte)", "1",
                 backend.lastRequest.selection());
         assertFalse("la barle se range au départ du vol",
-                editor.aiEditBar().isShown());
+                editor.serverMenus().aiEditBar().isShown());
         assertTrue("la carte d'attente vit",
-                editor.isInfoCancelArmed());
+                editor.serverMenus().isInfoCancelArmed());
     }
 
     /**
@@ -575,13 +575,13 @@ public final class AiAssistantIT {
         idle();
         frame();
         assertTrue("l'aperçu vit",
-                editor.aiDiffCard() != null && editor.aiDiffCard().isShown());
+                editor.serverMenus().aiDiffCard() != null && editor.serverMenus().aiDiffCard().isShown());
         // REJETER : le tampon n'a jamais bougé
-        tap(editor.aiDiffCard().verdictCenterX(1),
-                editor.aiDiffCard().verdictCenterY());
+        tap(editor.serverMenus().aiDiffCard().verdictCenterX(1),
+                editor.serverMenus().aiDiffCard().verdictCenterY());
         idle();
         assertFalse("le rejet range l'aperçu",
-                editor.aiDiffCard().isShown());
+                editor.serverMenus().aiDiffCard().isShown());
         assertEquals("le rejet ne touche pas le tampon", base,
                 editor.getBuffer().toString());
         // RÉESSAYER : la question repart à l'identique
@@ -593,31 +593,31 @@ public final class AiAssistantIT {
                 editor.selectionBar().centerY());
         idle();
         assertTrue("la barre rouverte vit",
-                editor.aiEditBar() != null && editor.aiEditBar().isShown());
+                editor.serverMenus().aiEditBar() != null && editor.serverMenus().aiEditBar().isShown());
         connection.commitText("encore", 1);
         idle();
         connection.commitText("\n", 1);
         idle();
-        assertTrue("le vol neuf vit", editor.isInfoCancelArmed());
+        assertTrue("le vol neuf vit", editor.serverMenus().isInfoCancelArmed());
         backend.pending.get().onComplete(new AiResult.Replacement(
                 selStart, selStart + 1, "3"));
         idle();
         frame();
-        assertTrue("l'aperçu revit", editor.aiDiffCard().isShown());
+        assertTrue("l'aperçu revit", editor.serverMenus().aiDiffCard().isShown());
         // LE TAP RÉEL sur « Réessayer » repose la question
-        tap(editor.aiDiffCard().verdictCenterX(2),
-                editor.aiDiffCard().verdictCenterY());
+        tap(editor.serverMenus().aiDiffCard().verdictCenterX(2),
+                editor.serverMenus().aiDiffCard().verdictCenterY());
         idle();
         assertNotNull("la question repart", backend.lastRequest);
         assertEquals("la tâche repart à l'identique",
                 AiTask.EDIT_SELECTION, backend.lastRequest.task());
-        assertTrue("la carte d'attente revit", editor.isInfoCancelArmed());
+        assertTrue("la carte d'attente revit", editor.serverMenus().isInfoCancelArmed());
         // la réponse périmée ne se POSE pas : le texte a bougé depuis
         // la demande — la phrase le dit, l'aperçu ne rouvre pas
         editor.applyEdit(0, 0, "// parti\n");
         idle();
         assertFalse("l'édition masque l'attente (le vol se coupe)",
-                editor.isInfoCancelArmed());
+                editor.serverMenus().isInfoCancelArmed());
         assertEquals("le tampon demeure (l'attente morte ne pose rien)",
                 "// parti\n" + base, editor.getBuffer().toString());
     }
@@ -656,9 +656,9 @@ public final class AiAssistantIT {
         idle();
         frame();
         assertTrue("l'aperçu vit",
-                editor.aiDiffCard() != null && editor.aiDiffCard().isShown());
-        tap(editor.aiDiffCard().verdictCenterX(0),
-                editor.aiDiffCard().verdictCenterY());
+                editor.serverMenus().aiDiffCard() != null && editor.serverMenus().aiDiffCard().isShown());
+        tap(editor.serverMenus().aiDiffCard().verdictCenterX(0),
+                editor.serverMenus().aiDiffCard().verdictCenterY());
         idle();
         assertTrue("la pose s'est faite", editor.getBuffer().toString()
                 .contains("return )"));
@@ -671,7 +671,7 @@ public final class AiAssistantIT {
         idle();
         assertEquals("l'erreur née dit SA phrase",
                 "De nouvelles erreurs sont nées de la modification — vérifie la zone.",
-                editor.infoPopupText());
+                editor.serverMenus().infoPopupText());
     }
 
     /**
@@ -696,7 +696,7 @@ public final class AiAssistantIT {
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.DOCUMENT), false);
         QuickActionCard.Entry document = labelOf(
-                editor.quickActionsOfLine(2), "Documenter");
+                editor.serverMenus().quickActionsOfLine(2), "Documenter");
         assertNotNull("la documentation se propose", document);
         document.action().run();
         idle();
@@ -709,15 +709,15 @@ public final class AiAssistantIT {
         idle();
         frame();
         assertTrue("l'aperçu de l'insertion vit",
-                editor.aiDiffCard() != null && editor.aiDiffCard().isShown());
+                editor.serverMenus().aiDiffCard() != null && editor.serverMenus().aiDiffCard().isShown());
         assertEquals("l'aperçu porte l'AVANT vide (une insertion)", "",
-                editor.aiDiffCard().beforeText());
+                editor.serverMenus().aiDiffCard().beforeText());
         assertEquals("l'aperçu porte l'APRÈS (le commentaire)",
                 "/** Le total rendu. */\n",
-                editor.aiDiffCard().afterText());
+                editor.serverMenus().aiDiffCard().afterText());
         // L'ACCEPTATION pose le commentaire AU-DESSUS de la déclaration
-        tap(editor.aiDiffCard().verdictCenterX(0),
-                editor.aiDiffCard().verdictCenterY());
+        tap(editor.serverMenus().aiDiffCard().verdictCenterX(0),
+                editor.serverMenus().aiDiffCard().verdictCenterY());
         idle();
         String expected = "class A {\n"
                 + "/** Le total rendu. */\n"
@@ -735,8 +735,8 @@ public final class AiAssistantIT {
         frame();
         idle();
         assertFalse("aucune erreur née n'est signalée",
-                editor.infoPopupText() != null
-                && editor.infoPopupText().contains("erreurs"));
+                editor.serverMenus().infoPopupText() != null
+                && editor.serverMenus().infoPopupText().contains("erreurs"));
     }
 
     /**
@@ -753,7 +753,7 @@ public final class AiAssistantIT {
         java.util.List<String> received = new java.util.ArrayList<>();
         assistant.setTestListener(received::add);
         QuickActionCard.Entry writeTest = labelOf(
-                editor.quickActionsOfLine(0), "Écrire le test");
+                editor.serverMenus().quickActionsOfLine(0), "Écrire le test");
         assertNotNull("l'écriture du test se propose", writeTest);
         writeTest.action().run();
         idle();
@@ -770,7 +770,7 @@ public final class AiAssistantIT {
         assertEquals("le texte rendu est le texte du moteur", test,
                 received.get(0));
         assertEquals("le test se lit à la popup (balisé tel quel)", test,
-                editor.infoPopupText());
+                editor.serverMenus().infoPopupText());
     }
 
     /**
@@ -788,32 +788,32 @@ public final class AiAssistantIT {
                 java.util.Set.of(AiTask.EXPLAIN), false);
         // LA VOIX DE L'ASSISTANT : l'attente s'annonce à lui
         QuickActionCard.Entry explain = labelOf(
-                editor.quickActionsOfLine(0), "Expliquer");
+                editor.serverMenus().quickActionsOfLine(0), "Expliquer");
         assertNotNull("l'explication se propose", explain);
         explain.action().run();
         idle();
         assertEquals("l'attente s'annonce à la voix de l'assistant",
-                "Assistant ouvert", editor.lastAnnouncedPopupLabel());
-        editor.dismissInfoPopup();
+                "Assistant ouvert", editor.serverMenus().lastAnnouncedPopupLabel());
+        editor.serverMenus().dismissInfoPopup();
         idle();
         // LA VOIX DE LA DOCUMENTATION demeure la sienne
-        editor.showInfoPopup("mot", "le corps de la documentation", 0, 0);
+        editor.serverMenus().showInfoPopup("mot", "le corps de la documentation", 0, 0);
         idle();
         assertEquals("la documentation garde sa voix",
-                "Documentation ouverte", editor.lastAnnouncedPopupLabel());
-        editor.dismissInfoPopup();
+                "Documentation ouverte", editor.serverMenus().lastAnnouncedPopupLabel());
+        editor.serverMenus().dismissInfoPopup();
         idle();
         // LA CIBLE ≥ 48 dp : le doigt 10 dp AU-DESSUS de la pastille
         // dessinée coupe le vol pareillement
         explain.action().run();
         idle();
         frame();
-        RectF pill = editor.infoPopupCancelRect();
+        RectF pill = editor.serverMenus().infoPopupCancelRect();
         assertFalse("le bouton se pose à la trame", pill.isEmpty());
         tap(pill.centerX(), pill.top - 10.0f);
         assertTrue("la cible élargie coupe le vol", backend.cancelled);
         assertEquals("la phrase d'annulation remplace l'attente",
-                "La demande fut annulée.", editor.infoPopupText());
+                "La demande fut annulée.", editor.serverMenus().infoPopupText());
     }
 
     /**
@@ -827,16 +827,16 @@ public final class AiAssistantIT {
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.EXPLAIN), false);
         QuickActionCard.Entry explain = labelOf(
-                editor.quickActionsOfLine(0), "Expliquer");
+                editor.serverMenus().quickActionsOfLine(0), "Expliquer");
         assertNotNull("l'explication se propose", explain);
         backend.script = listener -> listener.onError(
                 new AiError(AiError.Category.TIMEOUT, "détail du moteur"));
         explain.action().run();
         idle();
         assertEquals("la phrase de la panne de délai",
-                "Le temps de réponse est écoulé.", editor.infoPopupText());
+                "Le temps de réponse est écoulé.", editor.serverMenus().infoPopupText());
         assertFalse("le bouton se range à l'issue",
-                editor.isInfoCancelArmed());
+                editor.serverMenus().isInfoCancelArmed());
     }
 
     /** Le libellé d'une entrée de l'ampoule (null : absente). */

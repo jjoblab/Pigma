@@ -81,7 +81,7 @@ public final class OverflowIconIT {
     public void theDistinctNaturesPaintDistinctIcons() {
         // une VRAIE sélection vit : la barre ET le débordement y naissent
         editor.setSelection(0, 6);
-        editor.showOverflowMenu();
+        editor.serverMenus().showOverflowMenu();
         frame();
         jo.pigma.editor.popups.OverflowCard card = editor.overflowCard();
         assertTrue("la carte de débordement vit", card.isShown());

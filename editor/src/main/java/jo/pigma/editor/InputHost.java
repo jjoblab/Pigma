@@ -58,7 +58,7 @@ final class InputHost implements InputBridge.Host {
 
     @Override
     public KeyboardCard openCard() {
-        return view.openCard();
+        return view.serverMenus().openCard();
     }
 
     @Override

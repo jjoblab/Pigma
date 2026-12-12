@@ -175,7 +175,7 @@ public final class LateAnswerIT {
         frame();
         idle();
         assertTrue("la carte de renommage ne s'ouvre pas du document d'avant",
-                editor.renameBar() == null || !editor.renameBar().isShown());
+                editor.serverMenus().renameBar() == null || !editor.serverMenus().renameBar().isShown());
     }
 
     private void frame() {

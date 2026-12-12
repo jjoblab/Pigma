@@ -618,6 +618,29 @@ public final class EditorView extends View {
     /** Le routeur des gestes (le contact, les verdicts, la glissade). */
     final TouchRouter touchRouter = new TouchRouter(this);
 
+    /** ServerMenus : le satellite du paquet. */
+    final ServerMenus serverMenus = new ServerMenus(this);
+
+    /** L'accesseur du satellite (contract public). */
+    public ServerMenus serverMenus() {
+        return serverMenus;
+    }
+
+    /** La barre de recherche (la façade du contrat externe). */
+    public void toggleSearchPopup() {
+        serverMenus.toggleSearchPopup();
+    }
+
+    /** La barre d'aller-à (la façade du contrat externe). */
+    public void toggleGotoPopup() {
+        serverMenus.toggleGotoPopup();
+    }
+
+    /** Le style des popups (la façade du contrat externe). */
+    public void setPopupStyle(PopupStyle fresh) {
+        serverMenus.setPopupStyle(fresh);
+    }
+
     float scrollY;
 
     /**
@@ -819,7 +842,7 @@ public final class EditorView extends View {
     ClipboardCard clipboardCard;
 
     /** La mémoire des copies (l'historique du presse-papiers — plafonnée, dédupliquée). */
-    private final ClipboardHistory clipboardHistory = new ClipboardHistory();
+    final ClipboardHistory clipboardHistory = new ClipboardHistory();
 
     /**
      * La carte de la STRUCTURE DU FICHIER (la structure du fichier — la table des
@@ -858,7 +881,7 @@ public final class EditorView extends View {
     RecentCard recentCard;
 
     /** LA MÉMOIRE DES RÉCENTS (fichiers et emplacements — plafonnée, dédupliquée). */
-    private final RecentFiles recentFiles = new RecentFiles();
+    final RecentFiles recentFiles = new RecentFiles();
 
     /**
      * LA CARTE DE L'APERÇU DU RENOMMAGE (l'aperçu du renommage — les
@@ -895,7 +918,7 @@ public final class EditorView extends View {
     SnippetCard snippetCard;
 
     /** LE REGISTRE DES EXTRAITS (les squelettes de l'hôte — part vide). */
-    private final SnippetRegistry snippetRegistry = new SnippetRegistry();
+    final SnippetRegistry snippetRegistry = new SnippetRegistry();
 
     /**
      * LE FOURNISSEUR DE L'ALLER AU SYMBOLE (l'aller au symbole — la
@@ -903,7 +926,7 @@ public final class EditorView extends View {
      * fichiers) : null tant que personne n'y vit (le débordement n'y
      * propose rien).
      */
-    private java.util.function.Supplier<List<GotoCard.GotoRow>> gotoProvider;
+    java.util.function.Supplier<List<GotoCard.GotoRow>> gotoProvider;
 
     /**
      * LE GESTIONNAIRE DES POPUPS (D-P4 du rapport : 23 fermetures
@@ -917,7 +940,7 @@ public final class EditorView extends View {
     final PopupHost popups = new PopupHost();
 
     /** Le style des popups posé par l'hôte (fond translucide, tailles, forme). */
-    private PopupStyle popupStyle = PopupStyle.defaults();
+    PopupStyle popupStyle = PopupStyle.defaults();
 
     /**
      * LES CHAÎNES DES POPUPS posées par l'hôte (les libellés et les
@@ -944,24 +967,24 @@ public final class EditorView extends View {
     final EditCommands editCommands =
             new EditCommands(new EditHost(this));
 
-    private final ActionRegistry editActions = new ActionRegistry()
+    final ActionRegistry editActions = new ActionRegistry()
             .add("Commenter / décommenter", QuickActionCard.Glyph.COMMENT,
-                    this::toggleLineComment,
+                    serverMenus::toggleLineComment,
                     () -> !editCommands.lineCommentPrefix().isEmpty())
             .add("En majuscules", QuickActionCard.Glyph.UPPERCASE,
-                    this::uppercaseSelection, this::hasSelection)
+                    serverMenus::uppercaseSelection, this::hasSelection)
             .add("En minuscules", QuickActionCard.Glyph.LOWERCASE,
-                    this::lowercaseSelection, this::hasSelection)
+                    serverMenus::lowercaseSelection, this::hasSelection)
             .add("Dupliquer la ligne", QuickActionCard.Glyph.DUPLICATE,
-                    this::duplicateLine, () -> true)
+                    serverMenus::duplicateLine, () -> true)
             .add("Supprimer la ligne", QuickActionCard.Glyph.TRASH,
-                    this::deleteLines, () -> true);
+                    serverMenus::deleteLines, () -> true);
 
     /** Le fournisseur de diagnostics de l'hôte (le LSP y monte ses erreurs). */
     DiagnosticProvider diagnosticProvider;
 
     /** Le fournisseur d'actions rapides de l'hôte (l'ampoule les porte). */
-    private QuickActionProvider quickActionProvider;
+    QuickActionProvider quickActionProvider;
 
     /** Le fournisseur d'actions rapides du serveur de langage (la façade y pose les fonctions du protocole). */
     QuickActionProvider serverQuickActionProvider;
@@ -980,13 +1003,13 @@ public final class EditorView extends View {
     List<QuickActionCard.Entry> quickActions = List.of();
 
     /** La ligne des actions rapides courantes (-1 : jamais calculées). */
-    private int quickActionsLine = -1;
+    int quickActionsLine = -1;
 
     /** La révision des actions rapides courantes. */
     int quickActionsRevision = -1;
 
     /** Le caret des actions rapides courantes. */
-    private int quickActionsCaret = -1;
+    int quickActionsCaret = -1;
 
     /** Les actions de l'hôte sur la barre de sélection (posées par l'app). */
     private final List<SelectionBar.HostAction> hostSelectionActions =
@@ -1003,14 +1026,14 @@ public final class EditorView extends View {
     long clipboardProbeFrame = -1;
 
     /** Le presse-papiers portait-il du texte à la dernière sonde ? */
-    private boolean clipboardHasText;
+    boolean clipboardHasText;
 
     /**
      * Le plafond des copies au presse-papiers, en caractères : la
      * transaction de la plateforme plafonne à un méga-octet — au-delà,
      * le système tue l'appelant. La copie tronque au plafond.
      */
-    private static final int MAX_CLIPBOARD_CHARS = 200_000;
+    static final int MAX_CLIPBOARD_CHARS = 200_000;
 
     /** La pause de frappe qui arme le recalcul des barres de changement (ms). */
     private static final long CHANGE_DEBOUNCE_MILLIS = 250L;
@@ -1035,11 +1058,11 @@ public final class EditorView extends View {
     GutterColumns columns;
 
     /** Le registre des styles et des chaînes des popups. */
-    private final PopupCoordinator popupRegistry =
+    final PopupCoordinator popupRegistry =
             new PopupCoordinator();
 
     /** Le contrôleur des diagnostics (la fusion des avis et des actions). */
-    private final DiagnosticController diagnosticController =
+    final DiagnosticController diagnosticController =
             new DiagnosticController(new DiagnosticsHost(this));
 
     /** Le contrôleur des suggestions (la fusion des candidats). */
@@ -1349,7 +1372,7 @@ public final class EditorView extends View {
             if (softWrap) {
                 wrapEdited(start, insertedLength);
             }
-            dismissInfoPopup();
+            serverMenus.dismissInfoPopup();
             // LA PASTILLE DU DIAGNOSTIC (A1) : l'édition déplace les
             // lignes et les colonnes — son ancre ne désigne plus son
             // mot, la pastille d'un texte qui bouge meurt (le
@@ -1663,7 +1686,7 @@ public final class EditorView extends View {
             @Override
             public void settleGestures() {
                 touch.settle();
-                dismissInfoPopup();
+                serverMenus.dismissInfoPopup();
             }
 
             @Override
@@ -1726,7 +1749,7 @@ public final class EditorView extends View {
         colorPickerCard = new ColorPickerCard(dp(1));
         diagnosticCard = new DiagnosticCard(dp(1));
         quickActionCard = new QuickActionCard(dp(1));
-        registerPopupStyleSinks();
+        serverMenus.registerPopupStyleSinks();
     }
 
     /**
@@ -1734,7 +1757,7 @@ public final class EditorView extends View {
      * tampon écouté, le padding de gouttière et le focus.
      */
     private void initChrome() {
-        registerPopups();
+        serverMenus.registerPopups();
         gutter = new Gutter(dp(1));
         popupRegistry.register(gutter::setStyle, null);
         columns = new GutterColumns(dp(1));
@@ -2066,97 +2089,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * Pose le STYLE DES POPUPS de l'hôte : le fond translucide, les
-     * encres, la taille des textes, la hauteur des rangées, la
-     * largeur et la forme des cartes — toutes les cartes et la
-     * gouttière s'y reconfigurent, la trame suivante les porte.
-     *
-     * @param fresh le style posé, null pour celui par défaut
-     */
-    public void setPopupStyle(PopupStyle fresh) {
-        popupStyle = fresh == null ? PopupStyle.defaults() : fresh;
-        // §4 : le facteur de police du SYSTÈME se pose d'office (les
-        // tailles en sp des popups suivent l'échelle de police de
-        // l'utilisateur — le défaut la ignorait) ; l'hôte qui pose
-        // SON facteur (déjà réglé) garde le sien : la vue ne
-        // l'écrase que depuis le style par défaut
-        if (fresh != null) {
-            android.util.DisplayMetrics metrics =
-                    getResources().getDisplayMetrics();
-            float system = metrics.scaledDensity / metrics.density;
-            if (fresh.fontScale() == 1.0f && system != 1.0f) {
-                popupStyle = PopupStyle.builder()
-                        .textSizeSp(fresh.textSizeSp())
-                        .secondarySizeSp(fresh.secondarySizeSp())
-                        .rowHeightDp(fresh.rowHeightDp())
-                        .headerHeightDp(fresh.headerHeightDp())
-                        .minCardWidthDp(fresh.minCardWidthDp())
-                        .maxCardWidthDp(fresh.maxCardWidthDp())
-                        .cornerRadiusDp(fresh.cornerRadiusDp())
-                        .backgroundArgb(fresh.backgroundArgb())
-                        .borderArgb(fresh.borderArgb())
-                        .accentArgb(fresh.accentArgb())
-                        .textArgb(fresh.textArgb())
-                        .hintArgb(fresh.hintArgb())
-                        .secondaryArgb(fresh.secondaryArgb())
-                        .errorArgb(fresh.errorArgb())
-                        .warningArgb(fresh.warningArgb())
-                        .lightbulbArgb(fresh.lightbulbArgb())
-                        .fontScale(system)
-                        .build();
-            }
-        }
-        // l'encre du fantôme suit le thème (la proposition s'y lit
-        // effacée — l'indication du style posé)
-        ghostPaint.setColor(popupStyle.hintArgb());
-        ghostPaint.setTextSkewX(-0.25f);
-        // l'encre du blame en ligne : la teinte du fantôme, sans son
-        // italique, plus effacée encore (le récit du dépôt se lit
-        // sans crier)
-        blamePaint.setColor((popupStyle.hintArgb() & 0x00FFFFFF) | 0x73000000);
-        blamePaint.setTextSize(textPaint.getTextSize() * 0.86f);
-        // la pastille : l'ampoule au trait à l'ACCENT — la même encre
-        // que l'étage des correctifs de la carte (le retour du terrain
-        // : le petit icône du trait diagnostiqué porte LA MÊME ampoule
-        // que la carte), le trait au même rapport
-        badgeBulbPaint.setColor(popupStyle.accentArgb());
-        badgeBulbPaint.setStyle(Paint.Style.STROKE);
-        badgeBulbPaint.setStrokeCap(Paint.Cap.ROUND);
-        badgeBulbPaint.setStrokeJoin(Paint.Join.ROUND);
-        badgeBulbPaint.setStrokeWidth(dp(18) * (1.4f / (22.0f * 0.72f)));
-        popupRegistry.applyStyle(popupStyle);
-        invalidate();
-    }
-
-    /** Le style des popups courant (le harnais le lit). */
-    public PopupStyle popupStyle() {
-        return popupStyle;
-    }
-
-    /**
-     * LES CHAÎNES DES POPUPS (la source unique localisée — les
-     * libellés, les compteurs) : l'hôte les pose — les ressources de
-     * son application, la locale du système. Les cartes vivantes s'y
-     * reconfigurent ; sans consigne de l'hôte, RIEN ne change à
-     * l'écran (les défauts portent le français courant).
-     *
-     * @param fresh les chaînes posées, null pour celles par défaut
-     */
-    public void setPopupStrings(PopupStrings fresh) {
-        popupStrings = fresh == null ? PopupStrings.defaults() : fresh;
-        popupRegistry.applyStrings(popupStrings);
-        if (selectionBar != null) {
-            selectionBar.setSelectAllLabel(popupStrings.selectAllRow());
-        }
-        invalidate();
-    }
-
-    /** Les chaînes des popups courantes (le harnais les lit). */
-    public PopupStrings popupStrings() {
-        return popupStrings;
-    }
-
-    /**
      * La carte de diagnostic (les erreurs et avertissements d'une
      * ligne — le harnais la lit).
      *
@@ -2303,53 +2235,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * Branche le fournisseur de l'assistant (null le range : les
-     * entrées de l'IA disparaissent de l'ampoule et de l'étage des
-     * correctifs).
-     *
-     * @param provider le fournisseur, ou null
-     */
-    public void setAssistantProvider(AssistantProvider provider) {
-        assistantProvider = provider;
-        quickActionsRevision = -1;
-        invalidate();
-    }
-
-    /**
-     * Branche l'action d'annulation de la popup d'info : le TAP sur
-     * le bouton ANNULER armé ({@link #armInfoCancel}) l'exécute — la
-     * réponse en vol se laisse arrêter au doigt. Le bouton ne vit
-     * que le temps du vol : l'assistant l'arme au départ et le
-     * range à l'issue.
-     *
-     * @param action l'action d'annulation, null pour la ranger
-     */
-    public void setInfoCancelAction(Runnable action) {
-        infoCancelAction = action;
-    }
-
-    /**
-     * ARME le bouton ANNULER de la popup d'info : le petit bouton
-     * vit au bas de la carte tant que la réponse vole (le tap s'y
-     * lit à l'action posée par {@link #setInfoCancelAction}).
-     *
-     * @param label l'étiquette du bouton, null pour le ranger
-     */
-    public void armInfoCancel(String label) {
-        infoPopup.armCancel(label);
-        // L'ATTENTE PREND LA SCÈNE : les cartes de la frappe (la
-        // complétion, la signature) vivent AU CARET — la carte
-        // d'attente s'y pose par-dessus, elles lui cèdent la place
-        // (elles n'y re-naissent pas : updateSuggestions et
-        // updateSignature les tiennent vides tant que le vol vit)
-        if (label != null) {
-            completionCard.set(List.of(), "");
-            signatureCard.set(List.of(), 0, 0);
-        }
-        invalidate();
-    }
-
-    /**
      * Le fournisseur de diagnostics de l'hôte — les erreurs et les
      * avertissements d'une ligne, à la sévérité près.
      */
@@ -2394,49 +2279,6 @@ public final class EditorView extends View {
         List<QuickActionCard.Entry> quickActionsAt(int line, int column);
     }
 
-    /**
-     * Les diagnostics d'une ligne : ceux de l'hôte d'abord (le
-     * serveur de langage y dit ses erreurs et ses avertissements),
-     * les signes mésappariés de l'appariement ensuite (toujours des
-     * erreurs) — le harnais les lit.
-     *
-     * @param line l'indice de la ligne
-     * @return les diagnostics, jamais null
-     */
-    public List<DiagnosticCard.Entry> diagnosticsOfLine(int line) {
-        return diagnosticController.diagnosticsOfLine(line);
-    }
-
-    /**
-     * La ligne porte-t-elle un diagnostic ? (le marqueur de la
-     * gouttière en vit — le harnais le vérifie.)
-     *
-     * @param line l'indice de la ligne
-     * @return vrai quand la ligne porte erreur ou avertissement
-     */
-    public boolean lineHasDiagnostics(int line) {
-        return !diagnosticsOfLine(line).isEmpty();
-    }
-
-    /**
-     * LES CORRECTIFS LOCAUX d'un diagnostic de l'analyse (la leçon de
-     * la référence : son analyseur IntelliJ accompagne CHAQUE erreur
-     * de ses quickfixes — la popup d'erreur y porte l'étage des
-     * correctifs, l'ampoule n'est qu'un autre chemin). Le fermant
-     * orphelin se SUPPRIME ; l'ouvrant non fermé se REFERME (le
-     * fermant apparié s'insère à la fin de la ligne — l'éditeur y
-     * pose une édition actionnable, SANS serveur de langage).
-     *
-     * @param local le diagnostic local (sa plage et son message)
-     * @param lineStart le début de la ligne du diagnostic
-     * @param lineEnd   la fin de la ligne du diagnostic
-     * @return les correctifs, jamais null (vide : aucun ne se propose)
-     */
-    private List<DiagnosticCard.Fix> localFixesOf(
-            DiagnosticsDocument.Diagnostic local, int lineStart, int lineEnd) {
-        return diagnosticController.localFixesOf(local, lineStart, lineEnd);
-    }
-
     /** Le caractère à un décalage (0 : hors bornes — l'édition d'avant a pu le tuer). */
     private char safeCharAt(int offset) {
         return offset >= 0 && offset < buffer.length()
@@ -2453,162 +2295,8 @@ public final class EditorView extends View {
         lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
     }
 
-    /**
-     * Les actions rapides d'une ligne : celles de l'éditeur (le
-     * commentaire au préfixe du langage, la casse d'une sélection,
-     * dupliquer, supprimer la ligne) et celles de l'hôte — le
-     * harnais les lit.
-     *
-     * @param line l'indice de la ligne
-     * @return les actions, jamais null
-     */
-    public List<QuickActionCard.Entry> quickActionsOfLine(int line) {
-        List<QuickActionCard.Entry> actions = new ArrayList<>();
-        // LE REGISTRE DES ACTIONS D'ÉDITION (R-A) : la MÊME définition
-        // que l'étage « Édition » du débordement — plus jamais deux
-        // listes à tenir à la main
-        for (ActionRegistry.Action action : editActions.live()) {
-            actions.add(new QuickActionCard.Entry(
-                    action.label(), action::run, action.glyph()));
-        }
-        // L'ENTOUREMENT (l'entourer de du rapport) : la sélection vivante
-        // seule s'y propose (le rapport : « sélection de lignes »)
-        if (hasSelection()) {
-            actions.add(new QuickActionCard.Entry(
-                    popupStrings.surroundRow(), this::showSurroundPopup,
-                    QuickActionCard.Glyph.SURROUND));
-        }
-        // LES EXTRAITS (les extraits du rapport) : le registre vivant seul
-        // s'y propose (l'hôte y pose ses squelettes)
-        if (!snippetRegistry.snippets().isEmpty()) {
-            actions.add(new QuickActionCard.Entry(
-                    popupStrings.snippetsRow(), this::showSnippetsPopup,
-                    QuickActionCard.Glyph.SNIPPET));
-        }
-        if (quickActionProvider != null) {
-            int caretOffset = Math.min(selection.caret(), buffer.length());
-            int column = caretOffset - buffer.getLineStart(line);
-            List<QuickActionCard.Entry> hosted =
-                    quickActionProvider.quickActionsAt(line, column);
-            if (hosted != null) {
-                actions.addAll(hosted);
-            }
-        }
-        // les fonctions du serveur de langage se lisent APRÈS les
-        // intentions de l'hôte (la façade y pose l'aller-à la
-        // définition, les références, le renommage, le formatage, les
-        // corrections rapides du protocole)
-        if (serverQuickActionProvider != null) {
-            int caretOffset = Math.min(selection.caret(), buffer.length());
-            int column = caretOffset - buffer.getLineStart(line);
-            List<QuickActionCard.Entry> served =
-                    serverQuickActionProvider.quickActionsAt(line, column);
-            if (served != null) {
-                actions.addAll(served);
-            }
-        }
-        // LES ENTRÉES DE L'ASSISTANT (B2) se lisent EN DERNIER : les
-        // intentions de l'éditeur, celles de l'hôte, les fonctions du
-        // serveur — l'IA de l'hôte clôt la liste (elle ne se propose
-        // que ce qu'elle sait servir : la façade décide, la vue y
-        // ajoute ce qui se présente)
-        if (assistantProvider != null) {
-            int caretOffset = Math.min(selection.caret(), buffer.length());
-            int column = caretOffset - buffer.getLineStart(line);
-            List<QuickActionCard.Entry> assisted =
-                    assistantProvider.quickActionsAt(line, column);
-            if (assisted != null) {
-                actions.addAll(assisted);
-            }
-        }
-        return actions;
-    }
-
-    /**
-     * Ouvre la carte de diagnostic d'une ligne — le doigt sur le
-     * marqueur de la gouttière ou sur le souligné rouge y va, l'hôte
-     * y va aussi ; la ligne sans diagnostic ne l'ouvre pas.
-     *
-     * @param line l'indice de la ligne
-     * @return vrai quand la carte s'est ouverte
-     */
-    public boolean openDiagnosticsAtLine(int line) {
-        if (line < 0 || line >= buffer.getLineCount()) {
-            return false;
-        }
-        List<DiagnosticCard.Entry> found = diagnosticsOfLine(line);
-        if (found.isEmpty()) {
-            return false;
-        }
-        diagnosticCard.open(line, withUtilityFixes(line, found));
-        // L'EXCLUSION MUTUELLE (D-P4) : la carte qui ouvre devient LA
-        // carte flottante active — toute autre carte flottante ou à
-        // champ vivante se range (l'ampoule d'avant meurt avec la
-        // carte des actions rapides, l'info d'avant avec elle)
-        popups.shown(diagnosticCard);
-        invalidate();
-        return true;
-    }
-
     /** Le plafond de lignes que « problème suivant » parcourt (le geste reste immédiat). */
-    private static final int NEXT_DIAGNOSTIC_SCAN = 4000;
-
-    /**
-     * LES CORRECTIFS DE LA CARTE elle-même (le retour du terrain : la
-     * carte de diagnostic voulait plus complet) : « Copier le
-     * message » (le texte entier de la ligne au presse-papiers) et
-     * « Problème suivant » (la carte saute au prochain diagnostic du
-     * document, quand il y en a un) — posés à l'étage des correctifs
-     * de la première entrée, APRÈS ceux de l'analyse, du serveur et de
-     * l'assistant.
-     *
-     * @param line  la ligne de la carte
-     * @param found les diagnostics de la ligne, au moins un
-     * @return les mêmes, la première entrée portant les correctifs en plus
-     */
-    private List<DiagnosticCard.Entry> withUtilityFixes(int line,
-            List<DiagnosticCard.Entry> found) {
-        StringBuilder text = new StringBuilder();
-        for (DiagnosticCard.Entry entry : found) {
-            if (text.length() > 0) {
-                text.append('\n');
-            }
-            text.append(entry.message());
-        }
-        final String copied = text.toString();
-        List<DiagnosticCard.Fix> fixes = new ArrayList<>(found.get(0).fixes());
-        fixes.add(new DiagnosticCard.Fix(popupStrings.copyMessageRow(),
-                () -> placeClipboard("diagnostic", copied)));
-        int next = nextDiagnosticLine(line);
-        if (next >= 0) {
-            fixes.add(new DiagnosticCard.Fix(
-                    popupStrings.nextProblemRow(next + 1), () -> {
-                        caretTo(buffer.getLineStart(next));
-                        openDiagnosticsAtLine(next);
-                    }));
-        }
-        List<DiagnosticCard.Entry> out = new ArrayList<>(found);
-        out.set(0, new DiagnosticCard.Entry(found.get(0).severity(),
-                found.get(0).message(), fixes));
-        return out;
-    }
-
-    /**
-     * La ligne du diagnostic qui SUIT une ligne (le parcours est borné).
-     *
-     * @param line la ligne de départ
-     * @return la ligne suivante qui porte un diagnostic, -1 sans
-     */
-    private int nextDiagnosticLine(int line) {
-        int last = Math.min(buffer.getLineCount() - 1,
-                line + NEXT_DIAGNOSTIC_SCAN);
-        for (int at = line + 1; at <= last; at++) {
-            if (!diagnosticsOfLine(at).isEmpty()) {
-                return at;
-            }
-        }
-        return -1;
-    }
+    static final int NEXT_DIAGNOSTIC_SCAN = 4000;
 
     /**
      * Pose la pastille du diagnostic sur le mot diagnostiqué visé par le
@@ -2697,7 +2385,7 @@ public final class EditorView extends View {
         if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius) {
             int line = diagnosticBadgeLine;
             diagnosticBadgeLine = -1;
-            openDiagnosticsAtLine(line);
+            serverMenus.openDiagnosticsAtLine(line);
             return true;
         }
         return false;
@@ -2733,73 +2421,6 @@ public final class EditorView extends View {
                 getHeight() - side / 2.0f);
     }
 
-    /**
-     * Ouvre la carte d'actions rapides de la ligne — l'ampoule de la
-     * gouttière y va, l'hôte y va aussi.
-     *
-     * @param line l'indice de la ligne
-     * @return vrai quand la carte s'est ouverte
-     */
-    public boolean openQuickActionsAtLine(int line) {
-        if (line < 0 || line >= buffer.getLineCount()) {
-            return false;
-        }
-        List<QuickActionCard.Entry> actions = quickActionsOfLine(line);
-        if (actions.isEmpty()) {
-            return false;
-        }
-        quickActionCard.open(line, actions);
-        // L'EXCLUSION MUTUELLE : la carte d'ampoule devient LA carte
-        // flottante active — la carte de diagnostic d'avant se range
-        popups.shown(quickActionCard);
-        invalidate();
-        return true;
-    }
-
-    /**
-     * Ouvre la carte d'actions rapides à des entrées posées (l'ampoule
-     * des symboles du document y ouvre sa liste — chaque rangée y est
-     * une action de navigation) ; la carte s'ancre à la ligne du
-     * curseur, les entrées vides n'ouvrent rien.
-     *
-     * @param entries les entrées à ouvrir, null ou vide : rien
-     * @return vrai quand la carte s'est ouverte
-     */
-    public boolean openQuickActions(List<QuickActionCard.Entry> entries) {
-        if (entries == null || entries.isEmpty()) {
-            return false;
-        }
-        int caret = Math.min(selection.caret(), buffer.length());
-        int line = buffer.lineOfOffset(caret);
-        quickActionCard.open(line, entries);
-        // L'EXCLUSION MUTUELLE : la carte d'ampoule devient LA carte
-        // flottante active — la carte de diagnostic d'avant se range
-        popups.shown(quickActionCard);
-        invalidate();
-        return true;
-    }
-
-    /**
-     * Les actions rapides vivantes de la ligne du curseur (l'ampoule
-     * en vit — la trame les recalcule au caret et à la révision).
-     */
-    private void updateQuickActions() {
-        int caretOffset = Math.min(selection.caret(), buffer.length());
-        int line = buffer.lineOfOffset(caretOffset);
-        if (line == quickActionsLine && buffer.getRevision() == quickActionsRevision
-                && caretOffset == quickActionsCaret) {
-            return;
-        }
-        quickActionsLine = line;
-        quickActionsRevision = buffer.getRevision();
-        quickActionsCaret = caretOffset;
-        quickActions = quickActionsOfLine(line);
-        if (quickActionCard.isShown() && quickActionCard.line() != line) {
-            // la carte suit sa ligne — le gestionnaire la range (sa
-            // vie s'y lit)
-            popups.dismiss(quickActionCard);
-        }
-    }
     /**
      * La paire d'appariement du curseur (L2) : la dernière calculée au
      * dessin — le harnais s'en sert pour vérifier la marche.
@@ -2992,13 +2613,13 @@ public final class EditorView extends View {
     public void openDocument(LanguageSyntax language, String text,
             String documentName, Runnable reopen) {
         LanguageSyntax served = documents.switchTo(language, text);
-        snippetRegistry().clear();
+        serverMenus.snippetRegistry().clear();
         for (SnippetRegistry.Snippet snippet
                 : SnippetRegistry.standard(served.name())) {
-            snippetRegistry().register(snippet);
+            serverMenus.snippetRegistry().register(snippet);
         }
         if (reopen != null) {
-            recentFiles().recordFile(documentName,
+            serverMenus.recentFiles().recordFile(documentName,
                     android.os.SystemClock.uptimeMillis(), reopen);
         }
     }
@@ -3229,7 +2850,7 @@ public final class EditorView extends View {
         // fond sombre — le style se RECALE (le fond des cartes prend
         // le fond du thème, translucide ; les encres s'inversent) en
         // gardant les tailles et la forme que l'hôte y a posées
-        setPopupStyle(restylePopupForTheme(popupStyle, newBackground, dark));
+        serverMenus.setPopupStyle(serverMenus.restylePopupForTheme(popupStyle, newBackground, dark));
         theme = newTheme;
         themeBackground = newBackground;
         syncStickyPaints();
@@ -3243,47 +2864,6 @@ public final class EditorView extends View {
         loupeLine = null;
         loupeLineIndex = -1;
         invalidate();
-    }
-
-    /**
-     * Le style des popups recalé au fond du thème : le fond des
-     * cartes en prend la teinte (translucide — la vue se lit dessous),
-     * les encres s'inversent au fond sombre, l'accent s'y calme ; les
-     * tailles, hauteurs et la forme restent celles de l'hôte (le
-     * style ne porte que des couleurs ici).
-     *
-     * @param base       le style courant (celui de l'hôte ou le recalé)
-     * @param background le fond du thème posé
-     * @param dark       vrai quand le fond est sombre
-     * @return le style recalé, jamais null
-     */
-    private static PopupStyle restylePopupForTheme(PopupStyle base,
-            int background, boolean dark) {
-        // le fond des cartes : la teinte du thème, OPAQUE (la facture de
-        // la référence — surfaceContainerHigh : le code y transparaît
-        // jamais, « opaque, comme la palette de commandes »)
-        int cardBackground = (background & 0x00FFFFFF) | 0xFF000000;
-        int cardBorder = dark ? 0xFF3A3A40 : 0xFFB5B5B5;
-        PopupStyle.Builder builder = PopupStyle.builder()
-                .backgroundArgb(cardBackground)
-                .borderArgb(cardBorder)
-                .textArgb(dark ? 0xFFE8EAED : 0xFF202124)
-                .hintArgb(dark ? 0xFF9AA0A6 : 0xFF80868B)
-                .secondaryArgb(dark ? 0xFFBDC1C6 : 0xFF5F6368)
-                .accentArgb(dark ? 0xFF8AB4F8 : 0xFF1A73E8)
-                .errorArgb(dark ? 0xFFF28B82 : 0xFFD93025)
-                .warningArgb(dark ? 0xFFFDD663 : 0xFFF9AB00)
-                .lightbulbArgb(dark ? 0xFFFDD663 : 0xFFF5C518);
-        return builder
-                .textSizeSp(base.textSizeSp())
-                .secondarySizeSp(base.secondarySizeSp())
-                .rowHeightDp(base.rowHeightDp())
-                .headerHeightDp(base.headerHeightDp())
-                .minCardWidthDp(base.minCardWidthDp())
-                .maxCardWidthDp(base.maxCardWidthDp())
-                .cornerRadiusDp(base.cornerRadiusDp())
-                .fontScale(base.fontScale())
-                .build();
     }
 
     /**
@@ -3561,70 +3141,12 @@ public final class EditorView extends View {
     }
 
     /**
-     * Ouvre la carte de retour d'un étirement : ses anciennes lignes
-     * (celles de la référence) s'y liront, la pastille les y remettra.
-     *
-     * @param change l'étirement ouvert
-     */
-    void openRevertCard(LineChange change) {
-        if (changeBase == null) {
-            return;
-        }
-        String[] baseLines = LineDiffer.linesOf(changeBase);
-        java.util.ArrayList<String> oldLines = new java.util.ArrayList<>(
-                Math.max(0, change.oldEnd() - change.oldStart()));
-        for (int at = Math.max(0, change.oldStart());
-                at < Math.min(change.oldEnd(), baseLines.length); at++) {
-            oldLines.add(baseLines[at]);
-        }
-        revertCard.open(change, oldLines);
-        invalidate();
-    }
-
-    /**
-     * RESTAURE un étirement : les lignes de la référence qu'il
-     * remplacée y reviennent — UNE unité d'annulation (le retour
-     * s'annule comme il s'est fait). Les lignes parties de la fin du
-     * document y reviennent APRÈS elle ; l'étirement qui court à la
-     * fin s'y remplace jusqu'au bout.
-     *
-     * @param change l'étirement à restaurer
-     */
-    public void revertChangeStretch(LineChange change) {
-        if (changeBase == null || buffer == null || change == null) {
-            return;
-        }
-        String[] baseLines = LineDiffer.linesOf(changeBase);
-        int count = buffer.getLineCount();
-        if (change.newStart() >= count) {
-            // les lignes parties de la FIN : elles reviennent après elle
-            String joined = oldLinesJoined(baseLines, change, true);
-            pendingEditLabel = "retour";
-            editCommands.applyEdit(buffer.length(), buffer.length(), joined);
-        } else if (change.newEnd() < count) {
-            String joined = oldLinesJoined(baseLines, change, false);
-            pendingEditLabel = "retour";
-            editCommands.applyEdit(buffer.getLineStart(change.newStart()),
-                    buffer.getLineStart(change.newEnd()), joined);
-        } else {
-            // l'étirement court à la fin du document : la dernière
-            // ligne n'a pas de saut après elle
-            String joined = oldLinesJoined(baseLines, change, false);
-            pendingEditLabel = "retour";
-            editCommands.applyEdit(buffer.getLineStart(change.newStart()),
-                    buffer.length(), joined);
-        }
-        revertCard.close();
-        invalidate();
-    }
-
-    /**
      * Les anciennes lignes d'un étirement, jointes : chaque ligne y
      * porte son saut (le remplacement tombe entre deux débuts de
      * ligne) — ou chaque saut PRÉCÈDE sa ligne quand les lignes
      * reviennent à la toute fin du document.
      */
-    private String oldLinesJoined(String[] baseLines, LineChange change,
+    String oldLinesJoined(String[] baseLines, LineChange change,
             boolean leading) {
         StringBuilder out = new StringBuilder();
         for (int at = Math.max(0, change.oldStart());
@@ -3802,7 +3324,7 @@ public final class EditorView extends View {
      *                      défaut) ; faux : la casse s'oublie
      */
     public void search(String query, boolean caseSensitive) {
-        dismissInfoPopup();
+        serverMenus.dismissInfoPopup();
         if (query == null || query.isEmpty()) {
             clearSearch();
             return;
@@ -3990,231 +3512,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * La carte de recherche, DESSINÉE DANS LA VUE — jamais de
-     * fenêtre flottante, pas de jeton de fenêtre, pas de conflit de
-     * focus avec l'IME. La carte ne prend
-     * jamais le focus ; le clavier reste à l'éditeur, qui lui rend
-     * les verdicts des touches (le contrat d'entrée route la frappe
-     * vers la carte ouverte). Elle se pose AU CARET (dessous si elle
-     * tient, dessus sinon, bornée aux murs) et le suit à chaque
-     * dessin. Un nouvel appel la range aussi — le bouton
-     * « Rechercher » de l'hôte fait bascule.
-     */
-    public void toggleSearchPopup() {
-        if (searchBar != null && searchBar.isShown()) {
-            dismissSearchPopup();
-            return;
-        }
-        if (searchBar == null) {
-            searchBar = new SearchBar(dp(1));
-            popupRegistry.registerLazy(searchBar::setStyle, null);
-            searchBar.bind(this);
-            // la barre s'instruit au gestionnaire — sa fermeture et sa
-            // vie y demeurent (l'inscription unique de toutes les
-            // popups, D-P4)
-            popups.register(searchBar, PopupHost.Role.KEYBOARD,
-                    searchBar::hide, searchBar::isShown);
-        }
-        searchBar.show();
-        // L'EXCLUSION MUTUELLE (D-P4) : la barre qui ouvre devient LA
-        // carte active — toute carte flottante ou à champ vivante se
-        // range (l'ouverture exclusive d'une carte à la fois)
-        popups.shown(searchBar);
-        // la carte naît clavier levé : le champ de requête attend une
-        // frappe — le clavier logiciel se montre dès l'ouverture, sinon
-        // le doigt qui vise le champ ne lève jamais rien (la carte ne
-        // prend jamais le focus elle-même : le clavier reste à l'éditeur)
-        openKeyboard();
-        invalidate();
-    }
-
-    /**
-     * Range la carte de recherche (la croix, la bascule) : la
-     * requête se vide, la recherche se range avec.
-     */
-    public void dismissSearchPopup() {
-        if (searchBar != null && searchBar.isShown()) {
-            popups.dismiss(searchBar);
-            clearSearch();
-            invalidate();
-        }
-    }
-
-    /**
-     * La carte « aller à la ligne », dessinée dans la vue,
-     * posée au caret, le clavier délégué — les chiffres s'y posent, la
-     * validation y va, la croix la range. La
-     * même bascule, le même rangement que la recherche.
-     */
-    public void toggleGotoPopup() {
-        if (gotoBar != null && gotoBar.isShown()) {
-            dismissGotoPopup();
-            return;
-        }
-        if (gotoBar == null) {
-            gotoBar = new GotoBar(dp(1));
-            popupRegistry.registerLazy(gotoBar::setStyle, gotoBar::setStrings);
-            gotoBar.bind(this);
-            // la barre s'instruit au gestionnaire (l'inscription unique)
-            popups.register(gotoBar, PopupHost.Role.KEYBOARD,
-                    gotoBar::hide, gotoBar::isShown);
-        }
-        gotoBar.show();
-        // L'EXCLUSION MUTUELLE : la barre qui ouvre devient LA carte
-        // active — toute carte flottante ou à champ vivante se range
-        popups.shown(gotoBar);
-        // la carte naît clavier levé : les chiffres attendent une
-        // frappe — même règle que la recherche
-        openKeyboard();
-        invalidate();
-    }
-
-    /** Range la carte « aller à la ligne ». */
-    public void dismissGotoPopup() {
-        if (gotoBar != null && gotoBar.isShown()) {
-            popups.dismiss(gotoBar);
-            invalidate();
-        }
-    }
-
-    /**
-     * Ouvre la carte « renommer le symbole » au caret : le nom neuf
-     * démarre du symbole (la façon d'Android Studio — il se corrige,
-     * il ne se retape pas), la validation part au porteur du
-     * renommage (la façade du serveur de langage y branche le
-     * protocole), la croix la range. Le clavier se lève : les lettres
-     * attendent une frappe — même règle que la recherche.
-     *
-     * @param symbol le symbole à renommer
-     * @param target le porteur du renommage
-     */
-    public void showRenamePopup(String symbol, RenameCard.RenameTarget target) {
-        if (renameBar == null) {
-            renameBar = new RenameCard(dp(1));
-            popupRegistry.registerLazy(renameBar::setStyle, null);
-            renameBar.bind(this);
-            // la carte s'instruit au gestionnaire (l'inscription unique)
-            popups.register(renameBar, PopupHost.Role.KEYBOARD,
-                    renameBar::hide, renameBar::isShown);
-        }
-        renameBar.setStyle(popupStyle);
-        renameBar.show(symbol, target);
-        // L'EXCLUSION MUTUELLE : la carte qui ouvre devient LA carte
-        // active — toute carte flottante ou à champ vivante se range
-        popups.shown(renameBar);
-        openKeyboard();
-        invalidate();
-    }
-
-    /** Range la carte « renommer le symbole ». */
-    public void dismissRenamePopup() {
-        if (renameBar != null && renameBar.isShown()) {
-            popups.dismiss(renameBar);
-            invalidate();
-        }
-    }
-
-    /**
-     * LA BARRE D'INSTRUCTION DE L'ASSISTANT (B3) : la SÉLECTION se
-     * modifie PAR INSTRUCTION — la barre s'ouvre au caret, le
-     * clavier délégué y écrit l'instruction, la validation la porte
-     * au porteur (l'assistant y démarre son vol), la croix la range.
-     *
-     * @param target le porteur de l'instruction
-     */
-    public void showAiEditPopup(AiEditBar.EditTarget target) {
-        if (aiEditBar == null) {
-            aiEditBar = new AiEditBar(dp(1));
-            popupRegistry.registerLazy(aiEditBar::setStyle, aiEditBar::setStrings);
-            aiEditBar.bind(this);
-            // la barre s'instruit au gestionnaire (l'inscription unique)
-            popups.register(aiEditBar, PopupHost.Role.KEYBOARD,
-                    aiEditBar::hide, aiEditBar::isShown);
-        }
-        aiEditBar.setStyle(popupStyle);
-        aiEditBar.setStrings(popupStrings);
-        aiEditBar.show(target);
-        // L'EXCLUSION MUTUELLE : la barre qui ouvre devient LA carte
-        // active — toute carte flottante ou à champ vivante se range
-        popups.shown(aiEditBar);
-        // la barre naît clavier levé : l'instruction attend une
-        // frappe — même règle que la recherche
-        openKeyboard();
-        invalidate();
-    }
-
-    /** Range la barre d'instruction de l'assistant. */
-    public void dismissAiEditPopup() {
-        if (aiEditBar != null && aiEditBar.isShown()) {
-            popups.dismiss(aiEditBar);
-            invalidate();
-        }
-    }
-
-    /** La barre d'instruction de l'assistant, null si jamais ouverte. */
-    public AiEditBar aiEditBar() {
-        return aiEditBar;
-    }
-
-    /**
-     * L'APERÇU DE LA MODIFICATION DE L'ASSISTANT (B3) : la réponse
-     * qui ÉCRIT se PROPOSE — le texte AVANT, le texte APRÈS, les
-     * trois verdicts au pied (Accepter pose en UNE unité
-     * d'annulation après vérification, Rejeter jette, Réessayer
-     * repose la question).
-     *
-     * @param instruction l'instruction suscitante, vide permise
-     * @param beforeText  le texte que le remplacement vise
-     * @param afterText   le texte neuf proposé
-     * @param verdicts    les verdicts de l'assistant
-     */
-    public void showAiDiffPreview(String instruction, String beforeText,
-            String afterText, AiDiffCard.Verdicts verdicts) {
-        if (aiDiffCard == null) {
-            aiDiffCard = new AiDiffCard(dp(1));
-            popupRegistry.registerLazy(aiDiffCard::setStyle, aiDiffCard::setStrings);
-            aiDiffCard.bind(this, verdicts);
-            popups.register(aiDiffCard, PopupHost.Role.FLOATING,
-                    aiDiffCard::close, aiDiffCard::isShown);
-        } else {
-            aiDiffCard.bind(this, verdicts);
-        }
-        aiDiffCard.setStyle(popupStyle);
-        aiDiffCard.setStrings(popupStrings);
-        aiDiffCard.open(instruction, beforeText, afterText);
-        popups.shown(aiDiffCard);
-        invalidate();
-    }
-
-    /** Range l'aperçu de la modification de l'assistant. */
-    public void dismissAiDiffPopup() {
-        if (aiDiffCard != null && aiDiffCard.isShown()) {
-            popups.dismiss(aiDiffCard);
-            invalidate();
-        }
-    }
-
-    /** La carte de l'aperçu de l'assistant, null si jamais ouverte. */
-    public AiDiffCard aiDiffCard() {
-        return aiDiffCard;
-    }
-
-    /** La carte « renommer le symbole », null si jamais ouverte (le harnais la lit). */
-    public RenameCard renameBar() {
-        return renameBar;
-    }
-
-    /** La carte de recherche, null si jamais ouverte (le harnais la lit). */
-    public SearchBar searchBar() {
-        return searchBar;
-    }
-
-    /** La carte « aller à la ligne », null si jamais ouverte (le harnais la lit). */
-    public GotoBar gotoBar() {
-        return gotoBar;
-    }
-
-    /**
      * Les popups de la vue s'instruisent auprès du gestionnaire —
      * UNE SEULE FOIS à la naissance, leur fermeture et leur vie y
      * demeurent. La famille FLOTTANTE (l'info, les usages, le
@@ -4227,318 +3524,9 @@ public final class EditorView extends View {
      * débordement, l'historique) vit de son ancre. L'annonce des
      * ouvertures s'y branche — la SOURCE UNIQUE de l'accessibilité.
      */
-    /**
-     * LES CARTES VIVANTES du registre des popups (l'ordre du
-     * registre est l'ordre d'application du style — les cartes
-     * paresseuses s'y joignent à leur naissance).
-     */
-    private void registerPopupStyleSinks() {
-        popupRegistry.register(infoPopup::setStyle, null);
-        popupRegistry.register(completionCard::setStyle, null);
-        popupRegistry.register(signatureCard::setStyle, null);
-        popupRegistry.register(selectionBar::setStyle, null);
-        popupRegistry.register(overflowCard::setStyle, null);
-        popupRegistry.register(historyCard::setStyle, null);
-        popupRegistry.register(revertCard::setStyle, null);
-        popupRegistry.register(usageCard::setStyle, null);
-        popupRegistry.register(colorPickerCard::setStyle, null);
-        popupRegistry.register(diagnosticCard::setStyle, null);
-        popupRegistry.register(quickActionCard::setStyle, null);
-    }
-
-    private void registerPopups() {
-        popups.register(infoPopup, PopupHost.Role.FLOATING,
-                infoPopup::dismiss, () -> infoPopup.text() != null);
-        popups.register(usageCard, PopupHost.Role.FLOATING,
-                usageCard::close, usageCard::isShown);
-        popups.register(colorPickerCard, PopupHost.Role.FLOATING,
-                colorPickerCard::close, colorPickerCard::isShown);
-        popups.register(diagnosticCard, PopupHost.Role.FLOATING,
-                diagnosticCard::close, diagnosticCard::isShown);
-        popups.register(quickActionCard, PopupHost.Role.FLOATING,
-                quickActionCard::close, quickActionCard::isShown);
-        popups.register(completionCard, PopupHost.Role.TYPING,
-                () -> completionCard.set(List.of(), ""),
-                completionCard::isShown);
-        popups.register(signatureCard, PopupHost.Role.TYPING,
-                () -> signatureCard.set(List.of(), 0, 0),
-                signatureCard::isShown);
-        popups.register(selectionBar, PopupHost.Role.SELECTION,
-                selectionBar::hide, selectionBar::isShown);
-        popups.register(overflowCard, PopupHost.Role.SELECTION,
-                overflowCard::close, overflowCard::isShown);
-        popups.register(historyCard, PopupHost.Role.SELECTION,
-                historyCard::close, historyCard::isShown);
-        // LA PASTILLE DU DIAGNOSTIC (A1) : son état vivait HORS du
-        // gestionnaire — le changement de document la laissait vivre
-        // trois secondes dans le texte neuf, tapable. Elle s'inscrit
-        // au rôle ANCRE : la perte de contexte seule la range (ni
-        // l'exclusion mutuelle — le doigt doit la TAPER, ni le tap au
-        // texte — le tap suivant la DÉPLACE), sa fermeture vit dans
-        // LA liste du gestionnaire, nulle seconde liste de fermeture
-        // ne naît
-        popups.register(badgePop, PopupHost.Role.ANCHOR,
-                this::dismissDiagnosticBadge,
-                () -> diagnosticBadgeLine >= 0
-                        && System.nanoTime() <= diagnosticBadgeUntilNanos);
-        popups.setAnnouncer(card -> {
-            String label = announcedPopupLabel(card);
-            lastAnnouncedPopupLabel = label;
-            announceForAccessibility(label);
-        });
-    }
-
-    /**
-     * La dernière annonce d'ouverture (le harnais la lit — vide :
-     * aucune depuis la naissance).
-     *
-     * @return le libellé annoncé, vide quand rien ne s'ouvrit
-     */
-    public String lastAnnouncedPopupLabel() {
-        return lastAnnouncedPopupLabel;
-    }
 
     /** La dernière annonce d'ouverture (le harnais la lit). */
-    private String lastAnnouncedPopupLabel = "";
-
-    /**
-     * Le libellé annoncé à l'ouverture d'une carte (l'annonce de la
-     * source unique — les rangées en nœuds virtuels viendront avec
-     * l'accessibilité des cartes, D-P8).
-     */
-    private String announcedPopupLabel(Object card) {
-        if (card == infoPopup) {
-            return assistantAnnounced ? popupStrings.aiAnnounced()
-                    : "Documentation ouverte";
-        }
-        if (card == usageCard) {
-            return "Liste des usages ouverte";
-        }
-        if (card == colorPickerCard) {
-            return "Sélecteur de couleur ouvert";
-        }
-        if (card == diagnosticCard) {
-            return "Diagnostics ouverts";
-        }
-        if (card == quickActionCard) {
-            return "Actions rapides ouvertes";
-        }
-        if (card == searchBar) {
-            return "Recherche ouverte";
-        }
-        if (card == gotoBar) {
-            return "Aller à la ligne ouvert";
-        }
-        if (card == renameBar) {
-            return "Renommer le symbole ouvert";
-        }
-        if (card == aiEditBar) {
-            return "Modification par instruction ouverte";
-        }
-        if (card == aiDiffCard) {
-            return "Aperçu de la modification ouverte";
-        }
-        if (card == targetCard) {
-            return "Choix de cibles ouvert";
-        }
-        if (card == problemsCard) {
-            return "Liste des problèmes ouverte";
-        }
-        if (card == clipboardCard) {
-            return "Historique du presse-papiers ouvert";
-        }
-        if (card == structureCard) {
-            return "Structure du fichier ouverte";
-        }
-        if (card == importBubbleCard) {
-            return "Suggestion d'import ouverte";
-        }
-        if (card == previewCard) {
-            return "Définition en aperçu ouverte";
-        }
-        if (card == gotoCard) {
-            return "Aller au symbole ouvert";
-        }
-        if (card == recentCard) {
-            return "Fichiers récents ouverts";
-        }
-        if (card == renamePreviewCard) {
-            return "Aperçu du renommage ouvert";
-        }
-        if (card == surroundCard) {
-            return "Entourer de ouvert";
-        }
-        if (card == snippetCard) {
-            return "Extraits ouverts";
-        }
-        return "Carte ouverte";
-    }
-
-    /**
-     * La carte ouverte qui reçoit le clavier (la règle des popups
-     * dessinées dans la vue) : la recherche, l'aller-à ou le
-     * renommage montrés, aucune sinon.
-     */
-    KeyboardCard openCard() {
-        if (searchBar != null && searchBar.isShown()) {
-            return searchBar;
-        }
-        if (gotoBar != null && gotoBar.isShown()) {
-            return gotoBar;
-        }
-        if (renameBar != null && renameBar.isShown()) {
-            return renameBar;
-        }
-        // LA BARRE D'INSTRUCTION DE L'ASSISTANT reçoit le clavier
-        // pareillement : l'instruction s'y écrit à la frappe (le
-        // tampon ne bouge pas)
-        if (aiEditBar != null && aiEditBar.isShown()) {
-            return aiEditBar;
-        }
-        // la STRUCTURE (la structure du fichier) reçoit le clavier pareillement : le
-        // FILTRE s'y vit à la frappe (les lettres tapées y
-        // resserrent la liste, le tampon ne bouge pas)
-        if (structureCard != null && structureCard.isShown()) {
-            return structureCard;
-        }
-        // L'ALLER AU SYMBOLE reçoit le clavier pareillement : son
-        // FILTRE s'y vit à la frappe (la carte de l'aller — les
-        // lettres tapées y resserrent la liste, le tampon ne bouge
-        // pas)
-        if (gotoCard != null && gotoCard.isShown()) {
-            return gotoCard;
-        }
-        return null;
-    }
-
-    /**
-     * La popup d'info ancrée : le texte se montre au-dessus de la
-     * ligne donnée (sous elle sans la place), bornée aux bords de la
-     * vue. L'appui suivant la masque ; une édition la masque aussi.
-     *
-     * @param text   le texte à montrer, vide ou null pour masquer
-     * @param line   la ligne d'ancrage
-     * @param column la colonne d'ancrage
-     */
-    public void showInfoPopup(String text, int line, int column) {
-        assistantAnnounced = false;
-        infoPopup.show(null, text, line, column);
-        // L'EXCLUSION MUTUELLE : la popup qui ouvre devient LA carte
-        // flottante active — toute autre carte flottante ou à champ
-        // vivante se range
-        popups.shown(infoPopup);
-        invalidate();
-    }
-
-    /**
-     * La popup d'info ancrée en documentation rapide : le TITRE (le
-     * mot questionné, encre pleine et gras) au-dessus du CORPS (le
-     * texte replié à la largeur, multi-lignes) — la réponse d'un
-     * survol y passe, la description de l'index local aussi.
-     *
-     * @param title  le mot questionné, ou null pour aucun titre
-     * @param body   le texte du corps, vide ou null pour masquer
-     * @param line   la ligne d'ancrage
-     * @param column la colonne d'ancrage
-     */
-    public void showInfoPopup(String title, String body, int line, int column) {
-        assistantAnnounced = false;
-        infoPopup.show(title, body, line, column);
-        // L'EXCLUSION MUTUELLE : la popup qui ouvre devient LA carte
-        // flottante active
-        popups.shown(infoPopup);
-        invalidate();
-    }
-
-    /**
-     * La popup d'info ancrée en documentation BALISÉE : le corps y
-     * vit au sous-ensemble des serveurs (titres, listes, code,
-     * liens) — le corps qui dépasse se DÉFILE au doigt.
-     *
-     * @param title     le mot questionné, ou null pour aucun titre
-     * @param body      le texte du corps, vide ou null pour masquer
-     * @param markdown  le corps est-il balisé ?
-     * @param line      la ligne d'ancrage
-     * @param column    la colonne d'ancrage
-     */
-    public void showInfoPopup(String title, String body, boolean markdown,
-            int line, int column) {
-        assistantAnnounced = false;
-        infoPopup.show(title, body, markdown, line, column);
-        // L'EXCLUSION MUTUELLE : la popup qui ouvre devient LA carte
-        // flottante active
-        popups.shown(infoPopup);
-        invalidate();
-    }
-
-    /**
-     * LA POPUP DE L'ASSISTANT (B7 — sa propre voix) : la carte
-     * d'attente et ses phrases s'ouvrent au TITRE de l'assistant —
-     * l'annonce qui part au service qui parle dit L'ASSISTANT (pas
-     * la documentation : le lecteur d'écran sait QUI parle).
-     *
-     * @param body     le corps (l'attente, une phrase de panne)
-     * @param markdown le corps est-il balisé ?
-     * @param line     la ligne d'ancrage
-     * @param column   la colonne d'ancrage
-     */
-    public void showAssistantPopup(String body, boolean markdown,
-            int line, int column) {
-        assistantAnnounced = true;
-        infoPopup.show(popupStrings.assistant(), body, markdown,
-                line, column);
-        popups.shown(infoPopup);
-        invalidate();
-    }
-
-    /**
-     * Remplace la popup d'info par une réponse TARDIVE — le survol
-     * asynchrone d'un serveur lent : la question a montré la popup
-     * locale (ou rien), la réponse du serveur y revient à son arrivée.
-     * Le remplacement ne vaut qu'à la MÊME position : une popup
-     * bougée ou rangée n'est pas évincée par une réponse périmée.
-     *
-     * @param text   la réponse tardive
-     * @param line   la ligne d'ancrage de la question
-     * @param column la colonne d'ancrage de la question
-     * @return vrai si la popup vivait encore à cette position
-     */
-    public boolean replaceInfoPopup(String text, int line, int column) {
-        return replaceInfoPopup(text, false, line, column);
-    }
-
-    /**
-     * Remplace la popup d'info par une réponse TARDIVE, NUE ou
-     * BALISÉE — le survol asynchrone d'un serveur lent : la question
-     * a montré la popup locale (ou rien), la réponse du serveur y
-     * revient à son arrivée. Le remplacement ne vaut qu'à la MÊME
-     * position : une popup bougée ou rangée n'est pas évincée par
-     * une réponse périmée.
-     *
-     * @param text     la réponse tardive
-     * @param markdown la réponse est-elle balisée ?
-     * @param line     la ligne d'ancrage de la question
-     * @param column   la colonne d'ancrage de la question
-     * @return vrai si la popup vivait encore à cette position
-     */
-    public boolean replaceInfoPopup(String text, boolean markdown,
-            int line, int column) {
-        if (!infoPopup.replace(text, markdown, line, column)) {
-            return false;
-        }
-        invalidate();
-        return true;
-    }
-
-    /** La ligne d'ancrage de la popup (-1 : aucune). */
-    public int infoPopupLine() {
-        return infoPopup.line();
-    }
-
-    /** La colonne d'ancrage de la popup (-1 : aucune). */
-    public int infoPopupColumn() {
-        return infoPopup.column();
-    }
+    String lastAnnouncedPopupLabel = "";
 
     /**
      * Le fournisseur d'info de la popup ancrée : l'hôte y branche une
@@ -4590,17 +3578,7 @@ public final class EditorView extends View {
         void answer(String text, boolean markdown);
     }
 
-    /**
-     * Branche un fournisseur d'info (null débranche : l'index local
-     * reprend la popup).
-     *
-     * @param provider le fournisseur, ou null
-     */
-    public void setInfoProvider(InfoPopupProvider provider) {
-        infoProvider = provider;
-    }
-
-    private InfoPopupProvider infoProvider;
+    InfoPopupProvider infoProvider;
 
     /**
      * Le fournisseur de complétion : le bandeau peut s'y nourrir
@@ -4725,7 +3703,7 @@ public final class EditorView extends View {
         void navigate(CodeTarget target);
     }
 
-    private CodeNavigator codeNavigator;
+    CodeNavigator codeNavigator;
 
     /**
      * Branche le navigateur du code (null : le menu n'offre rien de plus).
@@ -4857,90 +3835,6 @@ public final class EditorView extends View {
     /** La carte de signature (le harnais la lit). */
     public SignatureCard signatureCard() {
         return signatureCard;
-    }
-
-    /**
-     * Masque la popup d'info. La carte d'attente ARMÉE (une réponse
-     * en vol) emporte son vol : fermer la question, c'est l'abandonner
-     * — l'action d'annulation posée par {@link #setInfoCancelAction}
-     * s'y exécute (le bouton ANNULER et la croix y valent le même
-     * geste).
-     */
-    public void dismissInfoPopup() {
-        if (infoPopup.cancelArmed() && infoCancelAction != null) {
-            infoCancelAction.run();
-        }
-        if (infoPopup.text() != null) {
-            popups.dismiss(infoPopup);
-            invalidate();
-        }
-    }
-
-    /** La popup d'info est-elle visible ? */
-    public boolean isInfoPopupVisible() {
-        return infoPopup.text() != null;
-    }
-
-    /**
-     * Le texte de la popup d'info (le harnais le vérifie, l'hôte peut
-     * le journaliser).
-     *
-     * @return le texte affiché, null si masquée
-     */
-    public String infoPopupText() {
-        return infoPopup.text();
-    }
-
-    /**
-     * Le défilement du corps de la popup d'info (le harnais y éprouve
-     * le doigt qui traîne — le corps balisé qui dépasse se défile au
-     * lieu de se couper).
-     *
-     * @return le défilement courant (px), 0 si rien ne se défile
-     */
-    public float infoPopupScrollY() {
-        return infoPopup.scrollY();
-    }
-
-    /**
-     * La pose de la popup d'info (le harnais y vise le doigt du
-     * défilement du corps) ; une pose vide dit « jamais posée ».
-     *
-     * @return la pose de la dernière trame, jamais null
-     */
-    public android.graphics.RectF infoPopupBox() {
-        return infoPopup.box();
-    }
-
-    /**
-     * La pose du bouton ANNULER de la popup d'info (la dernière trame
-     * l'a posée — le harnais y vise le doigt ; vide quand le bouton
-     * ne vit pas).
-     *
-     * @return la pose du bouton, une copie
-     */
-    public android.graphics.RectF infoPopupCancelRect() {
-        return infoPopup.cancelRect();
-    }
-
-    /**
-     * Le bouton ANNULER est-il armé ? (Une réponse en vol — le
-     * harnais le vérifie.)
-     *
-     * @return vrai quand le bouton vit
-     */
-    public boolean isInfoCancelArmed() {
-        return infoPopup.cancelArmed();
-    }
-
-    /**
-     * Le titre de la popup d'info (le mot questionné de la
-     * documentation rapide — le harnais le vérifie).
-     *
-     * @return le titre affiché, null si aucun ou masquée
-     */
-    public String infoPopupTitle() {
-        return infoPopup.title();
     }
 
     @Override
@@ -5251,7 +4145,7 @@ public final class EditorView extends View {
         refreshAnalysis();
         updateSignature();
         updateSelectionBar();
-        updateQuickActions();
+        serverMenus.updateQuickActions();
         layers.drawDiagnostics(canvas, first, last, count);
         cardsDrawer.drawDiagnosticBadge(canvas);
         chromeDrawer.drawCompletionCard(canvas);
@@ -5622,11 +4516,11 @@ public final class EditorView extends View {
         if (line < 0 || line >= buffer.getLineCount()) {
             return false;
         }
-        if (lineHasDiagnostics(line)) {
-            return openDiagnosticsAtLine(line);
+        if (serverMenus.lineHasDiagnostics(line)) {
+            return serverMenus.openDiagnosticsAtLine(line);
         }
         if (line == caretLine() && !quickActions.isEmpty()) {
-            return openQuickActionsAtLine(line);
+            return serverMenus.openQuickActionsAtLine(line);
         }
         if (lineCarriesTest(line) && testLineListener != null) {
             // LA FLÈCHE D'EXÉCUTION du test : l'hôte y lance le sien
@@ -5727,39 +4621,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * Le doigt sur le SOULIGNÉ ROUGE d'un diagnostic (le signe
-     * mésapparié, à une colonne près) : la carte de diagnostic de la
-     * ligne s'y ouvre — le curseur ne bouge pas.
-     *
-     * @param offset le tap le plus proche du doigt
-     * @return vrai quand un souligné a pris le geste
-     */
-    boolean openDiagnosticAtTap(int offset) {
-        int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
-        int column = Math.min(offset, buffer.length()) - buffer.getLineStart(line);
-        // LES DIAGNOSTICS DU SERVEUR D'ABORD (leur plage exacte — la
-        // leçon de la référence : findHighlightByOffset à l'OFFSET du
-        // doigt, jamais la ligne entière) : le serveur dit sa plage
-        if (diagnosticProvider != null
-                && diagnosticProvider.diagnosticCovers(line, column)
-                && openDiagnosticsAtLine(line)) {
-            return true;
-        }
-        if (diagnostics == null || analysisRevision != buffer.getRevision()) {
-            return false;
-        }
-        for (DiagnosticsDocument.Diagnostic local
-                : diagnostics.betweenLines(line, line)) {
-            int startCol = local.start() - buffer.getLineStart(line);
-            int endCol = local.end() - buffer.getLineStart(line);
-            if (column >= startCol - 1 && column <= endCol + 1) {
-                return openDiagnosticsAtLine(line);
-            }
-        }
-        return false;
-    }
-
-    /**
      * Bascule le pli d'une ligne d'en-tête : replié s'ouvre, ouvert
      * se replie (le curseur dans la région repliée remonte à la fin
      * de l'en-tête).
@@ -5857,26 +4718,6 @@ public final class EditorView extends View {
      */
     public void caretTo(int offset) {
         caretViewport.caretTo(offset);
-    }
-
-    /** Le commentaire de ligne se pose ou se retire sur l'étendue. */
-    public void toggleLineComment() {
-        editCommands.toggleLineComment();
-    }
-
-    /** Copie la sélection au presse-papiers du système. */
-    public void copySelection() {
-        editCommands.copySelection();
-    }
-
-    /** Colle le presse-papiers sur la sélection (au curseur sinon). */
-    public void pasteFromClipboard() {
-        editCommands.pasteFromClipboard();
-    }
-
-    /** Copie tout le document au presse-papiers du système. */
-    public void copyAllText() {
-        editCommands.copyAllText();
     }
 
     /** Insère le candidat de complétion (le préfixe tapé se remplace). */
@@ -6161,7 +5002,7 @@ public final class EditorView extends View {
         // bouge pas, mais la carte qui re-naîtrait couvrirait la barre
         // et prendrait le doigt — le clavier délégué lui interdit la
         // re-naissance tant que la barre vit
-        if (openCard() != null) {
+        if (serverMenus.openCard() != null) {
             completionCard.set(List.of(), "");
             suggestionWordStart = -1;
             return;
@@ -6346,174 +5187,8 @@ public final class EditorView extends View {
         return overflowCard;
     }
 
-    /**
-     * La documentation rapide du mot sélectionné : la popup d'info
-     * y répond (le fournisseur de l'hôte d'abord, l'index local
-     * sinon) — le « i » de la barre de sélection.
-     */
-    public void showSelectionDocs() {
-        if (!hasSelection()) {
-            return;
-        }
-        int start = selectionStart();
-        int end = selectionEnd();
-        // LE SYMBOLE DE LA SÉLECTION (le défaut du terrain : une
-        // sélection large — plusieurs lignes, ou le document entier
-        // après « Tout sélectionner » — partait TELLE QUELLE comme mot
-        // questionné : le titre devenait tout le texte, la question
-        // au serveur aussi). Une sélection courte d'une ligne reste le
-        // mot demandé ; sinon le premier identifiant de la sélection
-        // porte la question.
-        boolean oneLine = buffer.lineOfOffset(start)
-                == buffer.lineOfOffset(Math.max(start, end - 1));
-        if (!oneLine || end - start > INFO_SELECTION_MAX) {
-            int from = start;
-            while (from < end
-                    && !CaretAndViewport.isWordChar(buffer.charAt(from))) {
-                from++;
-            }
-            int to = from;
-            while (to < end && to - from < INFO_SELECTION_MAX
-                    && CaretAndViewport.isWordChar(buffer.charAt(to))) {
-                to++;
-            }
-            if (to == from) {
-                return;
-            }
-            start = from;
-            end = to;
-        }
-        int line = buffer.lineOfOffset(start);
-        showSymbolInfo(start, end, line, start - buffer.getLineStart(line));
-    }
-
     /** La longueur au-delà de laquelle une sélection n'est plus « un mot » pour la documentation. */
-    private static final int INFO_SELECTION_MAX = 80;
-
-    /** Une rangée de navigation du code, si le serveur sait résoudre la cible. */
-    private void addCodeTarget(List<OverflowCard.Row> rows, CodeTarget target,
-            String label, QuickActionCard.Glyph glyph) {
-        if (codeNavigator.available(target)) {
-            final CodeNavigator navigator = codeNavigator;
-            rows.add(new OverflowCard.Row(label,
-                    () -> navigator.navigate(target), glyph));
-        }
-    }
-
-    /**
-     * Ouvre la carte de débordement de la barre : les actions
-     * repliées en ÉTAGES — la navigation (aller à la ligne, rechercher),
-     * l'édition (commenter, casse, dupliquer, supprimer la ligne), le
-     * presse-papiers (couper, tout sélectionner, quitter la sélection),
-     * l'historique local de la sélection (une sélection vit), l'hôte
-     * (ses actions que la pilule ne portait pas). Les étages naissent
-     * du contexte : le langage sans commentaire de ligne n'y offre pas
-     * le sien, l'étage hôte ne vit que de ses actions. La puce la
-     * referme (le menu se rabat) ; le choix d'une rangée la referme
-     * AVANT d'exécuter ; elle ne survit jamais à sa barre (la
-     * sélection morte la ferme).
-     */
-    public void showOverflowMenu() {
-        if (overflowCard.isShown()) {
-            popups.dismiss(overflowCard);
-            invalidate();
-            return;
-        }
-        List<OverflowCard.Section> families = new ArrayList<>();
-        List<OverflowCard.Row> navigation = new ArrayList<>();
-        navigation.add(new OverflowCard.Row(popupStrings.gotoLineRow(),
-                this::toggleGotoPopup, QuickActionCard.Glyph.GOTO));
-        navigation.add(new OverflowCard.Row(popupStrings.searchRow(),
-                this::toggleSearchPopup, QuickActionCard.Glyph.SEARCH));
-        // LES USAGES du symbole au curseur (la leçon de la référence :
-        // son menu y porte Find Usages — la carte liste chaque
-        // occurrence, le choix y navigue)
-        if (!wordAtCaret().isEmpty()) {
-            navigation.add(new OverflowCard.Row(
-                    popupStrings.usagesRow(wordAtCaret()),
-                    this::showUsagesPopup, QuickActionCard.Glyph.QUOTES));
-        }
-        // LA NAVIGATION DU SERVEUR (définition, aperçu, déclaration,
-        // implémentation, type) : seules les cibles que le serveur
-        // branché sait résoudre se proposent, au symbole sous le curseur
-        if (codeNavigator != null && !wordAtCaret().isEmpty()) {
-            addCodeTarget(navigation, CodeTarget.DEFINITION,
-                    popupStrings.definitionRow(), QuickActionCard.Glyph.GOTO);
-            addCodeTarget(navigation, CodeTarget.DEFINITION_PREVIEW,
-                    popupStrings.definitionPreviewRow(), QuickActionCard.Glyph.EYE);
-            addCodeTarget(navigation, CodeTarget.DECLARATION,
-                    popupStrings.declarationRow(), QuickActionCard.Glyph.GOTO);
-            addCodeTarget(navigation, CodeTarget.IMPLEMENTATION,
-                    popupStrings.implementationRow(), QuickActionCard.Glyph.GOTO);
-            addCodeTarget(navigation, CodeTarget.TYPE_DEFINITION,
-                    popupStrings.typeDefinitionRow(), QuickActionCard.Glyph.GOTO);
-        }
-        // LA LISTE DES PROBLÈMES (la liste des problèmes) : les diagnostics du document
-        // y parcourent (le choix y navigue)
-        if (!problemsOfDocument().isEmpty()) {
-            navigation.add(new OverflowCard.Row(popupStrings.problemsRow(),
-                    this::showProblemsPopup, QuickActionCard.Glyph.PROBLEM));
-        }
-        // L'ALLER AU SYMBOLE / FICHIER (l'aller au symbole du rapport) : le
-        // fournisseur vivant seul y propose (la façade du serveur y
-        // rend les symboles de l'espace de travail, l'hôte ses
-        // fichiers)
-        if (gotoProvider != null) {
-            navigation.add(new OverflowCard.Row(popupStrings.gotoSymbolRow(),
-                    () -> showGotoPopup(gotoProvider.get()),
-                    QuickActionCard.Glyph.TREE));
-        }
-        // LES FICHIERS RÉCENTS (les fichiers récents du rapport) : la
-        // mémoire vivante seule y propose (les fichiers et les
-        // emplacements d'avant)
-        if (!recentFiles.isEmpty()) {
-            navigation.add(new OverflowCard.Row(popupStrings.recentFilesRow(),
-                    this::showRecentFilesPopup, QuickActionCard.Glyph.SNIPPET));
-        }
-        families.add(new OverflowCard.Section(popupStrings.navigation(),
-                navigation));
-        // LE REGISTRE DES ACTIONS D'ÉDITION (R-A) : la MÊME
-        // définition que la carte d'actions rapides — l'étage se
-        // construit tel quel (la disponibilité y vit au registre)
-        List<OverflowCard.Row> edition = new ArrayList<>();
-        for (ActionRegistry.Action action : editActions.live()) {
-            edition.add(new OverflowCard.Row(action.label(), action::run,
-                    action.glyph()));
-        }
-        families.add(new OverflowCard.Section(popupStrings.edition(), edition));
-        // LE PRESSE-PAPIERS et SON HISTORIQUE (l'historique du presse-papiers — les dernières
-        // copies s'y reprennent, le collage d'avant renaît au
-        // doigt : la copie posée l'y propose)
-        List<OverflowCard.Row> papiers = new ArrayList<>();
-        papiers.add(new OverflowCard.Row(popupStrings.cutRow(),
-                this::cutSelection, QuickActionCard.Glyph.CUT));
-        papiers.add(new OverflowCard.Row(popupStrings.selectAllRow(),
-                this::selectAll, QuickActionCard.Glyph.SELECT_ALL));
-        papiers.add(new OverflowCard.Row(popupStrings.quitSelectionRow(),
-                this::clearSelection, QuickActionCard.Glyph.CLOSE));
-        if (!clipboardHistory.isEmpty()) {
-            papiers.add(new OverflowCard.Row(popupStrings.clipboardHistoryRow(),
-                    this::showClipboardHistoryPopup,
-                    QuickActionCard.Glyph.CLIPBOARD));
-        }
-        families.add(new OverflowCard.Section(popupStrings.clipboardFamily(),
-                papiers));
-        if (hasSelection()) {
-            families.add(new OverflowCard.Section(popupStrings.historyFamily(),
-                    List.of(new OverflowCard.Row(popupStrings.selectionHistoryRow(),
-                            this::showHistoryPopup,
-                            QuickActionCard.Glyph.HISTORY))));
-        }
-        List<OverflowCard.Row> hosts = new ArrayList<>();
-        for (SelectionBar.HostAction action : selectionBar.hostOverflowActions()) {
-            hosts.add(new OverflowCard.Row(action.label(), action.action()));
-        }
-        if (!hosts.isEmpty()) {
-            families.add(new OverflowCard.Section(popupStrings.hostFamily(), hosts));
-        }
-        overflowCard.openSections(families);
-        invalidate();
-    }
+    static final int INFO_SELECTION_MAX = 80;
 
     /**
      * La barre de sélection vit-elle à cette trame ? Une sélection
@@ -6525,20 +5200,6 @@ public final class EditorView extends View {
     private boolean selectionBarAlive() {
         return hasSelection() && !touch.isHandleDragging()
                 && !touch.isTextDragging() && !touch.isDragging();
-    }
-
-    /**
-     * Les problèmes du document (la liste des problèmes) : le débordement y lit sa
-     * disponibilité (la liste ne s'y propose qu'à un document qui
-     * porte des problèmes).
-     */
-    private List<DiagnosticCard.Entry> problemsOfDocument() {
-        List<DiagnosticCard.Entry> found = new ArrayList<>();
-        int lastLine = buffer.getLineCount() - 1;
-        for (int line = 0; line <= lastLine; line++) {
-            found.addAll(diagnosticsOfLine(line));
-        }
-        return found;
     }
 
     private void updateSelectionBar() {
@@ -6559,7 +5220,7 @@ public final class EditorView extends View {
             selectionBar.hide();
             return;
         }
-        selectionBar.show(clipboardHasText(), hostSelectionActions);
+        selectionBar.show(serverMenus.clipboardHasText(), hostSelectionActions);
     }
 
     /**
@@ -6605,114 +5266,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * La sélection passe en MAJUSCULES — une unité d'annulation, un
-     * geste pour l'historique. Sans sélection vivante, rien ne se
-     * paye.
-     */
-    public void uppercaseSelection() {
-        if (!hasSelection()) {
-            return;
-        }
-        pendingEditLabel = "casse";
-        editCommands.applyEdit(selectionStart(), selectionEnd(),
-                selectedText().toString().toUpperCase(java.util.Locale.ROOT));
-    }
-
-    /**
-     * La sélection passe en minuscules — une unité d'annulation, un
-     * geste pour l'historique.
-     */
-    public void lowercaseSelection() {
-        if (!hasSelection()) {
-            return;
-        }
-        pendingEditLabel = "casse";
-        editCommands.applyEdit(selectionStart(), selectionEnd(),
-                selectedText().toString().toLowerCase(java.util.Locale.ROOT));
-    }
-
-    /**
-     * Duplique la ligne (celle de la sélection, celle du curseur
-     * sinon) : sa copie se pose dessous, le curseur y descend — une
-     * unité d'annulation, un geste pour l'historique.
-     */
-    public void duplicateLine() {
-        if (buffer.getLineCount() == 0) {
-            return;
-        }
-        int line = buffer.lineOfOffset(Math.min(selectionStart(), buffer.length()));
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        String carried = buffer.getText(lineStart, lineEnd).toString();
-        pendingEditLabel = "duplication";
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            transaction.replace(lineEnd, lineEnd, "\n" + carried);
-        }
-        caretViewport.caretTo(lineEnd + 1 + carried.length());
-        invalidate();
-    }
-
-    /**
-     * Supprime les lignes de la sélection (celle du curseur sinon) —
-     * le saut de fin compris, une unité d'annulation, un geste pour
-     * l'historique. La dernière ligne du document garde son saut
-     * d'avant : le tampon demeure cohérent.
-     */
-    public void deleteLines() {
-        int lineCount = buffer.getLineCount();
-        if (lineCount == 0) {
-            return;
-        }
-        int from = buffer.lineOfOffset(Math.min(selectionStart(), buffer.length()));
-        int to = Math.min(buffer.lineOfOffset(
-                Math.max(selectionEnd(), selection.caret())), lineCount - 1);
-        int start = buffer.getLineStart(from);
-        int end = to + 1 < lineCount
-                ? buffer.getLineStart(to + 1) : buffer.length();
-        if (end <= start) {
-            return;
-        }
-        pendingEditLabel = "suppression de ligne";
-        try (TextTransaction transaction = undoStack.newTransaction()) {
-            transaction.replace(start, end, "");
-        }
-        caretViewport.clampCaret();
-        invalidate();
-    }
-
-    /**
-     * L'historique local du document (le harnais le lit, l'hôte peut
-     * le vider à l'ouverture d'un autre fichier).
-     *
-     * @return l'historique local, jamais null
-     */
-    public LocalHistory localHistory() {
-        return localHistory;
-    }
-
-    /**
-     * La carte de l'historique local (le harnais la lit).
-     *
-     * @return la carte, jamais null
-     */
-    public HistoryCard historyCard() {
-        return historyCard;
-    }
-
-    /**
-     * Ouvre la carte de l'historique local de la sélection (la ligne
-     * du curseur sans sélection) : les traces qui touchent la plage, du
-     * dernier au premier — l'histoire d'une partie du code.
-     */
-    public void showHistoryPopup() {
-        int from = buffer.lineOfOffset(Math.min(selectionStart(), buffer.length()));
-        int to = buffer.lineOfOffset(Math.max(selectionEnd(), selection.caret()));
-        to = Math.min(to, buffer.getLineCount() - 1);
-        historyCard.open(localHistory.between(from, to), from + 1, to + 1);
-        invalidate();
-    }
-
-    /**
      * LE FOURNISSEUR D'USAGES de l'hôte (R-C du rapport des popups) :
      * un serveur de langage y voit l'espace de travail entier — les
      * références SÉMANTIQUES (la déclaration, les lectures, les
@@ -6751,692 +5304,11 @@ public final class EditorView extends View {
         void answer(List<UsageCard.Usage> usages);
     }
 
-    /**
-     * Branche le fournisseur d'usages (null débranche : la recherche
-     * du document reprend la carte entière).
-     *
-     * @param provider le fournisseur, ou null
-     */
-    public void setUsageProvider(UsageProvider provider) {
-        usageProvider = provider;
-    }
-
-    private UsageProvider usageProvider;
-
-    /**
-     * Ouvre la carte des USAGES du symbole au curseur — LA COMMANDE
-     * UNIQUE (R-C du rapport des popups : deux moteurs y vivaient,
-     * deux résultats pour la MÊME intention — la recherche du document
-     * ouvrait la carte, le serveur sautait à la première occurrence).
-     * La carte vit immédiate aux occurrences du document (le REPLI —
-     * synchrone et local) ; le fournisseur de l'hôte (les références
-     * sémantiques du serveur) remplace la liste à son arrivée. Chaque
-     * rangée y fait sauter le curseur. Sans symbole au curseur, la
-     * carte ne s'ouvre pas.
-     */
-    public void showUsagesPopup() {
-        String symbol = wordAtCaret();
-        if (symbol.isEmpty()) {
-            return;
-        }
-        int caret = Math.min(selection.caret(), buffer.length());
-        // LA POSITION DU SYMBOLE, À SON DÉBUT (le long-clic place le
-        // curseur à la FIN du mot sélectionné : une colonne hors du
-        // jeton faisait répondre « aucune occurrence » au serveur —
-        // la même leçon que l'aller-à la définition)
-        int symbolOffset = symbolOffsetAtCaret();
-        int line = buffer.lineOfOffset(symbolOffset);
-        // LE REPLI D'ABORD (la carte vit immédiate — la recherche du
-        // document est locale et synchrone) ; le fournisseur répondra
-        // s'il sait : sa réponse REMPLACE la liste (la présentation ne
-        // change JAMAIS : la carte des usages, toujours)
-        usageCard.open(symbol, localUsages(symbol, caret));
-        // L'EXCLUSION MUTUELLE : la carte des usages devient LA carte
-        // flottante active — toute autre carte flottante ou à champ
-        // vivante se range
-        popups.shown(usageCard);
-        invalidate();
-        if (usageProvider != null) {
-            usageProvider.usagesFor(symbol, line,
-                    symbolOffset - buffer.getLineStart(line),
-                    usages -> post(() -> {
-                        if (usages != null && !usages.isEmpty()) {
-                            usageCard.open(symbol, usages);
-                            invalidate();
-                        }
-                    }));
-        }
-    }
-
-    /**
-     * Les usages LOCAUX d'un symbole : le document dit ses occurrences
-     * du mot (une fenêtre du tampon, jamais tout le document), chaque
-     * rangée porte son extrait (B7) et sa navigation.
-     */
-    private List<UsageCard.Usage> localUsages(String symbol, int caret) {
-        return diagnosticController.localUsages(symbol, caret);
-    }
-
-    /** La carte des usages (le harnais la lit). */
-    public UsageCard usageCard() {
-        return usageCard;
-    }
-
-    /**
-     * La carte du CHOIX DE CIBLES (le choix de cibles du rapport des popups —
-     * l'aller-à à plusieurs résultats) : le serveur y renvoie
-     * PLUSIEURS places (des surcharges, des implémentations, des
-     * interfaces) — une rangée par cible, l'extrait s'y lit, le choix
-     * y navigue. Le défaut d'avant (D-P3) : l'aller-à SAUTAIT à la
-     * première cible, aveugle aux autres.
-     *
-     * @param what  la chose cherchée (« Définitions de « x » »)
-     * @param found les cibles, jamais null
-     */
-    public void showTargetPopup(String what, List<TargetCard.Target> found) {
-        if (found == null || found.isEmpty()) {
-            return;
-        }
-        if (targetCard == null) {
-            targetCard = new TargetCard(dp(1));
-            popupRegistry.registerLazy(targetCard::setStyle, targetCard::setStrings);
-            targetCard.bind(this);
-            popups.register(targetCard, PopupHost.Role.FLOATING,
-                    targetCard::close, targetCard::isShown);
-        }
-        targetCard.setStyle(popupStyle);
-        targetCard.open(what, found);
-        popups.shown(targetCard);
-        invalidate();
-    }
-
-    /** La carte du choix de cibles, null si jamais ouverte (le harnais la lit). */
-    public TargetCard targetCard() {
-        return targetCard;
-    }
-
-    /**
-     * La LISTE DES PROBLÈMES du document (la liste des problèmes du rapport des
-     * popups — la fenêtre Problems de l'atelier) : chaque diagnostic
-     * du document y vit en rangée — les familles se groupent (les
-     * erreurs d'abord), le choix d'une rangée y fait sauter le
-     * curseur. La liste vide ne l'ouvre pas (le document propre se
-     * dit à l'invite de commande).
-     */
-    public void showProblemsPopup() {
-        List<ProblemsCard.Problem> found = new ArrayList<>();
-        int lastLine = buffer.getLineCount() - 1;
-        for (int line = 0; line <= lastLine; line++) {
-            for (DiagnosticCard.Entry entry : diagnosticsOfLine(line)) {
-                final int problemLine = line;
-                found.add(new ProblemsCard.Problem(entry.severity(),
-                        entry.message(), line,
-                        () -> caretViewport.caretTo(buffer.getLineStart(
-                                Math.min(problemLine, buffer.getLineCount() - 1)))));
-            }
-        }
-        if (found.isEmpty()) {
-            return;
-        }
-        if (problemsCard == null) {
-            problemsCard = new ProblemsCard(dp(1));
-            popupRegistry.registerLazy(problemsCard::setStyle, problemsCard::setStrings);
-            problemsCard.bind(this);
-            popups.register(problemsCard, PopupHost.Role.FLOATING,
-                    problemsCard::close, problemsCard::isShown);
-        }
-        problemsCard.setStyle(popupStyle);
-        problemsCard.open(found);
-        popups.shown(problemsCard);
-        invalidate();
-    }
+    UsageProvider usageProvider;
 
     /** La carte de la liste des problèmes, null si jamais ouverte (le harnais la lit). */
     public ProblemsCard problemsCard() {
         return problemsCard;
-    }
-
-    /**
-     * L'HISTORIQUE DU PRESSE-PAPIERS (l'historique du presse-papiers du rapport des popups —
-     * « Coller depuis l'historique ») : les dernières copies de
-     * l'éditeur y vivent en rangée (l'aperçu tronqué, l'ancienneté à
-     * droite), le choix d'une rangée y COLLE le texte au caret. La
-     * mémoire vide n'ouvre rien.
-     */
-    public void showClipboardHistoryPopup() {
-        if (clipboardHistory.isEmpty()) {
-            return;
-        }
-        if (clipboardCard == null) {
-            clipboardCard = new ClipboardCard(dp(1));
-            popupRegistry.registerLazy(clipboardCard::setStyle, clipboardCard::setStrings);
-            popups.register(clipboardCard, PopupHost.Role.FLOATING,
-                    clipboardCard::close, clipboardCard::isShown);
-        }
-        clipboardCard.setStyle(popupStyle);
-        clipboardCard.open(clipboardHistory.entries(),
-                android.os.SystemClock.uptimeMillis());
-        popups.shown(clipboardCard);
-        invalidate();
-    }
-
-    /** La carte de l'historique du presse-papiers, null si jamais ouverte. */
-    public ClipboardCard clipboardCard() {
-        return clipboardCard;
-    }
-
-    /** La mémoire des copies (le harnais la lit). */
-    public ClipboardHistory clipboardHistory() {
-        return clipboardHistory;
-    }
-
-    /**
-     * La STRUCTURE DU FICHIER (la structure du fichier du rapport des popups — la table
-     * des matières) : chaque symbole du document y vit en rangée —
-     * l'icône de sa nature (les glyphes partagés de la complétion),
-     * son nom, sa ligne — le symbole courant s'y détache (le gras :
-     * la structure se lit depuis le curseur). LE FILTRE s'y vit à
-     * la frappe : la carte reçoit le clavier (elle ne prend jamais
-     * le focus), les lettres tapées y resserrent la liste — le
-     * tampon ne bouge pas.
-     *
-     * <p>Elle REMPLACE le détournement d'avant (R-D du rapport : la
-     * table vivait dans la carte d'actions rapides — « nom · ligne
-     * N » sans icône ni filtre, mêlée aux actions).</p>
-     *
-     * @param symbols les symboles (les natures à l'échelle de la
-     *                complétion), jamais null
-     */
-    public void showStructurePopup(List<StructureCard.Symbol> symbols) {
-        if (symbols == null || symbols.isEmpty()) {
-            return;
-        }
-        if (structureCard == null) {
-            structureCard = new StructureCard(dp(1));
-            popupRegistry.registerLazy(structureCard::setStyle, structureCard::setStrings);
-            structureCard.bind(this);
-            popups.register(structureCard, PopupHost.Role.KEYBOARD,
-                    structureCard::close, structureCard::isShown);
-        }
-        structureCard.setStyle(popupStyle);
-        structureCard.open(symbols);
-        popups.shown(structureCard);
-        invalidate();
-    }
-
-    /** La carte de structure, null si jamais ouverte (le harnais la lit). */
-    public StructureCard structureCard() {
-        return structureCard;
-    }
-
-    /**
-     * LA BULLE DE LA SUGGESTION D'IMPORT (la suggestion d'import du
-     * rapport des popups — la bulle « Importer x.y.Z ? ») : les correctifs
-     * du serveur d'import s'y surfacent (le genre du protocole y
-     * distingue : {@code quickfix.import}) — la bulle vit AU-DESSUS
-     * DU MOT, compacte (un candidat : le choix le pose ; plusieurs :
-     * elle s'ouvre en liste). La liste vide n'ouvre rien.
-     *
-     * @param word        le mot non résolu, jamais null
-     * @param candidates  les candidats d'import, jamais null
-     */
-    public void showImportPopup(String word,
-            List<ImportBubbleCard.Import> candidates) {
-        if (candidates == null || candidates.isEmpty()) {
-            return;
-        }
-        if (importBubbleCard == null) {
-            importBubbleCard = new ImportBubbleCard(dp(1));
-            popupRegistry.registerLazy(importBubbleCard::setStyle, importBubbleCard::setStrings);
-            importBubbleCard.bind(this);
-            popups.register(importBubbleCard, PopupHost.Role.FLOATING,
-                    importBubbleCard::close, importBubbleCard::isShown);
-        }
-        importBubbleCard.setStyle(popupStyle);
-        importBubbleCard.open(word, candidates);
-        popups.shown(importBubbleCard);
-        invalidate();
-    }
-
-    /** La bulle de l'import, null si jamais ouverte (le harnais la lit). */
-    public ImportBubbleCard importBubbleCard() {
-        return importBubbleCard;
-    }
-
-    /**
-     * LA DÉFINITION EN APERÇU (la définition en aperçu du rapport des popups —
-     * lire la déclaration sans quitter la position) : l'en-tête
-     * dit le fichier et la ligne, le corps porte les lignes de la
-     * déclaration, le pied porte le bouton « Ouvrir » (le saut y
-     * part). Null n'ouvre rien.
-     *
-     * @param definition la définition à montrer, null pour rien
-     */
-    public void showDefinitionPreview(PreviewCard.Preview definition) {
-        if (definition == null) {
-            return;
-        }
-        if (previewCard == null) {
-            previewCard = new PreviewCard(dp(1));
-            popupRegistry.registerLazy(previewCard::setStyle, previewCard::setStrings);
-            previewCard.bind(this);
-            popups.register(previewCard, PopupHost.Role.FLOATING,
-                    previewCard::close, previewCard::isShown);
-        }
-        previewCard.setStyle(popupStyle);
-        previewCard.open(definition);
-        popups.shown(previewCard);
-        invalidate();
-    }
-
-    /** La carte de l'aperçu de définition, null si jamais ouverte. */
-    public PreviewCard previewCard() {
-        return previewCard;
-    }
-
-    /**
-     * LE FOURNISSEUR DE L'ALLER AU SYMBOLE (l'aller au symbole du
-     * rapport des popups) : la façade du serveur y rend ses rangées ({@code
-     * workspace/symbol}), l'hôte y rend ses fichiers — le
-     * débordement n'y propose l'aller qu'à un fournisseur vivant.
-     *
-     * @param provider le fournisseur des rangées, null pour le ranger
-     */
-    public void setGotoProvider(
-            java.util.function.Supplier<List<GotoCard.GotoRow>> provider) {
-        gotoProvider = provider;
-    }
-
-    /**
-     * L'ALLER AU SYMBOLE / FICHIER (l'aller au symbole du rapport des
-     * popups) : la carte vit du FILTRE À LA FRAPPE (elle reçoit le
-     * clavier — elle ne prend jamais le focus, le tampon ne bouge
-     * pas), les rangées viennent des DEUX sources (les symboles de
-     * l'espace de travail, les fichiers de l'hôte), le choix y
-     * navigue. La liste vide n'ouvre rien.
-     *
-     * @param rows les rangées, jamais null
-     */
-    public void showGotoPopup(List<GotoCard.GotoRow> rows) {
-        if (rows == null || rows.isEmpty()) {
-            return;
-        }
-        if (gotoCard == null) {
-            gotoCard = new GotoCard(dp(1));
-            popupRegistry.registerLazy(gotoCard::setStyle, gotoCard::setStrings);
-            gotoCard.bind(this);
-            popups.register(gotoCard, PopupHost.Role.KEYBOARD,
-                    gotoCard::close, gotoCard::isShown);
-        }
-        gotoCard.setStyle(popupStyle);
-        gotoCard.open(rows);
-        popups.shown(gotoCard);
-        invalidate();
-    }
-
-    /** La carte de l'aller au symbole, null si jamais ouverte. */
-    public GotoCard gotoCard() {
-        return gotoCard;
-    }
-
-    /**
-     * LES FICHIERS RÉCENTS (les fichiers récents du rapport des popups) :
-     * la mémoire vit chez la vue (l'hôte y pose ses documents, la
-     * façade y suit les navigations), la carte y liste — les
-     * fichiers d'abord, les emplacements ensuite (leur extrait s'y
-     * lit), le choix y revient. La mémoire vide n'ouvre rien.
-     */
-    public void showRecentFilesPopup() {
-        if (recentFiles.isEmpty()) {
-            return;
-        }
-        if (recentCard == null) {
-            recentCard = new RecentCard(dp(1));
-            popupRegistry.registerLazy(recentCard::setStyle, recentCard::setStrings);
-            recentCard.bind(this);
-            popups.register(recentCard, PopupHost.Role.FLOATING,
-                    recentCard::close, recentCard::isShown);
-        }
-        recentCard.setStyle(popupStyle);
-        recentCard.open(recentFiles, android.os.SystemClock.uptimeMillis());
-        popups.shown(recentCard);
-        invalidate();
-    }
-
-    /** La carte des fichiers récents, null si jamais ouverte. */
-    public RecentCard recentCard() {
-        return recentCard;
-    }
-
-    /** LA MÉMOIRE DES RÉCENTS (le harnais la lit — l'hôte y pose). */
-    public RecentFiles recentFiles() {
-        return recentFiles;
-    }
-
-    /**
-     * L'APERÇU DU RENOMMAGE (l'aperçu du renommage du rapport des
-     * popups) : chaque occurrence vit en rangée (sa place, son
-     * extrait), la case à cocher la retient ou l'ôte, le bouton «
-     * Appliquer » POSE les remplacements retenus (UNE unité
-     * d'annulation). La liste vide n'ouvre rien.
-     *
-     * @param title       le titre (« Renommer « x » en « y » »)
-     * @param occurrences les occurrences du renommage, jamais null
-     */
-    public void showRenamePreview(String title,
-            List<RenamePreviewCard.Occurrence> occurrences) {
-        if (occurrences == null || occurrences.isEmpty()) {
-            return;
-        }
-        if (renamePreviewCard == null) {
-            renamePreviewCard = new RenamePreviewCard(dp(1));
-            popupRegistry.registerLazy(renamePreviewCard::setStyle, renamePreviewCard::setStrings);
-            renamePreviewCard.bind(this, retained -> {
-                // les remplacements retenus se posent EN UNE unité
-                // d'annulation (la leçon du protocole : le renommage
-                // entier se défait d'un geste)
-                List<jo.pigma.lsp.LspTextEdit> edits = new ArrayList<>();
-                for (RenamePreviewCard.Occurrence occurrence : retained) {
-                    if (occurrence != null && occurrence.edits() != null) {
-                        edits.addAll(occurrence.edits());
-                    }
-                }
-                applyTextEdits(edits);
-            });
-            popups.register(renamePreviewCard, PopupHost.Role.FLOATING,
-                    renamePreviewCard::close, renamePreviewCard::isShown);
-        }
-        renamePreviewCard.setStyle(popupStyle);
-        renamePreviewCard.open(title, occurrences);
-        popups.shown(renamePreviewCard);
-        invalidate();
-    }
-
-    /** La carte de l'aperçu du renommage, null si jamais ouverte. */
-    public RenamePreviewCard renamePreviewCard() {
-        return renamePreviewCard;
-    }
-
-    /**
-     * L'ENTOUREMENT (l'entourer de du rapport des popups) : la SÉLECTION
-     * s'entoure d'un patron — les PAIRES de signes (parenthèses,
-     * accolades, crochets, guillemets) et les BLOCS du langage
-     * courant (la vue sait son langage). Sans sélection : rien (le
-     * rapport : « sélection de lignes »).
-     */
-    public void showSurroundPopup() {
-        if (!hasSelection()) {
-            return;
-        }
-        if (surroundCard == null) {
-            surroundCard = new SurroundCard(dp(1));
-            popupRegistry.registerLazy(surroundCard::setStyle, surroundCard::setStrings);
-            surroundCard.bind(this);
-            popups.register(surroundCard, PopupHost.Role.FLOATING,
-                    surroundCard::close, surroundCard::isShown);
-        }
-        surroundCard.setStyle(popupStyle);
-        surroundCard.open(editCommands.surroundChoices());
-        popups.shown(surroundCard);
-        invalidate();
-    }
-
-    /** La carte de l'entourage, null si jamais ouverte. */
-    public SurroundCard surroundCard() {
-        return surroundCard;
-    }
-
-    /**
-     * LES EXTRAITS (les extraits du rapport des popups — les « live
-     * templates ») : la carte liste le registre (l'abréviation, l'
-     * aperçu), le choix INSCRIT le squelette au caret et POSE LE CHAMP
-     * sélectionné. Le registre vide n'ouvre rien.
-     */
-    public void showSnippetsPopup() {
-        if (snippetRegistry.snippets().isEmpty()) {
-            return;
-        }
-        if (snippetCard == null) {
-            snippetCard = new SnippetCard(dp(1));
-            popupRegistry.registerLazy(snippetCard::setStyle, snippetCard::setStrings);
-            snippetCard.bind(this, this::insertSnippet);
-            popups.register(snippetCard, PopupHost.Role.FLOATING,
-                    snippetCard::close, snippetCard::isShown);
-        }
-        snippetCard.setStyle(popupStyle);
-        snippetCard.open(snippetRegistry.snippets());
-        popups.shown(snippetCard);
-        invalidate();
-    }
-
-    /** La carte des extraits, null si jamais ouverte. */
-    public SnippetCard snippetCard() {
-        return snippetCard;
-    }
-
-    /** LE REGISTRE DES EXTRAITS (l'hôte y pose ses squelettes). */
-    public SnippetRegistry snippetRegistry() {
-        return snippetRegistry;
-    }
-
-    /**
-     * Ouvre le SÉLECTEUR DE COULEUR au littéral du caret (la leçon
-     * de la référence : son picker s'ouvre sur le littéral, la teinte y
-     * vit sous le doigt, l'application remplace le littéral EN
-     * PLACE — sa largeur en chiffres tient) : #RGB, #RGBA, #RRGGBB
-     * ou #RRGGBBAA se lit au caret, le pick repose la couleur au
-     * même format. Sans littéral au caret : la carte ne s'ouvre pas.
-     */
-    public void openColorPickerAtCaret() {
-        int caret = Math.min(selection.caret(), buffer.length());
-        int line = buffer.lineOfOffset(caret);
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        // les bornes du littéral : le dièse étendu, les chiffres
-        // hexadécimaux qui le suivent
-        int start = caret;
-        while (start > lineStart && isHexDigit(buffer.charAt(start - 1))) {
-            start--;
-        }
-        if (start > lineStart && buffer.charAt(start - 1) == '#') {
-            start--;
-        }
-        int end = caret;
-        while (end < lineEnd && isHexDigit(buffer.charAt(end))) {
-            end++;
-        }
-        int digits = end - start - 1;
-        if (start >= lineEnd || buffer.charAt(start) != '#'
-                || (digits != 3 && digits != 4 && digits != 6 && digits != 8)) {
-            return;
-        }
-        String literal = buffer.getText(start, end).toString();
-        int color;
-        try {
-            color = (int) Long.parseLong(
-                    literal.substring(1), 16);
-        } catch (NumberFormatException error) {
-            return;
-        }
-        final int literalStart = start;
-        final int literalEnd = end;
-        final int literalDigits = digits;
-        final long literalRevision = buffer.getRevision();
-        colorPickerCard.open(color, literalDigits, picked -> {
-            // le littéral se remplace EN PLACE (sa largeur tient : la
-            // forme courte quantifie au nibble — la leçon de la
-            // référence) — SA révision se relit : le document a pu
-            // bouger depuis l'ouverture (une annulation, une autre
-            // frappe) ; l'ancienne plage ne vaut plus rien (le
-            // harnais l'a épinglé : checkRange levait) — le littéral
-            // se RETROUVE au caret au moment d'appliquer
-            int freshStart = literalStart;
-            int freshEnd = literalEnd;
-            if (buffer.getRevision() != literalRevision) {
-                int caretNow = Math.min(selection.caret(), buffer.length());
-                int found = buffer.getText(
-                        Math.max(0, caretNow - 32), caretNow).toString().lastIndexOf('#');
-                if (found < 0) {
-                    return;
-                }
-                freshStart = Math.max(0, caretNow - 32) + found;
-                freshEnd = Math.min(buffer.length(), freshStart + 1 + literalDigits);
-                if (freshEnd - freshStart != 1 + literalDigits) {
-                    return;
-                }
-            }
-            String fresh = ColorPickerCard.format(picked, literalDigits);
-            pendingEditLabel = "couleur";
-            editCommands.applyEdit(freshStart, freshEnd, fresh);
-        });
-        // L'EXCLUSION MUTUELLE : le sélecteur devient LA carte
-        // flottante active — toute autre carte flottante ou à champ
-        // vivante se range
-        popups.shown(colorPickerCard);
-        invalidate();
-    }
-
-    /**
-     * Le doigt sur un LITTÉRAL DE COULEUR (le tap du texte y passe
-     * après le souligné du diagnostic) : le curseur s'y pose et le
-     * sélecteur s'ouvre — la leçon de la référence : son picker s'ouvre au
-     * littéral touché.
-     *
-     * @param offset le tap le plus proche du doigt
-     * @return vrai quand un littéral a pris le geste
-     */
-    boolean openColorPickerAtTap(int offset) {
-        int caret = Math.min(offset, buffer.length());
-        int line = buffer.lineOfOffset(caret);
-        int lineStart = buffer.getLineStart(line);
-        int lineEnd = buffer.getLineEnd(line);
-        // le littéral sous le doigt : le dièse et ses chiffres
-        int start = caret;
-        while (start > lineStart && isHexDigit(buffer.charAt(start - 1))) {
-            start--;
-        }
-        boolean onHash = start > lineStart && buffer.charAt(start - 1) == '#';
-        if (onHash) {
-            start--;
-        }
-        int end = caret;
-        while (end < lineEnd && isHexDigit(buffer.charAt(end))) {
-            end++;
-        }
-        int digits = end - start - 1;
-        if (!onHash || (digits != 3 && digits != 4 && digits != 6 && digits != 8)) {
-            return false;
-        }
-        // le curseur se pose DANS le littéral (le picker s'y ancre),
-        // le clavier ne s'y ouvre pas
-        caretViewport.caretTo(start + 1);
-        openColorPickerAtCaret();
-        return colorPickerCard.isShown();
-    }
-
-    /** Le caractère est-il un chiffre hexadécimal. */
-    private static boolean isHexDigit(char c) {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
-                || (c >= 'A' && c <= 'F');
-    }
-
-    /** La carte du sélecteur de couleur (le harnais la lit). */
-    public ColorPickerCard colorPickerCard() {
-        return colorPickerCard;
-    }
-
-    /**
-     * Restaure une version passée : la PLAGE EXACTE d'avant le geste
-     * reprend son texte d'alors (B7 — plus d'écrasement d'une autre
-     * ligne par un numéro décalé : la plage vit en décalages du
-     * document, bornée à sa longueur présente). La restauration
-     * s'enregistre à son tour (elle se défait comme elle s'est
-     * faite — une unité d'annulation).
-     *
-     * @param version la version à restaurer, jamais null
-     */
-    public void restoreHistoryVersion(LocalHistory.Version version) {
-        if (version == null) {
-            return;
-        }
-        int start = Math.min(version.start(), buffer.length());
-        int end = Math.min(version.end(), buffer.length());
-        if (end < start) {
-            end = start;
-        }
-        pendingEditLabel = "restauration";
-        editCommands.applyEdit(start, end, version.before());
-    }
-
-    /**
-     * Coupe la sélection : copie puis remplace par le vide (la barre
-     * de sélection y porte sa pastille).
-     */
-    public void cutSelection() {
-        if (!hasSelection()) {
-            return;
-        }
-        editCommands.copySelection();
-        editCommands.applyEdit(selectionStart(), selectionEnd(), "");
-    }
-
-    /** Range la sélection (le curseur seul demeure). */
-    private void clearSelection() {
-        selection.setAnchor(-1);
-        // les cartes ancrées au CARET se rangent avec la sélection
-        // qu'elles regardaient (usages, sélecteur de couleur) — le
-        // doigt qui reprend le texte ne doit pas tomber dessus ; le
-        // gestionnaire les range (l'exclusion des FLOTTANTES y vit)
-        popups.dismiss(usageCard);
-        popups.dismiss(colorPickerCard);
-        invalidate();
-    }
-
-    /** Pose le texte au presse-papiers du système, tronqué au plafond. */
-    void placeClipboard(String label, CharSequence text) {
-        Object service = getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if (!(service instanceof ClipboardManager manager)) {
-            return;
-        }
-        String bounded = text.length() > MAX_CLIPBOARD_CHARS
-                ? text.toString().substring(0, MAX_CLIPBOARD_CHARS)
-                : text.toString();
-        manager.setPrimaryClip(ClipData.newPlainText(label, bounded));
-        // la copie se pose à L'HISTORIQUE (l'historique du presse-papiers — « Coller depuis
-        // l'historique ») : la plus récente au sommet, la même chaîne
-        // consécutive ne se duplique pas, le plafond tient
-        clipboardHistory.record(bounded,
-                android.os.SystemClock.uptimeMillis());
-    }
-
-    /**
-     * Le texte du presse-papiers du système, ou null (vide, ou pas du
-     * texte).
-     */
-    String clipboardText() {
-        Object service = getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        if (!(service instanceof ClipboardManager manager)) {
-            return null;
-        }
-        ClipData clip = manager.getPrimaryClip();
-        CharSequence text = clip == null || clip.getItemCount() == 0
-                ? null : clip.getItemAt(0).getText();
-        return text == null || text.length() == 0 ? null : text.toString();
-    }
-
-    /**
-     * Le presse-papiers porte-t-il du texte ? La sonde s'amortit —
-     * la lecture traverse la frontière du système, la barre ne la
-     * paie pas à chaque trame (à la pose, aux actions de copie, et
-     * par intervalle court pendant qu'elle vit).
-     */
-    private boolean clipboardHasText() {
-        if (clipboardProbeFrame < 0
-                || odometer.frameCount() - clipboardProbeFrame > 15) {
-            clipboardProbeFrame = odometer.frameCount();
-            clipboardHasText = clipboardText() != null;
-        }
-        return clipboardHasText;
     }
 
     /**
@@ -7615,7 +5487,7 @@ public final class EditorView extends View {
 
     /** Le drapeau de l'annonce de l'assistant (sa popup porte SA
      * voix — la documentation garde la sienne). */
-    private boolean assistantAnnounced;
+    boolean assistantAnnounced;
 
     /**
      * La temporisation du fantôme (le plan B4 la veut entre 300 et
@@ -8107,61 +5979,6 @@ public final class EditorView extends View {
         }
     }
 
-    /**
-     * La popup d'info du mot sélectionné : le fournisseur de l'hôte
-     * répond le premier (un serveur de langage par exemple), l'index
-     * de symboles décrit sinon (nom, nature, ligne de déclaration),
-     * un mot ordinaire ne dit que lui-même — l'index peut être en
-     * cours de construction, la popup dit alors le mot sans la nature.
-     *
-     * <p>D-P1 (le rapport des popups) : l'ouverture N'ATTEND PLUS le
-     * fournisseur — l'attente vivait SUR le fil d'interface (jusqu'à
-     * 200 ms par question chez la façade du serveur). La question
-     * PART, la popup vit IMMÉDIATEMENT (son corps dit « … »), la
-     * réponse la REMPLACE à son arrivée ; le retour null (le serveur
-     * ne sait pas) rend la place à la description de l'index — le
-     * remplacement ne vaut qu'à la MÊME position (une réponse
-     * périmée n'évince personne).</p>
-     */
-    private void showSymbolInfo(int wordStart, int wordEnd, int line, int column) {
-        String word = buffer.getText(wordStart, wordEnd);
-        if (infoProvider != null) {
-            // la popup vit immédiate : « … » tient la place le temps
-            // du vol — le fil d'interface n'attend JAMAIS le serveur
-            showInfoPopup(word, InfoPopup.PENDING_BODY, line, column);
-            infoProvider.infoFor(line, column, word, (text, markdown) -> post(() -> {
-                if (text == null || text.isEmpty()) {
-                    // le fournisseur ne sait pas : l'index local tient
-                    // la place (à la même position seulement)
-                    replaceInfoPopup(localSymbolDescription(word), line, column);
-                } else {
-                    replaceInfoPopup(text, markdown, line, column);
-                }
-            }));
-            return;
-        }
-        showInfoPopup(word, localSymbolDescription(word), line, column);
-    }
-
-    /**
-     * La description de l'index local (le repli du survol) : la nature
-     * du symbole et sa ligne de déclaration ; un mot ordinaire ne dit
-     * que lui-même.
-     */
-    private String localSymbolDescription(String word) {
-        String description = "mot du texte";
-        if (symbolIndex != null) {
-            for (SymbolIndex.Symbol symbol : symbolIndex.symbols()) {
-                if (symbol.name().equals(word)) {
-                    description = symbol.nature() + " — déclaré ligne "
-                            + (symbol.line() + 1);
-                    break;
-                }
-            }
-        }
-        return description;
-    }
-
     /** Le début du mot qui contient l'offset (ou l'offset lui-même). */
 
     /** La fin du mot qui contient l'offset (ou l'offset lui-même). */
@@ -8272,7 +6089,7 @@ public final class EditorView extends View {
      * @return le texte, null pour vide
      */
     public String harnessClipboardText() {
-        return clipboardText();
+        return serverMenus.clipboardText();
     }
 
     /**

@@ -78,7 +78,7 @@ public final class QuickIconIT {
      */
     @Test
     public void theDistinctNaturesPaintDistinctIcons() {
-        editor.openQuickActions(List.of(
+        editor.serverMenus().openQuickActions(List.of(
                 new QuickActionCard.Entry("Un commentaire",
                         () -> { }, QuickActionCard.Glyph.COMMENT),
                 new QuickActionCard.Entry("Une loupe",
@@ -116,7 +116,7 @@ public final class QuickIconIT {
         frame();
         idle();
         frame();
-        List<QuickActionCard.Entry> actions = editor.quickActionsOfLine(2);
+        List<QuickActionCard.Entry> actions = editor.serverMenus().quickActionsOfLine(2);
         assertEqualsNature("le commentaire porte sa nature",
                 QuickActionCard.Glyph.COMMENT, actions,
                 "Commenter / décommenter");

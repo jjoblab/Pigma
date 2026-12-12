@@ -146,8 +146,8 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         this.view = view;
         this.backend = backend;
         this.context = context;
-        view.setAssistantProvider(this);
-        view.setInfoCancelAction(this::cancelFlight);
+        view.serverMenus().setAssistantProvider(this);
+        view.serverMenus().setInfoCancelAction(this::cancelFlight);
         view.setAnalysisListener(this::analysisSettled);
         view.setGhostListener(this);
         refreshEditAction();
@@ -163,14 +163,14 @@ public final class AiAssistant implements EditorView.AssistantProvider,
     public void detach() {
         killFlight();
         killGhostFlight();
-        view.setAssistantProvider(null);
-        view.setInfoCancelAction(null);
+        view.serverMenus().setAssistantProvider(null);
+        view.serverMenus().setInfoCancelAction(null);
         view.setAnalysisListener(null);
         view.setGhostListener(null);
         view.setGhostTextEnabled(false);
-        view.armInfoCancel(null);
-        view.dismissAiEditPopup();
-        view.dismissAiDiffPopup();
+        view.serverMenus().armInfoCancel(null);
+        view.serverMenus().dismissAiEditPopup();
+        view.serverMenus().dismissAiDiffPopup();
         view.dismissGhost();
         proposal = null;
         lastAsk = null;
@@ -248,7 +248,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
      * repasse.
      */
     public void refreshEditAction() {
-        String label = view.popupStrings().aiEditSelection();
+        String label = view.serverMenus().popupStrings().aiEditSelection();
         AiCapabilities capabilities = served();
         boolean wanted = capabilities != null
                 && capabilities.accepts(AiTask.EDIT_SELECTION)
@@ -280,7 +280,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 || !context.allowed(documentName, languageId)) {
             return;
         }
-        view.showAiEditPopup(this::submitInstruction);
+        view.serverMenus().showAiEditPopup(this::submitInstruction);
     }
 
     /**
@@ -315,7 +315,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 || !context.allowed(documentName, languageId)) {
             return entries;
         }
-        PopupStrings strings = view.popupStrings();
+        PopupStrings strings = view.serverMenus().popupStrings();
         if (capabilities.accepts(AiTask.EXPLAIN)) {
             entries.add(new QuickActionCard.Entry(
                     strings.aiExplain(),
@@ -365,7 +365,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 || message == null || message.isEmpty()) {
             return fixes;
         }
-        PopupStrings strings = view.popupStrings();
+        PopupStrings strings = view.serverMenus().popupStrings();
         if (capabilities.accepts(AiTask.EXPLAIN_ERROR)) {
             fixes.add(new DiagnosticCard.Fix(
                     strings.aiExplainError(), () -> start(
@@ -434,7 +434,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 documentName, languageId, buffer, caret,
                 selectionStart, selectionEnd, diagnostics,
                 enclosingBlockAt(caret));
-        PopupStrings strings = view.popupStrings();
+        PopupStrings strings = view.serverMenus().popupStrings();
         // l'ancrage de la carte : la ligne du curseur, celle du
         // diagnostic pour les tâches de l'erreur, celle de la
         // sélection pour la modification par instruction
@@ -456,7 +456,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
             // le crochet de l'hôte a refusé (le filtre d'ordinaire —
             // la politique venait d'être éprouvée) : la phrase le
             // dit, rien ne part
-            view.showAssistantPopup(strings.aiRefused(), false,
+            view.serverMenus().showAssistantPopup(strings.aiRefused(), false,
                     anchorLine, anchorColumn);
             return;
         }
@@ -468,9 +468,9 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         Flight listener = new Flight(flight, task, instruction,
                 buffer.getRevision(), anchorLine, anchorColumn);
         flying = backend.start(request, listener);
-        view.showAssistantPopup(strings.aiThinking(), false,
+        view.serverMenus().showAssistantPopup(strings.aiThinking(), false,
                 anchorLine, anchorColumn);
-        view.armInfoCancel(strings.aiCancel());
+        view.serverMenus().armInfoCancel(strings.aiCancel());
     }
 
     /**
@@ -510,8 +510,8 @@ public final class AiAssistant implements EditorView.AssistantProvider,
             return;
         }
         killFlight();
-        view.replaceInfoPopup(view.popupStrings().aiCancelled(), false,
-                view.infoPopupLine(), view.infoPopupColumn());
+        view.serverMenus().replaceInfoPopup(view.serverMenus().popupStrings().aiCancelled(), false,
+                view.serverMenus().infoPopupLine(), view.serverMenus().infoPopupColumn());
     }
 
     /**
@@ -526,7 +526,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         if (inFlight != null) {
             inFlight.cancel();
         }
-        view.armInfoCancel(null);
+        view.serverMenus().armInfoCancel(null);
     }
 
     /**
@@ -537,7 +537,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
      * @return la phrase localisée
      */
     private String phraseOf(AiError.Category category) {
-        PopupStrings strings = view.popupStrings();
+        PopupStrings strings = view.serverMenus().popupStrings();
         return switch (category) {
             case UNAVAILABLE -> strings.aiUnavailable();
             case CANCELLED -> strings.aiCancelled();
@@ -574,7 +574,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         String before = buffer.getText(boundedStart, boundedEnd).toString();
         proposal = new Proposal(task, boundedStart, boundedEnd, text,
                 revision, anchorLine, anchorColumn);
-        view.showAiDiffPreview(instruction, before, text,
+        view.serverMenus().showAiDiffPreview(instruction, before, text,
                 new AiDiffCard.Verdicts() {
                     @Override
                     public void onAccept() {
@@ -609,10 +609,10 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         if (pending == null) {
             return;
         }
-        PopupStrings strings = view.popupStrings();
+        PopupStrings strings = view.serverMenus().popupStrings();
         TextBuffer buffer = view.getBuffer();
         if (buffer.getRevision() != pending.revision()) {
-            view.showAssistantPopup(strings.aiStale(), false,
+            view.serverMenus().showAssistantPopup(strings.aiStale(), false,
                     pending.anchorLine(), pending.anchorColumn());
             return;
         }
@@ -650,7 +650,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         Set<String> fingerprints = new HashSet<>();
         int last = Math.min(toLine, view.getBuffer().getLineCount() - 1);
         for (int line = Math.max(0, fromLine); line <= last; line++) {
-            for (DiagnosticCard.Entry entry : view.diagnosticsOfLine(line)) {
+            for (DiagnosticCard.Entry entry : view.serverMenus().diagnosticsOfLine(line)) {
                 if (entry.severity() == DiagnosticCard.SEVERITY_ERROR
                         && entry.message() != null) {
                     fingerprints.add(entry.message());
@@ -689,8 +689,8 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         Set<String> after = errorFingerprints(fromLine, toLine);
         for (String fingerprint : after) {
             if (!before.contains(fingerprint)) {
-                PopupStrings strings = view.popupStrings();
-                view.showInfoPopup(strings.assistant(),
+                PopupStrings strings = view.serverMenus().popupStrings();
+                view.serverMenus().showInfoPopup(strings.assistant(),
                         strings.aiNewErrors(), fromLine, 0);
                 return;
             }
@@ -855,8 +855,8 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         Set<String> after = errorFingerprints(check.fromLine(), check.toLine());
         for (String fingerprint : after) {
             if (!check.before().contains(fingerprint)) {
-                PopupStrings strings = view.popupStrings();
-                view.showAssistantPopup(strings.aiNewErrors(), false,
+                PopupStrings strings = view.serverMenus().popupStrings();
+                view.serverMenus().showAssistantPopup(strings.aiNewErrors(), false,
                         check.fromLine(), 0);
                 return;
             }
@@ -968,8 +968,8 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                     return; // le vol est mort : la réponse se jette
                 }
                 flying = null;
-                view.armInfoCancel(null);
-                PopupStrings strings = view.popupStrings();
+                view.serverMenus().armInfoCancel(null);
+                PopupStrings strings = view.serverMenus().popupStrings();
                 if (result instanceof AiResult.Text text) {
                     if (text.markdown().isEmpty()) {
                         replace(strings.aiEmpty(), false);
@@ -987,7 +987,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                     }
                     // la réponse qui ÉCRIT se PROPOSE : l'aperçu la
                     // montre, l'acceptation seule la pose
-                    view.dismissInfoPopup();
+                    view.serverMenus().dismissInfoPopup();
                     propose(task, instruction, fix.start(), fix.end(),
                             fix.text(), revision, anchorLine, anchorColumn);
                 } else if (result instanceof AiResult.Insertion insert) {
@@ -1007,7 +1007,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                                 Math.min(declLine,
                                         view.getBuffer().getLineCount() - 1));
                     }
-                    view.dismissInfoPopup();
+                    view.serverMenus().dismissInfoPopup();
                     propose(task, instruction, at, at, insert.text(),
                             revision, anchorLine, anchorColumn);
                 }
@@ -1021,7 +1021,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                     return; // le vol est mort : l'erreur se jette
                 }
                 flying = null;
-                view.armInfoCancel(null);
+                view.serverMenus().armInfoCancel(null);
                 replace(phraseOf(error.category()), false);
             });
         }
@@ -1035,7 +1035,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
          * @param markdown le corps est-il balisé ?
          */
         private void replace(String body, boolean markdown) {
-            view.replaceInfoPopup(body, markdown,
+            view.serverMenus().replaceInfoPopup(body, markdown,
                     anchorLine, anchorColumn);
         }
     }

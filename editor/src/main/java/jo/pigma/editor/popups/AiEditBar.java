@@ -369,7 +369,7 @@ public final class AiEditBar implements KeyboardCard {
             return true;
         }
         if (target != null && target.onInstructionSubmitted(typed)) {
-            editor.dismissAiEditPopup();
+            editor.serverMenus().dismissAiEditPopup();
             return true;
         }
         return true;
@@ -387,7 +387,7 @@ public final class AiEditBar implements KeyboardCard {
 
     /** La croix range la barre. */
     public void close() {
-        editor.dismissAiEditPopup();
+        editor.serverMenus().dismissAiEditPopup();
     }
 
     /** L'abscisse posée (le harnais la lit). */

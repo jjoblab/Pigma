@@ -78,7 +78,7 @@ public final class PopupTouchIT {
         idle();
         // LA LISTE DES PROBLÈMES : le doigt réel (DOWN + 2 trames de
         // gigue + UP à +96 ms) doit JOUER la rangée visée
-        editor.showProblemsPopup();
+        editor.serverMenus().showProblemsPopup();
         frame();
         assertTrue("la liste des problèmes vit",
                 editor.problemsCard() != null && editor.problemsCard().isShown());
@@ -107,7 +107,7 @@ public final class PopupTouchIT {
         pause();
         frame();
         idle();
-        editor.showProblemsPopup();
+        editor.serverMenus().showProblemsPopup();
         frame();
         assertTrue(editor.problemsCard() != null
                 && editor.problemsCard().isShown());
@@ -141,7 +141,7 @@ public final class PopupTouchIT {
                 && editor.completionCard().isShown();
         System.out.println("complétion vivante avant la recherche : "
                 + completionShown);
-        editor.toggleSearchPopup();
+        editor.serverMenus().toggleSearchPopup();
         frame();
         idle();
         frame();
@@ -155,14 +155,14 @@ public final class PopupTouchIT {
         idle();
         frame();
         System.out.println("requête : "
-                + (editor.searchBar() == null ? "(null)"
-                        : editor.searchBar().queryText())
+                + (editor.serverMenus().searchBar() == null ? "(null)"
+                        : editor.serverMenus().searchBar().queryText())
                 + ", tampon finit par : ..."
                 + editor.getBuffer().toString().substring(
                         Math.max(0, editor.getBuffer().length() - 20)));
         assertTrue("la requête porte la frappe",
-                editor.searchBar() != null
-                        && editor.searchBar().queryText().contains("ne"));
+                editor.serverMenus().searchBar() != null
+                        && editor.serverMenus().searchBar().queryText().contains("ne"));
         assertTrue("le tampon ne prend pas la frappe",
                 editor.getBuffer().length() == original.length() + 4);
     }
@@ -177,7 +177,7 @@ public final class PopupTouchIT {
         pause();
         frame();
         idle();
-        editor.showProblemsPopup();
+        editor.serverMenus().showProblemsPopup();
         frame();
         assertTrue("la liste des problèmes vit",
                 editor.problemsCard() != null

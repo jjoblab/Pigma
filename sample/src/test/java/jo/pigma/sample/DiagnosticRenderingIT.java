@@ -192,11 +192,11 @@ public final class DiagnosticRenderingIT {
         int iconRight = (int) (card.poseX() + 34 * density);
         int rowsTop = (int) (card.poseY() + 10 * density);
         int rowsBottom = (int) (card.poseY() + card.height() - 34 * density);
-        int red = inkNear(editor.popupStyle().errorArgb(),
+        int red = inkNear(editor.serverMenus().popupStyle().errorArgb(),
                 iconLeft, iconRight, rowsTop, rowsBottom);
         assertTrue("l'icône de l'erreur vit au trait rouge ("
                 + red + " pixels)", red >= ICON_INK);
-        int amber = inkNear(editor.popupStyle().warningArgb(),
+        int amber = inkNear(editor.serverMenus().popupStyle().warningArgb(),
                 iconLeft, iconRight, rowsTop, rowsBottom);
         assertTrue("l'icône de l'avertissement vit au trait ambre ("
                 + amber + " pixels)", amber >= ICON_INK);
@@ -225,24 +225,24 @@ public final class DiagnosticRenderingIT {
         int stageBottom = fixesBottom - (int) (4 * density);
         int iconLeft = (int) (card.poseX() + 18 * density);
         int iconRight = (int) (card.poseX() + 36 * density);
-        int bulbs = inkNear(editor.popupStyle().accentArgb(),
+        int bulbs = inkNear(editor.serverMenus().popupStyle().accentArgb(),
                 iconLeft, iconRight, stageTop, stageBottom);
         assertTrue("l'ampoule des correctifs vit à la colonne fixe ("
                 + bulbs + " pixels)", bulbs >= ICON_INK);
         // LE TITTE NE DÉBORDE PAS DU MUR : rien à l'accent au-delà du
         // mur droit (l'ellipsize y coupe, jamais au-delà)
         int wall = (int) (card.poseX() + card.width());
-        int overflow = inkNear(editor.popupStyle().accentArgb(),
+        int overflow = inkNear(editor.serverMenus().popupStyle().accentArgb(),
                 wall + 2, wall + (int) (10 * density),
                 stageTop, stageBottom);
         assertTrue("le titre du correctif reste dans le cadre ("
                 + overflow + " pixels de débordement)", overflow == 0);
         // l'étage vit : deux rangées, deux ampoules — l'encre à
         // l'accent se lit à deux foyers verticaux distincts
-        int upper = inkNear(editor.popupStyle().accentArgb(),
+        int upper = inkNear(editor.serverMenus().popupStyle().accentArgb(),
                 iconLeft, iconRight, stageTop,
                 (stageTop + stageBottom) / 2);
-        int lower = inkNear(editor.popupStyle().accentArgb(),
+        int lower = inkNear(editor.serverMenus().popupStyle().accentArgb(),
                 iconLeft, iconRight, (stageTop + stageBottom) / 2,
                 stageBottom);
         assertTrue("la première rangée porte son ampoule ("
@@ -444,7 +444,7 @@ public final class DiagnosticRenderingIT {
         // des correctifs — vit autour du centre
         int cx = (int) badgeX;
         int cy = (int) badgeY;
-        int accent = inkNear(editor.popupStyle().accentArgb(),
+        int accent = inkNear(editor.serverMenus().popupStyle().accentArgb(),
                 cx - (int) (10 * density), cx + (int) (10 * density),
                 cy - (int) (10 * density), cy + (int) (10 * density));
         assertTrue("la pastille porte l'ampoule au trait à l'accent ("
@@ -453,7 +453,7 @@ public final class DiagnosticRenderingIT {
         // n'y vit plus — l'accent n'y paraît plus (le marqueur d'erreur
         // de la ligne vit à SA colonne, encre ROUGE)
         int oldColumn = (int) (editor.getPaddingLeft() - 40 * density);
-        int ghost = inkNear(editor.popupStyle().accentArgb(),
+        int ghost = inkNear(editor.serverMenus().popupStyle().accentArgb(),
                 oldColumn - (int) (8 * density),
                 oldColumn + (int) (8 * density),
                 (int) (y - 8 * density), (int) (y + 8 * density));

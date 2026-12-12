@@ -335,7 +335,7 @@ public final class GotoBar implements KeyboardCard {
 
     /** La croix range la carte. */
     public void close() {
-        editor.dismissGotoPopup();
+        editor.serverMenus().dismissGotoPopup();
     }
 
     /** L'abscisse posée (le harnais la lit). */

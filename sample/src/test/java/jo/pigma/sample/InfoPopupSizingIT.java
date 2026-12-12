@@ -93,13 +93,13 @@ public final class InfoPopupSizingIT {
     public void shortAnswerKeepsMinimumWidth() {
         // un fournisseur d'info à réponse d'UN MOT (la réponse la
         // plus courte qui soit)
-        editor.setInfoProvider((InfoPopupProvider) (line, column, word, answer) ->
+        editor.serverMenus().setInfoProvider((InfoPopupProvider) (line, column, word, answer) ->
                 answer.answer("total : int", false));
         int total = text().indexOf("total");
         editor.setSelection(total, total + 5);
-        editor.showSelectionDocs();
+        editor.serverMenus().showSelectionDocs();
         frame();
-        RectF box = editor.infoPopupBox();
+        RectF box = editor.serverMenus().infoPopupBox();
         assertTrue("la popup vit", !box.isEmpty());
         assertTrue("la réponse courte garde le plancher de largeur ("
                 + box.width() + " px, " + 280 * density + " attendus au moins)",
@@ -124,17 +124,17 @@ public final class InfoPopupSizingIT {
                     .append(" sa raison d'être dans le document.\n\n");
         }
         String body = longBody.toString();
-        editor.setInfoProvider((InfoPopupProvider) (line, column, word, answer) ->
+        editor.serverMenus().setInfoProvider((InfoPopupProvider) (line, column, word, answer) ->
                 answer.answer(body, false));
         // l'ancre au PREMIER mot de la ligne 1 (vers le haut de la vue)
         int total = text().indexOf("total");
         editor.setSelection(total, total + 5);
-        editor.showSelectionDocs();
+        editor.serverMenus().showSelectionDocs();
         // la réponse voyage par l'écouteur : le looper la livre
         org.robolectric.Shadows.shadowOf(
                 android.os.Looper.getMainLooper()).idle();
         frame();
-        RectF box = editor.infoPopupBox();
+        RectF box = editor.serverMenus().infoPopupBox();
         assertTrue("la popup vit", !box.isEmpty());
         // la place sous l'ancre : la vue moins l'ancre et sa ligne
         float anchorTop = editor.getPaddingTop() + editor.lineHeight();

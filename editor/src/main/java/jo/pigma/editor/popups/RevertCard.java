@@ -263,7 +263,7 @@ public final class RevertCard {
         if (y >= pillTop && editor != null && change != null) {
             LineChange restoring = change;
             close();
-            editor.revertChangeStretch(restoring);
+            editor.serverMenus().revertChangeStretch(restoring);
             return true;
         }
         // le corps de la carte : le doigt y lit, rien ne passe

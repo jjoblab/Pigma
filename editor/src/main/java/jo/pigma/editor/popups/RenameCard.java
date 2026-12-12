@@ -353,7 +353,7 @@ public final class RenameCard implements KeyboardCard {
             return true;
         }
         if (target != null && target.onRenameSubmitted(symbol, newName)) {
-            editor.dismissRenamePopup();
+            editor.serverMenus().dismissRenamePopup();
             return true;
         }
         feedback = "le renommage ne part pas (le serveur ne sait pas ?)";
@@ -377,7 +377,7 @@ public final class RenameCard implements KeyboardCard {
 
     /** La croix range la carte. */
     public void close() {
-        editor.dismissRenamePopup();
+        editor.serverMenus().dismissRenamePopup();
     }
 
     /** L'abscisse posée (le harnais la lit). */

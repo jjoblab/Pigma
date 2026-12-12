@@ -81,12 +81,12 @@ final class EditHost implements EditCommands.Host {
 
     @Override
     public CharSequence clipboardText() {
-        return view.clipboardText();
+        return view.serverMenus().clipboardText();
     }
 
     @Override
     public void placeClipboard(String label, CharSequence text) {
-        view.placeClipboard(label, text);
+        view.serverMenus().placeClipboard(label, text);
     }
 
     @Override

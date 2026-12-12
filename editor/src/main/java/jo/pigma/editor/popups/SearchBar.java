@@ -422,7 +422,7 @@ public final class SearchBar implements KeyboardCard {
 
     /** La croix range la carte (la recherche se range avec). */
     public void close() {
-        editor.dismissSearchPopup();
+        editor.serverMenus().dismissSearchPopup();
     }
 
     /** L'abscisse posée (le harnais la lit). */

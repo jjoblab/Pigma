@@ -203,8 +203,8 @@ public final class OpenHarness {
     private static void themeToggle() {
         begin("thème : bascule sombre sans retokenisation");
         long tokens = editor.getSyntaxDocument().tokenCount();
-        int lightInk = editor.popupStyle().textArgb();
-        int lightCard = editor.popupStyle().backgroundArgb();
+        int lightInk = editor.serverMenus().popupStyle().textArgb();
+        int lightCard = editor.serverMenus().popupStyle().backgroundArgb();
         click("Sombre");
         frame();
         check("les jetons ne changent pas à la bascule",
@@ -212,8 +212,8 @@ public final class OpenHarness {
         // les popups suivent le thème : le fond des cartes prend la
         // teinte sombre du thème, les encres s'inversent (le style
         // de l'hôte posé au départ se RECALE, il ne se remplace pas)
-        int darkInk = editor.popupStyle().textArgb();
-        int darkCard = editor.popupStyle().backgroundArgb();
+        int darkInk = editor.serverMenus().popupStyle().textArgb();
+        int darkCard = editor.serverMenus().popupStyle().backgroundArgb();
         check("l'encre des cartes s'inverse au fond sombre",
                 darkInk != lightInk && (darkInk >>> 24) == 0xFF);
         check("le fond des cartes prend la teinte sombre du thème",
@@ -229,7 +229,7 @@ public final class OpenHarness {
         check("les jetons ne changent pas au retour",
                 editor.getSyntaxDocument().tokenCount() == tokens);
         check("l'encre claire revient au fond clair",
-                editor.popupStyle().textArgb() == lightInk);
+                editor.serverMenus().popupStyle().textArgb() == lightInk);
         // les quatre palettes de plus y passent : aucune ne
         // retokenise (le rendu seul se recouvre), chacune recale ses
         // cartes à sa teinte
@@ -238,7 +238,7 @@ public final class OpenHarness {
         check("le thème solaire ne retokenise pas",
                 editor.getSyntaxDocument().tokenCount() == tokens);
         check("les cartes suivent le solaire (papier chaud)",
-                (editor.popupStyle().backgroundArgb() & 0x00FFFFFF)
+                (editor.serverMenus().popupStyle().backgroundArgb() & 0x00FFFFFF)
                         == (jo.pigma.editor.EditorThemes.SOLAR_BACKGROUND
                                 & 0x00FFFFFF));
         click("Forêt");
@@ -246,7 +246,7 @@ public final class OpenHarness {
         check("le thème forêt ne retokenise pas",
                 editor.getSyntaxDocument().tokenCount() == tokens);
         check("les cartes suivent la forêt (vert profond)",
-                (editor.popupStyle().backgroundArgb() & 0x00FFFFFF)
+                (editor.serverMenus().popupStyle().backgroundArgb() & 0x00FFFFFF)
                         == (jo.pigma.editor.EditorThemes.FOREST_BACKGROUND
                                 & 0x00FFFFFF));
         click("Océan");
@@ -815,7 +815,7 @@ public final class OpenHarness {
         begin("recherche : compter, naviguer, remplacer, tout remplacer");
         editor.toggleSearchPopup();
         frame();
-        SearchBar bar = editor.searchBar();
+        SearchBar bar = editor.serverMenus().searchBar();
         check("la carte vit DANS la fenêtre de l'éditeur (celeris : jamais de PopupWindow)",
                 bar != null && bar.isShown());
         frame();
@@ -907,12 +907,12 @@ public final class OpenHarness {
         editor.toggleSearchPopup();
         frame();
         frame();
-        float firstAnchorX = editor.searchBar().ancreX();
+        float firstAnchorX = editor.serverMenus().searchBar().ancreX();
         editor.caretTo(editor.getBuffer().getLineStart(5) + 3);
         frame();
         check("la carte suit le caret (l'ancre se repose à sa colonne)",
-                editor.searchBar().ancreX() != firstAnchorX);
-        editor.searchBar().close();
+                editor.serverMenus().searchBar().ancreX() != firstAnchorX);
+        editor.serverMenus().searchBar().close();
         detail(expected + " correspondances de « graine »");
     }
 
@@ -925,7 +925,7 @@ public final class OpenHarness {
         begin("aller à la ligne : invite, borne, touche d'action, fermeture");
         editor.toggleGotoPopup();
         frame();
-        GotoBar carte = editor.gotoBar();
+        GotoBar carte = editor.serverMenus().gotoBar();
         check("la carte aller-à vit DANS la fenêtre de l'éditeur",
                 carte != null && carte.isShown());
         frame();
@@ -1134,7 +1134,7 @@ public final class OpenHarness {
                 total > 10_000);
         editor.toggleSearchPopup();
         frame();
-        SearchBar bar = editor.searchBar();
+        SearchBar bar = editor.serverMenus().searchBar();
         // la frappe passe par le clavier de l'éditeur (la carte ne
         // prend jamais le focus)
         connection.commitText("graine", 1);
@@ -1359,10 +1359,10 @@ public final class OpenHarness {
                 + " caret=" + editor.caretOffset()
                 + " motAuCaret=" + editor.wordAtCaret());
         check("le sélecteur s'ouvre au littéral de couleur",
-                editor.colorPickerCard().isShown());
+                editor.serverMenus().colorPickerCard().isShown());
         // la palette : le tap d'une cellule applique (le littéral
         // garde sa largeur)
-        if (editor.colorPickerCard().isShown()) {
+        if (editor.serverMenus().colorPickerCard().isShown()) {
             // le PICKER vit : il lit le littéral, le formate au format
             // d'origine (la largeur tient — la leçon de la référence)
             check("le picker formate au format du littéral",
@@ -1370,9 +1370,9 @@ public final class OpenHarness {
                             0xFF3F51B5, 6).equals("#3f51b5"));
             // la carte se range à sa croix (le geste ne fuira pas au
             // scénario suivant)
-            tap(editor.colorPickerCard().poseX()
-                            + editor.colorPickerCard().width() - 16.0f * DENSITY,
-                    editor.colorPickerCard().poseY() + 12.0f * DENSITY);
+            tap(editor.serverMenus().colorPickerCard().poseX()
+                            + editor.serverMenus().colorPickerCard().width() - 16.0f * DENSITY,
+                    editor.serverMenus().colorPickerCard().poseY() + 12.0f * DENSITY);
             frame();
         }
         for (int undo = 0; undo < 2
@@ -1403,24 +1403,24 @@ public final class OpenHarness {
             frame();
             String wanted = editor.wordAtCaret();
             check("le mot au caret vit", !wanted.isEmpty());
-            editor.showOverflowMenu();
+            editor.serverMenus().showOverflowMenu();
             frame();
-            editor.showUsagesPopup();
+            editor.serverMenus().showUsagesPopup();
             frame();
             check("la carte des usages vit au symbole",
-                    editor.usageCard().isShown()
-                            && !editor.usageCard().usages().isEmpty());
+                    editor.serverMenus().usageCard().isShown()
+                            && !editor.serverMenus().usageCard().usages().isEmpty());
             // la rangée y navigue (le curseur saute à l'occurrence) —
             // la rangée VISIBLE seule (une rangée hors fenêtre se
             // saute : son centre ne se pose pas à l'écran)
-            if (editor.usageCard().isShown()
-                    && !editor.usageCard().usages().isEmpty()
-                    && editor.usageCard().rowCenterY(0) > 0.0f) {
+            if (editor.serverMenus().usageCard().isShown()
+                    && !editor.serverMenus().usageCard().usages().isEmpty()
+                    && editor.serverMenus().usageCard().rowCenterY(0) > 0.0f) {
                 int before = editor.caretLine();
-                int wantedLine = editor.usageCard().usages().get(0).line();
-                tap(editor.usageCard().poseX()
-                                + editor.usageCard().width() / 2.0f,
-                        editor.usageCard().rowCenterY(0));
+                int wantedLine = editor.serverMenus().usageCard().usages().get(0).line();
+                tap(editor.serverMenus().usageCard().poseX()
+                                + editor.serverMenus().usageCard().width() / 2.0f,
+                        editor.serverMenus().usageCard().rowCenterY(0));
                 View.harnessDrain(200L);
                 frame();
                 check("la rangée d'usage y navigue",
@@ -1461,10 +1461,10 @@ public final class OpenHarness {
         }
         // le rangement final : les popups se ferment, le texte revient,
         // le scroll remonte (les scénarios suivants tapent à Y fixes)
-        if (editor.colorPickerCard().isShown()) {
-            tap(editor.colorPickerCard().poseX()
-                            + editor.colorPickerCard().width() - 16.0f * DENSITY,
-                    editor.colorPickerCard().poseY() + 12.0f * DENSITY);
+        if (editor.serverMenus().colorPickerCard().isShown()) {
+            tap(editor.serverMenus().colorPickerCard().poseX()
+                            + editor.serverMenus().colorPickerCard().width() - 16.0f * DENSITY,
+                    editor.serverMenus().colorPickerCard().poseY() + 12.0f * DENSITY);
             frame();
         }
         editor.caretTo(0);
@@ -1478,11 +1478,11 @@ public final class OpenHarness {
         // scénario suivant tape à Y fixes — une carte ouverte
         // couvrirait son bouton (l'échec historique « Quitter la
         // sélection »)
-        if (editor.usageCard().isShown()) {
-            editor.usageCard().close();
+        if (editor.serverMenus().usageCard().isShown()) {
+            editor.serverMenus().usageCard().close();
         }
-        if (editor.colorPickerCard().isShown()) {
-            editor.colorPickerCard().close();
+        if (editor.serverMenus().colorPickerCard().isShown()) {
+            editor.serverMenus().colorPickerCard().close();
         }
         frame();
         check("le texte revient à la fin du scénario",
@@ -1801,8 +1801,8 @@ public final class OpenHarness {
         tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
         frame();
         check("le titre porte le mot questionné",
-                "total".equals(editor.infoPopupTitle()));
-        String body = editor.infoPopupText();
+                "total".equals(editor.serverMenus().infoPopupTitle()));
+        String body = editor.serverMenus().infoPopupText();
         check("le corps décrit la déclaration (nature, ligne)",
                 body != null && body.contains("méthode")
                         && body.contains("déclaré ligne"));
@@ -1812,13 +1812,13 @@ public final class OpenHarness {
         tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
         frame();
         check("un mot ordinaire garde son titre et se dit lui-même",
-                "graine".equals(editor.infoPopupTitle())
-                        && "mot du texte".contentEquals(editor.infoPopupText()));
+                "graine".equals(editor.serverMenus().infoPopupTitle())
+                        && "mot du texte".contentEquals(editor.serverMenus().infoPopupText()));
         // l'appui suivant masque la documentation
         tap(400.0f, 80.0f);
         frame();
         check("l'appui suivant masque la documentation",
-                !editor.isInfoPopupVisible());
+                !editor.serverMenus().isInfoPopupVisible());
         detail("corps : " + body);
     }
 
@@ -1863,7 +1863,7 @@ public final class OpenHarness {
         tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
         frame();
         check("le « i » ouvre la documentation du mot sélectionné",
-                "graine".equals(editor.infoPopupTitle()));
+                "graine".equals(editor.serverMenus().infoPopupTitle()));
         // la puce « ⋯ » : les étages d'actions repliées — la navigation,
         // l'édition, le presse-papiers, l'historique (la sélection vit)
         tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
@@ -2031,7 +2031,7 @@ public final class OpenHarness {
         int before = ime.harnessShowCount();
         editor.toggleSearchPopup();
         frame();
-        SearchBar bar = editor.searchBar();
+        SearchBar bar = editor.serverMenus().searchBar();
         check("la carte de recherche naît clavier levé",
                 ime.harnessShowCount() > before);
         // le doigt sur le champ de requête : le clavier se montre encore
@@ -2052,7 +2052,7 @@ public final class OpenHarness {
         frame();
         check("la carte d'aller-à naît clavier levé",
                 ime.harnessShowCount() > before);
-        editor.gotoBar().close();
+        editor.serverMenus().gotoBar().close();
         frame();
         // LA COMPLÉTION EN COLONNES : les candidats portent la nature
         // (l'icône) et le détail de droite (la ligne de déclaration)
@@ -2193,7 +2193,7 @@ public final class OpenHarness {
         connection.commitText("2", 1);
         frame();
         check("une version naît de la frappe",
-                editor.localHistory().size() >= 1);
+                editor.serverMenus().localHistory().size() >= 1);
         // la ligne porte SEUIL2 : la sélection de la ligne ouvre
         // l'historique de cette partie du code
         doubleTapOfWord("SEUIL2");
@@ -2205,7 +2205,7 @@ public final class OpenHarness {
         tap(editor.overflowCard().poseX() + 10.0f,
                 editor.overflowCard().rowCenterY(histAt));
         frame();
-        HistoryCard history = editor.historyCard();
+        HistoryCard history = editor.serverMenus().historyCard();
         check("la carte de l'historique local s'ouvre sur la plage",
                 history.isShown());
         // LA VERSION GROUPE LA FRAPPE (B7 repensé) : les deux touches
@@ -2226,7 +2226,7 @@ public final class OpenHarness {
         click("Annuler");
         check("la double annulation rend la ligne d'avant",
                 editor.getBuffer().toString().equals(original));
-        detail("historique local : " + editor.localHistory().size() + " version(s)");
+        detail("historique local : " + editor.serverMenus().localHistory().size() + " version(s)");
     }
 
     /**
@@ -2253,44 +2253,44 @@ public final class OpenHarness {
         tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
         frame();
         check("la popup d'info vit (la documentation du mot)",
-                editor.isInfoPopupVisible());
+                editor.serverMenus().isInfoPopupVisible());
         // L'EXCLUSION MUTUELLE : la carte des usages ouvre — la popup
         // d'info d'avant se range (UNE carte flottante à la fois)
         editor.caretTo(original.indexOf("total") + 3);
         frame();
-        editor.showUsagesPopup();
+        editor.serverMenus().showUsagesPopup();
         frame();
         check("la carte des usages vit (le repli local du document)",
-                editor.usageCard().isShown()
-                        && !editor.usageCard().usages().isEmpty());
+                editor.serverMenus().usageCard().isShown()
+                        && !editor.serverMenus().usageCard().usages().isEmpty());
         check("l'ouverture des usages range la popup d'info d'avant",
-                !editor.isInfoPopupVisible());
+                !editor.serverMenus().isInfoPopupVisible());
         // la BARRE À CHAMP vit l'exclusion pareillement : la recherche
         // qui ouvre range les usages d'avant
         editor.toggleSearchPopup();
         frame();
         check("la barre de recherche vit à l'ouverture",
-                editor.searchBar() != null && editor.searchBar().isShown());
+                editor.serverMenus().searchBar() != null && editor.serverMenus().searchBar().isShown());
         check("la barre à champ range les usages d'avant",
-                !editor.usageCard().isShown());
-        editor.searchBar().close();
+                !editor.serverMenus().usageCard().isShown());
+        editor.serverMenus().searchBar().close();
         frame();
         // LE FANTÔME MEURT : la carte des usages vit, le document
         // change (l'onglet Kotlin ouvre) — le gestionnaire range TOUT,
         // la carte ne survit PAS au document perdu
         editor.caretTo(original.indexOf("graine") + 3);
         frame();
-        editor.showUsagesPopup();
+        editor.serverMenus().showUsagesPopup();
         frame();
         check("la carte des usages vit avant le changement (pré-requis)",
-                editor.usageCard().isShown());
+                editor.serverMenus().usageCard().isShown());
         openLanguage("Kotlin", 10_000L);
         check("la carte des usages se range au document perdu (le fantôme meurt)",
-                !editor.usageCard().isShown());
+                !editor.serverMenus().usageCard().isShown());
         // le retour au document Java : la carte ne renaît pas
         openLanguage("Java", 10_000L);
         check("la carte des usages ne renaît pas au retour",
-                !editor.usageCard().isShown());
+                !editor.serverMenus().usageCard().isShown());
         check("le document de démo revient intact",
                 editor.getBuffer().toString().contentEquals(original));
     }
@@ -2321,11 +2321,11 @@ public final class OpenHarness {
                 .build();
         editor.setPopupStyle(custom);
         frame();
-        check("le style posé par l'hôte vit", editor.popupStyle() == custom);
+        check("le style posé par l'hôte vit", editor.serverMenus().popupStyle() == custom);
         check("le fond se porte translucide",
-                (editor.popupStyle().backgroundArgb() >>> 24) < 0xFF);
+                (editor.serverMenus().popupStyle().backgroundArgb() >>> 24) < 0xFF);
         check("la forme demandée se lit",
-                editor.popupStyle().cornerRadiusDp() == 24);
+                editor.serverMenus().popupStyle().cornerRadiusDp() == 24);
         // LE DIAGNOSTIC : un fermant orphelin naît d'une frappe en
         // tête de document (la profondeur tolérante le refuse)
         editor.caretTo(0);
@@ -2338,7 +2338,7 @@ public final class OpenHarness {
         check("le fermant orphelin se diagnostique",
                 editor.diagnosticCount() > 0);
         check("la première ligne porte le marqueur",
-                editor.lineHasDiagnostics(0));
+                editor.serverMenus().lineHasDiagnostics(0));
         // le doigt sur le marqueur de la gouttière : la carte de
         // diagnostic s'ouvre (l'icône de sévérité, le message)
         float markerY = lineTop(0) + LINE_HEIGHT / 2.0f;
@@ -2443,7 +2443,7 @@ public final class OpenHarness {
         frame();
         boolean hasBuiltIn = false;
         boolean hasHost = false;
-        for (QuickActionCard.Entry action : editor.quickActionsOfLine(classLineIndex)) {
+        for (QuickActionCard.Entry action : editor.serverMenus().quickActionsOfLine(classLineIndex)) {
             if ("Commenter / décommenter".equals(action.label())) {
                 hasBuiltIn = true;
             }
@@ -2497,7 +2497,7 @@ public final class OpenHarness {
         editor.setPopupStyle(null);
         frame();
         check("le style par défaut revient",
-                editor.popupStyle().backgroundArgb() == PopupStyle.defaults()
+                editor.serverMenus().popupStyle().backgroundArgb() == PopupStyle.defaults()
                         .backgroundArgb());
     }
 
@@ -2527,30 +2527,30 @@ public final class OpenHarness {
         // à lui ; l'attente ne vit PLUS sur le fil d'interface —
         // D-P1) : la boucle borne l'attente, la file y couche la
         // réponse
-        String hover = editor.infoPopupText();
+        String hover = editor.serverMenus().infoPopupText();
         for (int wait = 0; wait < 100
                 && (hover == null || !hover.contains("classe")); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
-            hover = editor.infoPopupText();
+            hover = editor.serverMenus().infoPopupText();
         }
         check("le survol du serveur prime dans la popup",
                 hover != null && hover.contains("classe"));
         check("le titre porte le mot questionné",
-                "static".equals(editor.infoPopupTitle()));
+                "static".equals(editor.serverMenus().infoPopupTitle()));
         detail("survol : " + hover);
         // le survol asynchrone : une réponse tardive remplace la popup
         // À SA POSITION — une position périmée ne l'évince pas (la
         // popup a bougé, ou s'est rangée)
-        int popupLine = editor.infoPopupLine();
-        int popupColumn = editor.infoPopupColumn();
+        int popupLine = editor.serverMenus().infoPopupLine();
+        int popupColumn = editor.serverMenus().infoPopupColumn();
         check("le remplacement hors position s'ignore",
-                !editor.replaceInfoPopup("périmé", popupLine + 1, popupColumn));
+                !editor.serverMenus().replaceInfoPopup("périmé", popupLine + 1, popupColumn));
         check("la réponse tardive remplace la popup à sa position",
-                editor.replaceInfoPopup("réponse tardive du serveur",
+                editor.serverMenus().replaceInfoPopup("réponse tardive du serveur",
                         popupLine, popupColumn));
         check("la popup porte la réponse tardive",
-                "réponse tardive du serveur".equals(editor.infoPopupText()));
+                "réponse tardive du serveur".equals(editor.serverMenus().infoPopupText()));
         // la complétion du serveur au bandeau : « gr » y porte les
         // mots du document — l'index local n'y indexe pas « graine »
         // (paramètre, pas déclaration), le serveur si : la réponse
@@ -2634,14 +2634,14 @@ public final class OpenHarness {
         check("l'avis du serveur monte à la carte (la façade a câblé)",
                 awaitText("LSP : 1", 8000L));
         check("l'avis porte la ligne zéro (le compte du serveur)",
-                editor.lineHasDiagnostics(0));
+                editor.serverMenus().lineHasDiagnostics(0));
         // la fonction diagnostics coupée : la carte se tait (la ligne
         // zéro ne porte que l'avis du serveur — le mal local vit
         // ailleurs)
         facade.setDiagnosticsEnabled(false);
-        check("la fonction coupée tait l'avis", !editor.lineHasDiagnostics(0));
+        check("la fonction coupée tait l'avis", !editor.serverMenus().lineHasDiagnostics(0));
         facade.setDiagnosticsEnabled(true);
-        check("la fonction revenue parle l'avis", editor.lineHasDiagnostics(0));
+        check("la fonction revenue parle l'avis", editor.serverMenus().lineHasDiagnostics(0));
         // la complétion coupée : la carte se vide ; revenue : le cache
         // y répond
         editor.caretTo(0);
@@ -2679,12 +2679,12 @@ public final class OpenHarness {
         doubleTapOfWord("static");
         frame();
         tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
-        String prime = editor.infoPopupText();
+        String prime = editor.serverMenus().infoPopupText();
         for (int wait = 0; wait < 100
                 && (prime == null || !prime.contains("classe")); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
-            prime = editor.infoPopupText();
+            prime = editor.serverMenus().infoPopupText();
         }
         check("le survol du serveur prime",
                 prime != null && prime.contains("classe"));
@@ -2695,12 +2695,12 @@ public final class OpenHarness {
         // la fonction est COUPÉE : la réponse (null) vole quand même
         // — le repli de l'index local s'y attend (le « … » ne
         // compte pas pour une réponse locale)
-        String local = editor.infoPopupText();
+        String local = editor.serverMenus().infoPopupText();
         for (int wait = 0; wait < 100
                 && (local == null || local.contains("…")); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
-            local = editor.infoPopupText();
+            local = editor.serverMenus().infoPopupText();
         }
         check("la fonction coupée retombe sur l'index local",
                 local != null && !local.contains("classe"));
@@ -2909,8 +2909,8 @@ public final class OpenHarness {
         check("les usages surlignent chaque occurrence",
                 editor.serverHighlights().size() == 2);
         check("la carte des usages vit (la commande unique)",
-                editor.usageCard().isShown()
-                        && !editor.usageCard().usages().isEmpty());
+                editor.serverMenus().usageCard().isShown()
+                        && !editor.serverMenus().usageCard().usages().isEmpty());
         check("le saut aveugle est mort (la carte liste, le choix navigue)",
                 editor.caretLine() == declarationLine);
 
@@ -2920,16 +2920,16 @@ public final class OpenHarness {
         // d'annulation
         facade.requestRename();
         for (int wait = 0; wait < 100
-                && !(editor.renameBar() != null && editor.renameBar().isShown()); wait++) {
+                && !(editor.serverMenus().renameBar() != null && editor.serverMenus().renameBar().isShown()); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("la carte de renommage s'ouvre au caret",
-                editor.renameBar() != null && editor.renameBar().isShown());
+                editor.serverMenus().renameBar() != null && editor.serverMenus().renameBar().isShown());
         check("le nom neuf démarre du symbole",
-                editor.renameBar() != null && "MAX".equals(editor.renameBar().symbol())
-                        && "MAX".equals(editor.renameBar().nameText()));
+                editor.serverMenus().renameBar() != null && "MAX".equals(editor.serverMenus().renameBar().symbol())
+                        && "MAX".equals(editor.serverMenus().renameBar().nameText()));
         // le nom se corrige : « MAX » s'efface, « PLAFOND » s'écrit,
         // la validation part (l'Entrée de la carte)
         for (int del = 0; del < 3; del++) {
@@ -2937,39 +2937,39 @@ public final class OpenHarness {
         }
         connection.commitText("PLAFOND", 1);
         check("le nom corrigé se lit à la carte",
-                editor.renameBar() != null && "PLAFOND".equals(editor.renameBar().nameText()));
+                editor.serverMenus().renameBar() != null && "PLAFOND".equals(editor.serverMenus().renameBar().nameText()));
         pressKey(KeyEvent.KEYCODE_ENTER);
         // L'APERÇU DU RENOMMAGE (l'aperçu du renommage du rapport) : la
         // validation n'applique PLUS d'office — les occurrences se
         // VOIENT d'abord (chaque occurrence en rangée, sa case
         // cochée), le bouton « Appliquer » pose les retenues
         for (int wait = 0; wait < 100
-                && !(editor.renamePreviewCard() != null
-                        && editor.renamePreviewCard().isShown()); wait++) {
+                && !(editor.serverMenus().renamePreviewCard() != null
+                        && editor.serverMenus().renamePreviewCard().isShown()); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("l'aperçu du renommage vit (la validation l'ouvre)",
-                editor.renamePreviewCard() != null
-                        && editor.renamePreviewCard().isShown());
+                editor.serverMenus().renamePreviewCard() != null
+                        && editor.serverMenus().renamePreviewCard().isShown());
         check("la carte de renommage se range",
-                editor.renameBar() == null || !editor.renameBar().isShown());
+                editor.serverMenus().renameBar() == null || !editor.serverMenus().renameBar().isShown());
         check("chaque occurrence vit en rangée cochée",
-                editor.renamePreviewCard() != null
-                        && editor.renamePreviewCard().occurrences().size() == 2
-                        && editor.renamePreviewCard().checked(0)
-                        && editor.renamePreviewCard().checked(1));
+                editor.serverMenus().renamePreviewCard() != null
+                        && editor.serverMenus().renamePreviewCard().occurrences().size() == 2
+                        && editor.serverMenus().renamePreviewCard().checked(0)
+                        && editor.serverMenus().renamePreviewCard().checked(1));
         // « Appliquer » : les retenues se posent (les DEUX
         // occurrences — une unité d'annulation)
-        if (editor.renamePreviewCard() != null
-                && editor.renamePreviewCard().isShown()) {
-            editor.renamePreviewCard().onTouchArea(
-                    editor.renamePreviewCard().poseX()
-                            + editor.renamePreviewCard().width() - 60.0f,
-                    editor.renamePreviewCard().poseY()
-                            + editor.renamePreviewCard().height() - 20.0f);
-            editor.renamePreviewCard().onRelease();
+        if (editor.serverMenus().renamePreviewCard() != null
+                && editor.serverMenus().renamePreviewCard().isShown()) {
+            editor.serverMenus().renamePreviewCard().onTouchArea(
+                    editor.serverMenus().renamePreviewCard().poseX()
+                            + editor.serverMenus().renamePreviewCard().width() - 60.0f,
+                    editor.serverMenus().renamePreviewCard().poseY()
+                            + editor.serverMenus().renamePreviewCard().height() - 20.0f);
+            editor.serverMenus().renamePreviewCard().onRelease();
             View.harnessDrain(500L);
             frame();
         }
@@ -2985,8 +2985,8 @@ public final class OpenHarness {
                         && renamed.contains("graine > PLAFOND &&")
                         && !renamed.contains("MAX"));
         check("l'aperçu du renommage se range après l'application",
-                editor.renamePreviewCard() == null
-                        || !editor.renamePreviewCard().isShown());
+                editor.serverMenus().renamePreviewCard() == null
+                        || !editor.serverMenus().renamePreviewCard().isShown());
         // UNE unité d'annulation : le geste suivant rend le texte
         // d'avant entier (les DEUX occurrences d'un geste)
         click("Annuler");
@@ -3189,7 +3189,7 @@ public final class OpenHarness {
         // symbole COURANT se détache, le FILTRE s'y vit à la frappe
         editor.caretTo(text.getLineStart(maxLine));
         frame();
-        check("la carte d'actions s'ouvre", editor.openQuickActionsAtLine(maxLine));
+        check("la carte d'actions s'ouvre", editor.serverMenus().openQuickActionsAtLine(maxLine));
         QuickActionCard.Entry symbolsEntry = null;
         for (QuickActionCard.Entry action : editor.quickActionCard().entries()) {
             if ("Les symboles du document".equals(action.label())) {
@@ -3202,12 +3202,12 @@ public final class OpenHarness {
             symbolsEntry.action().run();
             frame();
             check("la CARTE DE STRUCTURE s'ouvre (le détournement d'avant meurt)",
-                    editor.structureCard() != null
-                            && editor.structureCard().isShown());
+                    editor.serverMenus().structureCard() != null
+                            && editor.serverMenus().structureCard().isShown());
             boolean maxRow = false;
             boolean totalRow = false;
             for (jo.pigma.editor.popups.StructureCard.Symbol row
-                    : editor.structureCard().filtered()) {
+                    : editor.serverMenus().structureCard().filtered()) {
                 if ("MAX".equals(row.name()) && row.line() == maxLine) {
                     maxRow = true;
                 }
@@ -3224,9 +3224,9 @@ public final class OpenHarness {
             View.harnessDrain(400L);
             frame();
             check("le filtre se pose à la frappe (la carte reçoit le clavier)",
-                    "tot".equals(editor.structureCard().filter()));
-            check("la liste se resserre au filtre", editor.structureCard()
-                    .filtered().size() < editor.structureCard().symbols().size());
+                    "tot".equals(editor.serverMenus().structureCard().filter()));
+            check("la liste se resserre au filtre", editor.serverMenus().structureCard()
+                    .filtered().size() < editor.serverMenus().structureCard().symbols().size());
             check("le tampon ne bouge pas (les lettres vont au filtre)",
                     editor.getBuffer().toString().equals(beforeFilter));
             // la validation VA au symbole mis en évidence (le filtre y
@@ -3238,8 +3238,8 @@ public final class OpenHarness {
                     "total".equals(editor.wordAtCaret())
                             || editor.getBuffer().toString().contains("total"));
             check("la carte se range après le saut",
-                    editor.structureCard() != null
-                            && !editor.structureCard().isShown());
+                    editor.serverMenus().structureCard() != null
+                            && !editor.serverMenus().structureCard().isShown());
         }
         // la carte d'actions se range (le geste du scénario suivant
         // vit sa vie)
@@ -3294,7 +3294,7 @@ public final class OpenHarness {
         int graineAt = editor.getBuffer().toString().indexOf("graine");
         editor.setSelection(graineAt, graineAt + "graine".length());
         frame();
-        editor.showOverflowMenu();
+        editor.serverMenus().showOverflowMenu();
         frame();
         java.util.List<String> overflowRows = editor.overflowCard().labels();
         int gotoRow = overflowRows.indexOf("Aller au symbole…");
@@ -3304,19 +3304,19 @@ public final class OpenHarness {
                     editor.overflowCard().rowCenterY(gotoRow));
             frame();
             for (int wait = 0; wait < 100
-                    && !(editor.gotoCard() != null
-                            && editor.gotoCard().isShown()); wait++) {
+                    && !(editor.serverMenus().gotoCard() != null
+                            && editor.serverMenus().gotoCard().isShown()); wait++) {
                 Thread.sleep(20L);
                 View.harnessDrain(200L);
                 frame();
             }
         }
         check("la carte de l'aller s'ouvre aux rangées de l'espace",
-                editor.gotoCard() != null && editor.gotoCard().isShown());
+                editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown());
         boolean totalThere = false;
-        if (editor.gotoCard() != null && editor.gotoCard().isShown()) {
+        if (editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown()) {
             for (jo.pigma.editor.popups.GotoCard.GotoRow row
-                    : editor.gotoCard().rows()) {
+                    : editor.serverMenus().gotoCard().rows()) {
                 if ("total".equals(row.name())) {
                     totalThere = true;
                 }
@@ -3331,22 +3331,22 @@ public final class OpenHarness {
         View.harnessDrain(400L);
         frame();
         check("le filtre se pose à la frappe (la carte reçoit le clavier)",
-                editor.gotoCard() != null
-                        && "tot".equals(editor.gotoCard().filter()));
+                editor.serverMenus().gotoCard() != null
+                        && "tot".equals(editor.serverMenus().gotoCard().filter()));
         check("la liste se resserre au filtre",
-                editor.gotoCard().filtered().size() == 1);
+                editor.serverMenus().gotoCard().filtered().size() == 1);
         check("le tampon ne bouge pas (les lettres vont au filtre)",
                 editor.getBuffer().toString().equals(beforeFilter));
-        if (editor.gotoCard() != null && editor.gotoCard().isShown()) {
-            editor.gotoCard().onArrow(1);
-            editor.gotoCard().onEnter();
+        if (editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown()) {
+            editor.serverMenus().gotoCard().onArrow(1);
+            editor.serverMenus().gotoCard().onEnter();
             frame();
             View.harnessDrain(200L);
             frame();
             check("la validation va au symbole filtré",
                     "total".equals(editor.wordAtCaret()));
             check("la carte se range après le saut",
-                    editor.gotoCard() == null || !editor.gotoCard().isShown());
+                    editor.serverMenus().gotoCard() == null || !editor.serverMenus().gotoCard().isShown());
         }
 
         // LA DÉFINITION EN APERÇU (la définition en aperçu) : le caret sur l'USAGE de « MAX »,
@@ -3369,19 +3369,19 @@ public final class OpenHarness {
             frame();
             facade.requestDefinitionPreview();
             for (int wait = 0; wait < 100
-                    && !(editor.previewCard() != null
-                            && editor.previewCard().isShown()); wait++) {
+                    && !(editor.serverMenus().previewCard() != null
+                            && editor.serverMenus().previewCard().isShown()); wait++) {
                 Thread.sleep(20L);
                 View.harnessDrain(200L);
                 frame();
             }
             check("la définition en aperçu vit",
-                    editor.previewCard() != null
-                            && editor.previewCard().isShown());
+                    editor.serverMenus().previewCard() != null
+                            && editor.serverMenus().previewCard().isShown());
             boolean carriesDeclaration = false;
-            if (editor.previewCard() != null
-                    && editor.previewCard().isShown()) {
-                for (String row : editor.previewCard().preview().lines()) {
+            if (editor.serverMenus().previewCard() != null
+                    && editor.serverMenus().previewCard().isShown()) {
+                for (String row : editor.serverMenus().previewCard().preview().lines()) {
                     if (row.contains("private static final int MAX")) {
                         carriesDeclaration = true;
                     }
@@ -3392,14 +3392,14 @@ public final class OpenHarness {
             // « Ouvrir » : la carte se range, le curseur SAUTE à la
             // déclaration
             int usageBefore = editor.caretLine();
-            if (editor.previewCard() != null
-                    && editor.previewCard().isShown()) {
-                editor.previewCard().onTouchArea(
-                        editor.previewCard().poseX()
-                                + editor.previewCard().width() - 60.0f,
-                        editor.previewCard().poseY()
-                                + editor.previewCard().height() - 20.0f);
-                editor.previewCard().onRelease();
+            if (editor.serverMenus().previewCard() != null
+                    && editor.serverMenus().previewCard().isShown()) {
+                editor.serverMenus().previewCard().onTouchArea(
+                        editor.serverMenus().previewCard().poseX()
+                                + editor.serverMenus().previewCard().width() - 60.0f,
+                        editor.serverMenus().previewCard().poseY()
+                                + editor.serverMenus().previewCard().height() - 20.0f);
+                editor.serverMenus().previewCard().onRelease();
                 View.harnessDrain(200L);
                 frame();
             }
@@ -3407,8 +3407,8 @@ public final class OpenHarness {
                     "MAX".equals(editor.wordAtCaret())
                             && editor.caretLine() != usageBefore);
             check("la carte se range après le saut",
-                    editor.previewCard() == null
-                            || !editor.previewCard().isShown());
+                    editor.serverMenus().previewCard() == null
+                            || !editor.serverMenus().previewCard().isShown());
         }
 
         // LA BULLE DE L'IMPORT (la suggestion d'import) : un mot non résolu se tape, l'
@@ -3443,37 +3443,37 @@ public final class OpenHarness {
                     MotionEvent.ACTION_UP, 24.0f, bulbY));
             frame();
             for (int wait = 0; wait < 100
-                    && !(editor.importBubbleCard() != null
-                            && editor.importBubbleCard().isShown()); wait++) {
+                    && !(editor.serverMenus().importBubbleCard() != null
+                            && editor.serverMenus().importBubbleCard().isShown()); wait++) {
                 Thread.sleep(20L);
                 View.harnessDrain(200L);
                 frame();
             }
             check("la bulle de l'import vit au-dessus du mot",
-                    editor.importBubbleCard() != null
-                            && editor.importBubbleCard().isShown());
+                    editor.serverMenus().importBubbleCard() != null
+                            && editor.serverMenus().importBubbleCard().isShown());
             check("le mot non résolu se lit à la bulle",
-                    editor.importBubbleCard() != null
-                            && "xyzzy".equals(editor.importBubbleCard().word()));
+                    editor.serverMenus().importBubbleCard() != null
+                            && "xyzzy".equals(editor.serverMenus().importBubbleCard().word()));
             check("les candidats du serveur se lisent (DEUX)",
-                    editor.importBubbleCard() != null
-                            && editor.importBubbleCard().imports().size() == 2);
+                    editor.serverMenus().importBubbleCard() != null
+                            && editor.serverMenus().importBubbleCard().imports().size() == 2);
             // le tap OUVRE la liste (plusieurs candidats)
-            if (editor.importBubbleCard() != null
-                    && editor.importBubbleCard().isShown()) {
-                tap(editor.importBubbleCard().poseX() + 40.0f,
-                        editor.importBubbleCard().poseY() + 20.0f);
+            if (editor.serverMenus().importBubbleCard() != null
+                    && editor.serverMenus().importBubbleCard().isShown()) {
+                tap(editor.serverMenus().importBubbleCard().poseX() + 40.0f,
+                        editor.serverMenus().importBubbleCard().poseY() + 20.0f);
                 View.harnessDrain(200L);
                 frame();
             }
             check("la bulle s'ouvre en liste (plusieurs candidats)",
-                    editor.importBubbleCard() != null
-                            && editor.importBubbleCard().expanded());
-            if (editor.importBubbleCard() != null
-                    && editor.importBubbleCard().expanded()
-                    && editor.importBubbleCard().rowCenterY(0) > 0.0f) {
-                tap(editor.importBubbleCard().poseX() + 40.0f,
-                        editor.importBubbleCard().rowCenterY(0));
+                    editor.serverMenus().importBubbleCard() != null
+                            && editor.serverMenus().importBubbleCard().expanded());
+            if (editor.serverMenus().importBubbleCard() != null
+                    && editor.serverMenus().importBubbleCard().expanded()
+                    && editor.serverMenus().importBubbleCard().rowCenterY(0) > 0.0f) {
+                tap(editor.serverMenus().importBubbleCard().poseX() + 40.0f,
+                        editor.serverMenus().importBubbleCard().rowCenterY(0));
                 View.harnessDrain(500L);
                 frame();
             }
@@ -3486,8 +3486,8 @@ public final class OpenHarness {
             check("le candidat se pose (l'import s'inscrit après le paquetage)",
                     editor.getBuffer().toString().contains("import pigma.xyzzy;"));
             check("la bulle se range après la pose",
-                    editor.importBubbleCard() == null
-                            || !editor.importBubbleCard().isShown());
+                    editor.serverMenus().importBubbleCard() == null
+                            || !editor.serverMenus().importBubbleCard().isShown());
             // le texte revient (l'import et le mot tapé se défont)
             while (!editor.getBuffer().toString().equals(original)
                     && editor.getUndoStack().canUndo()) {
@@ -3548,7 +3548,7 @@ public final class OpenHarness {
         boolean seen = false;
         for (int wait = 0; wait < 100 && !seen; wait++) {
             for (int at = 0; at <= lastLine; at++) {
-                seen |= pair.lineHasDiagnostics(at);
+                seen |= pair.serverMenus().lineHasDiagnostics(at);
             }
             if (!seen) {
                 Thread.sleep(20L);
@@ -3558,7 +3558,7 @@ public final class OpenHarness {
         }
         check("l'avis du document XML vit au second éditeur", seen);
         check("l'avis du document XML n'atteint PAS le premier",
-                !editor.lineHasDiagnostics(0));
+                !editor.serverMenus().lineHasDiagnostics(0));
         // le détachement : le bouton range tout (le dernier parti
         // ferme le serveur — la durée de vie suit les documents)
         click("Duo ✔");
@@ -4110,7 +4110,7 @@ public final class OpenHarness {
         // future échoue — la réponse nulle ne doit PLUS lever au fil
         // principal (le correctif du crash de l'appareil)
         int maxLine = editor.getSyntaxDocument().lineCount() - 1;
-        editor.openQuickActionsAtLine(maxLine);
+        editor.serverMenus().openQuickActionsAtLine(maxLine);
         View.harnessDrain(2_000L);
         frame();
         check("la carte s'ouvre au serveur mort sans tuer l'écran",

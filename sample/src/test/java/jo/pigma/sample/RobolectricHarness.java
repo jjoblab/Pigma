@@ -699,7 +699,7 @@ public final class RobolectricHarness {
         tap(x, y);
         frame();
         check("la ligne porte un diagnostic (pré-requis)",
-                !editor.diagnosticsOfLine(line).isEmpty());
+                !editor.serverMenus().diagnosticsOfLine(line).isEmpty());
         check("le tap sur le mot diagnostiqué pose la pastille",
                 editor.diagnosticBadgeCenterY() != Float.MAX_VALUE);
         // le tap sur la pastille (au-dessus du mot) ouvre la carte ;
@@ -729,7 +729,7 @@ public final class RobolectricHarness {
         // un fournisseur d'essai : il répond depuis SON fil (la
         // réponse y dort un peu — le serveur lent de la vraie vie)
         final String[] served = {null};
-        editor.setInfoProvider((line, column, word, answer) -> new Thread(() -> {
+        editor.serverMenus().setInfoProvider((line, column, word, answer) -> new Thread(() -> {
             try {
                 Thread.sleep(120L);
             } catch (InterruptedException e) {
@@ -740,40 +740,40 @@ public final class RobolectricHarness {
         // un mot du document se sélectionne, la documentation s'y
         // demande (le « i » de la barre)
         selectFirstWord();
-        editor.showSelectionDocs();
+        editor.serverMenus().showSelectionDocs();
         frame();
         check("la popup vit IMMÉDIATEMENT (l'ouverture n'attend pas)",
-                editor.infoPopupLine() == editor.caretLine()
-                        && "\u2026".equals(editor.infoPopupText()));
+                editor.serverMenus().infoPopupLine() == editor.caretLine()
+                        && "\u2026".equals(editor.serverMenus().infoPopupText()));
         // la réponse du serveur arrive : elle REMPLACE le corps
         served[0] = "la réponse sémantique du serveur";
         idle(1000L);
         frame();
         check("la réponse tardive remplace le corps de la popup",
-                "la réponse sémantique du serveur".equals(editor.infoPopupText()));
+                "la réponse sémantique du serveur".equals(editor.serverMenus().infoPopupText()));
         // le fournisseur ne sait plus : l'index local reprend la place
         served[0] = null;
-        editor.showSelectionDocs();
+        editor.serverMenus().showSelectionDocs();
         idle(1000L);
         frame();
         check("le retour null rend la place à l'index local",
-                editor.infoPopupText() != null
-                        && !"\u2026".equals(editor.infoPopupText()));
+                editor.serverMenus().infoPopupText() != null
+                        && !"\u2026".equals(editor.serverMenus().infoPopupText()));
         // la réponse périmée n'évince personne : la question a bougé
-        editor.setInfoProvider((line, column, word, answer) ->
+        editor.serverMenus().setInfoProvider((line, column, word, answer) ->
                 answer.answer("la réponse périmée", false));
         selectFirstWord();
         int askedLine = editor.caretLine();
-        editor.showSelectionDocs();
+        editor.serverMenus().showSelectionDocs();
         idle(500L);
         frame();
         check("la réponse périmée n'évince personne",
-                "la réponse périmée".equals(editor.infoPopupText()));
-        editor.setInfoProvider(null);
+                "la réponse périmée".equals(editor.serverMenus().infoPopupText()));
+        editor.serverMenus().setInfoProvider(null);
         // la question bouge : la popup ancrée ailleurs ne se laisse
         // pas évincer par l'ancienne réponse (remplacée à SA position)
         check("la question bougée garde sa réponse",
-                editor.infoPopupLine() == askedLine);
+                editor.serverMenus().infoPopupLine() == askedLine);
     }
 
     /**
@@ -820,7 +820,7 @@ public final class RobolectricHarness {
         String original = editor.getBuffer().toString();
         // L'HÔTE POSE SES CHAÎNES : les libellés du débordement y
         // passent (la preuve au vrai débordement — une sélection vit)
-        editor.setPopupStrings(PopupStrings.builder()
+        editor.serverMenus().setPopupStrings(PopupStrings.builder()
                 .gotoLineRow("Go to line…")
                 .searchRow("Find…")
                 .cutRow("Cut")
@@ -829,7 +829,7 @@ public final class RobolectricHarness {
         int graine = original.indexOf("graine");
         editor.setSelection(graine, graine + "graine".length());
         frame();
-        editor.showOverflowMenu();
+        editor.serverMenus().showOverflowMenu();
         frame();
         java.util.List<String> overflowRows = editor.overflowCard().labels();
         check("la chaîne de l'hôte vit au débordement (l'aller à la ligne)",
@@ -839,14 +839,14 @@ public final class RobolectricHarness {
         check("la chaîne de l'hôte vit au débordement (couper)",
                 overflowRows.contains("Cut"));
         // la carte d'entourage porte la chaîne de l'hôte
-        editor.showSurroundPopup();
+        editor.serverMenus().showSurroundPopup();
         frame();
         check("la carte d'entourage vit",
-                editor.surroundCard() != null && editor.surroundCard().isShown());
-        if (editor.surroundCard() != null && editor.surroundCard().isShown()) {
-            float surroundY = editor.surroundCard().rowCenterY(0);
+                editor.serverMenus().surroundCard() != null && editor.serverMenus().surroundCard().isShown());
+        if (editor.serverMenus().surroundCard() != null && editor.serverMenus().surroundCard().isShown()) {
+            float surroundY = editor.serverMenus().surroundCard().rowCenterY(0);
             if (surroundY > 0.0f) {
-                tap(editor.surroundCard().poseX() + 40.0f, surroundY);
+                tap(editor.serverMenus().surroundCard().poseX() + 40.0f, surroundY);
                 idle();
                 frame();
             }
@@ -860,12 +860,12 @@ public final class RobolectricHarness {
         }
         // LES DÉFAUTS REVIENT (la consigne nulle rend le français — le
         // débordement d'avant se rabat d'abord, la puce y bascule)
-        editor.setPopupStrings(null);
+        editor.serverMenus().setPopupStrings(null);
         if (editor.overflowCard().isShown()) {
-            editor.showOverflowMenu();
+            editor.serverMenus().showOverflowMenu();
             frame();
         }
-        editor.showOverflowMenu();
+        editor.serverMenus().showOverflowMenu();
         frame();
         overflowRows = editor.overflowCard().labels();
         check("les défauts portent le français courant",
@@ -874,46 +874,46 @@ public final class RobolectricHarness {
         // LES RANGÉES VIRTUELLES : la carte de l'aller vit, le service
         // qui parle y lit ses rangées (le fournisseur du nœud porte le
         // libellé, le clic y joue la MÊME action)
-        editor.setGotoProvider(() -> java.util.Arrays.asList(
+        editor.serverMenus().setGotoProvider(() -> java.util.Arrays.asList(
                 new GotoCard.GotoRow("total", CompletionCard.KIND_FUNCTION,
                         "ligne 8", () -> editor.caretTo(original.indexOf("total"))),
                 new GotoCard.GotoRow("graine", CompletionCard.KIND_FIELD,
                         "ligne 14", () -> editor.caretTo(graine))));
-        editor.showGotoPopup(java.util.Arrays.asList(
+        editor.serverMenus().showGotoPopup(java.util.Arrays.asList(
                 new GotoCard.GotoRow("total", CompletionCard.KIND_FUNCTION,
                         "ligne 8", () -> editor.caretTo(original.indexOf("total"))),
                 new GotoCard.GotoRow("graine", CompletionCard.KIND_FIELD,
                         "ligne 14", () -> editor.caretTo(graine))));
         frame();
         check("la carte de l'aller vit",
-                editor.gotoCard() != null && editor.gotoCard().isShown());
-        if (editor.gotoCard() != null && editor.gotoCard().isShown()) {
+                editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown());
+        if (editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown()) {
             // la carte à rangées s'y lit
             check("les rangées de la carte se comptent",
-                    editor.gotoCard().virtualRowCount() == 2);
+                    editor.serverMenus().gotoCard().virtualRowCount() == 2);
             check("le libellé de la rangée se lit",
                     "total, ligne 8".equals(
-                            editor.gotoCard().virtualRowLabel(0)));
+                            editor.serverMenus().gotoCard().virtualRowLabel(0)));
             // LE FOURNISSEUR DES NŒUDS vit : la carte vivante y porte
             // ses rangées (le nœud virtuel du service qui parle)
             check("la carte vivante se lit au fournisseur",
-                    editor.activeVirtualRows() == editor.gotoCard());
+                    editor.activeVirtualRows() == editor.serverMenus().gotoCard());
             // l'activation joue la MÊME action que le doigt (le
             // service qui parle navigue au lecteur d'écran)
             editor.caretTo(0);
             frame();
             check("l'activation de la rangée navigue (le doigt du lecteur)",
-                    editor.gotoCard().virtualRowActivate(0));
+                    editor.serverMenus().gotoCard().virtualRowActivate(0));
             idle();
             frame();
             check("la navigation y vit (le curseur va au symbole)",
                     "total".equals(editor.wordAtCaret()));
             check("la carte se range après le jeu",
-                    editor.gotoCard() == null || !editor.gotoCard().isShown());
+                    editor.serverMenus().gotoCard() == null || !editor.serverMenus().gotoCard().isShown());
         }
         // LA CIBLE TACTILE tient à 48 dp au moins : la rangée de la
         // carte vit (l'espacement des centres se lit)
-        editor.showGotoPopup(java.util.Arrays.asList(
+        editor.serverMenus().showGotoPopup(java.util.Arrays.asList(
                 new GotoCard.GotoRow("total", CompletionCard.KIND_FUNCTION,
                         "ligne 8", () -> { }),
                 new GotoCard.GotoRow("graine", CompletionCard.KIND_FIELD,
@@ -921,9 +921,9 @@ public final class RobolectricHarness {
                 new GotoCard.GotoRow("Lot", CompletionCard.KIND_CLASS,
                         "ligne 4", () -> { })));
         frame();
-        if (editor.gotoCard() != null && editor.gotoCard().isShown()) {
-            float firstRow = editor.gotoCard().virtualRowCenterY(0);
-            float secondRow = editor.gotoCard().virtualRowCenterY(1);
+        if (editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown()) {
+            float firstRow = editor.serverMenus().gotoCard().virtualRowCenterY(0);
+            float secondRow = editor.serverMenus().gotoCard().virtualRowCenterY(1);
             check("la cible tactile tient à 48 dp (l'espacement des rangées)",
                     secondRow - firstRow >= 48.0f);
         }
@@ -1123,11 +1123,11 @@ public final class RobolectricHarness {
         // doigt de la popup lui reviendrait — elle est une carte)
         editor.diagnosticCard().close();
         frame();
-        editor.showInfoPopup("premier", body.toString(), true,
+        editor.serverMenus().showInfoPopup("premier", body.toString(), true,
                 anchorLine, 4);
         frame();
         check("la popup balisée vit",
-                "premier".equals(editor.infoPopupTitle()));
+                "premier".equals(editor.serverMenus().infoPopupTitle()));
         // la trame se peint SANS lever (le rendu balisé entier : les
         // titres, les listes, le code, les gras)
         check("la trame du corps balisé se peint", true);
@@ -1135,7 +1135,7 @@ public final class RobolectricHarness {
         // défile (l'appui SUR la popup, le glissé vers le bas)
         // la pose de la dernière trame dit où vit la popup : le doigt
         // y tombe au centre du corps
-        android.graphics.RectF box = editor.infoPopupBox();
+        android.graphics.RectF box = editor.serverMenus().infoPopupBox();
         float popupCenterX = box.centerX();
         float popupTop = box.top + 40.0f;
         long when = android.os.SystemClock.uptimeMillis();
@@ -1150,10 +1150,10 @@ public final class RobolectricHarness {
                 MotionEvent.ACTION_UP, popupCenterX, popupTop + 160.0f, 0));
         frame();
         check("le corps qui dépasse se défile au doigt",
-                editor.infoPopupScrollY() > 0.0f);
+                editor.serverMenus().infoPopupScrollY() > 0.0f);
         // la popup vit encore (le geste de défilement ne la range pas)
         check("la popup survit au défilement",
-                "premier".equals(editor.infoPopupTitle()));
+                "premier".equals(editor.serverMenus().infoPopupTitle()));
         // l'appui sans traînée la range (la façon d'avant demeure)
         editor.dispatchTouchEvent(MotionEvent.obtain(when, when + 300L,
                 MotionEvent.ACTION_DOWN, popupCenterX, popupTop, 0));
@@ -1161,7 +1161,7 @@ public final class RobolectricHarness {
                 MotionEvent.ACTION_UP, popupCenterX, popupTop, 0));
         frame();
         check("l'appui sans traînée range la popup",
-                editor.infoPopupText() == null);
+                editor.serverMenus().infoPopupText() == null);
     }
 
     /**
@@ -1177,19 +1177,19 @@ public final class RobolectricHarness {
         String original = editor.getBuffer().toString();
         // la popup d'info vit (la documentation locale du mot)
         selectFirstWord();
-        editor.showSelectionDocs();
+        editor.serverMenus().showSelectionDocs();
         frame();
         check("la popup d'info vit (la documentation du mot)",
-                editor.infoPopupText() != null);
+                editor.serverMenus().infoPopupText() != null);
         // la carte des usages ouvre : la popup d'info d'avant se
         // range (UNE carte flottante à la fois)
-        editor.showUsagesPopup();
+        editor.serverMenus().showUsagesPopup();
         frame();
         check("la carte des usages vit (le repli local du document)",
-                editor.usageCard().isShown()
-                        && !editor.usageCard().usages().isEmpty());
+                editor.serverMenus().usageCard().isShown()
+                        && !editor.serverMenus().usageCard().usages().isEmpty());
         check("l'ouverture des usages range la popup d'info d'avant",
-                editor.infoPopupText() == null);
+                editor.serverMenus().infoPopupText() == null);
         // la complétion COHABITE avec la carte vivante (la frappe
         // n'évince personne — la carte des usages demeure sous elle)
         editor.setSuggestionProvider((prefix, line, column) ->
@@ -1205,7 +1205,7 @@ public final class RobolectricHarness {
         check("la complétion vit à la frappe",
                 editor.completionCard().isShown());
         check("la complétion COHABITE : la carte des usages demeure",
-                editor.usageCard().isShown());
+                editor.serverMenus().usageCard().isShown());
         editor.setSuggestionProvider(null);
         editor.completionCard().set(java.util.List.of(), "");
         // la carte de diagnostic ouvre : la carte des usages se range
@@ -1225,24 +1225,24 @@ public final class RobolectricHarness {
         int caret = editor.getCaretOffset();
         int line = editor.getBuffer().lineOfOffset(caret);
         check("la ligne porte un diagnostic (pré-requis)",
-                !editor.diagnosticsOfLine(line).isEmpty());
+                !editor.serverMenus().diagnosticsOfLine(line).isEmpty());
         check("la carte des usages vit encore (l'édition ne la range pas)",
-                editor.usageCard().isShown());
-        editor.openDiagnosticsAtLine(line);
+                editor.serverMenus().usageCard().isShown());
+        editor.serverMenus().openDiagnosticsAtLine(line);
         frame();
         check("la carte de diagnostic vit",
                 editor.diagnosticCard().isShown());
         check("l'ouverture du diagnostic range les usages (une carte à la fois)",
-                !editor.usageCard().isShown());
+                !editor.serverMenus().usageCard().isShown());
         // la BARRE À CHAMP vit l'exclusion pareillement : la recherche
         // qui ouvre range la carte de diagnostic d'avant
         editor.toggleSearchPopup();
         frame();
         check("la barre de recherche vit (l'ouverture)",
-                editor.searchBar() != null && editor.searchBar().isShown());
+                editor.serverMenus().searchBar() != null && editor.serverMenus().searchBar().isShown());
         check("la barre à champ range le diagnostic d'avant",
                 !editor.diagnosticCard().isShown());
-        editor.dismissSearchPopup();
+        editor.serverMenus().dismissSearchPopup();
         frame();
         // le retour au propre : la parenthèse s'en va
         editor.getUndoStack().undo();
@@ -1261,17 +1261,17 @@ public final class RobolectricHarness {
         begin("popups : le changement de contexte range tout (le fantôme meurt)");
         // une carte vivante (les usages du mot au caret)
         selectFirstWord();
-        editor.showUsagesPopup();
+        editor.serverMenus().showUsagesPopup();
         frame();
         check("la carte des usages vit avant le changement (pré-requis)",
-                editor.usageCard().isShown());
+                editor.serverMenus().usageCard().isShown());
         // le document change : l'onglet Kotlin ouvre, le document
         // Java se range avec ses popups
         selectTab(activity, 3);
         frame();
         idle();
         check("la carte des usages se range au document perdu",
-                !editor.usageCard().isShown());
+                !editor.serverMenus().usageCard().isShown());
         // le retour au document Java (l'onglet revient) : la carte ne
         // RENAÎT pas (le fantôme d'avant vivait — vivante, ancrée au
         // texte d'avant)
@@ -1281,7 +1281,7 @@ public final class RobolectricHarness {
         editor.awaitBackgroundFill(20_000L);
         frame();
         check("la carte des usages ne renaît pas au retour (le fantôme est mort)",
-                !editor.usageCard().isShown());
+                !editor.serverMenus().usageCard().isShown());
     }
 
     /**
@@ -1309,7 +1309,7 @@ public final class RobolectricHarness {
         idle();
         // LA LISTE DES PROBLÈMES (la liste des problèmes) : les familles se groupent (les
         // erreurs d'abord, l'étiquette coiffe), le choix navigue
-        editor.showProblemsPopup();
+        editor.serverMenus().showProblemsPopup();
         frame();
         check("la liste des problèmes vit",
                 editor.problemsCard() != null && editor.problemsCard().isShown());
@@ -1333,7 +1333,7 @@ public final class RobolectricHarness {
         // choix y navigue
         int firstLine = 0;
         int fifthLine = 5;
-        editor.showTargetPopup("Définitions de « total »",
+        editor.serverMenus().showTargetPopup("Définitions de « total »",
                 java.util.Arrays.asList(
                         new TargetCard.Target("total", "", firstLine,
                                 "l'extrait de la première", () ->
@@ -1343,10 +1343,10 @@ public final class RobolectricHarness {
                                 editor.caretTo(original.indexOf("graine") + 6))));
         frame();
         check("la carte du choix de cibles vit",
-                editor.targetCard() != null && editor.targetCard().isShown());
-        float targetY = editor.targetCard().rowCenterY(0);
+                editor.serverMenus().targetCard() != null && editor.serverMenus().targetCard().isShown());
+        float targetY = editor.serverMenus().targetCard().rowCenterY(0);
         if (targetY > 0.0f) {
-            tap(editor.targetCard().poseX() + 40.0f, targetY);
+            tap(editor.serverMenus().targetCard().poseX() + 40.0f, targetY);
             idle();
             frame();
             check("le choix de la cible navigue (la première, non plus le saut aveugle)",
@@ -1356,14 +1356,14 @@ public final class RobolectricHarness {
         // carte s'ouvre, le choix COLLE au caret
         editor.caretTo(original.indexOf("graine") + 3);
         frame();
-        editor.clipboardHistory().record("graine copiée", 1_000L);
-        editor.showClipboardHistoryPopup();
+        editor.serverMenus().clipboardHistory().record("graine copiée", 1_000L);
+        editor.serverMenus().showClipboardHistoryPopup();
         frame();
         check("l'historique du presse-papiers vit",
-                editor.clipboardCard() != null && editor.clipboardCard().isShown());
-        float copyY = editor.clipboardCard().rowCenterY(0);
+                editor.serverMenus().clipboardCard() != null && editor.serverMenus().clipboardCard().isShown());
+        float copyY = editor.serverMenus().clipboardCard().rowCenterY(0);
         if (copyY > 0.0f) {
-            tap(editor.clipboardCard().poseX() + 40.0f, copyY);
+            tap(editor.serverMenus().clipboardCard().poseX() + 40.0f, copyY);
             idle();
             frame();
             check("la copie d'avant se colle au caret",
@@ -1379,7 +1379,7 @@ public final class RobolectricHarness {
         // LA STRUCTURE DU FICHIER (la structure du fichier — R-D réglé) : la table des
         // matières dédiée — le FILTRE à la frappe resserre la liste,
         // le tampon ne bouge pas, la validation va au symbole
-        editor.showStructurePopup(java.util.Arrays.asList(
+        editor.serverMenus().showStructurePopup(java.util.Arrays.asList(
                 new StructureCard.Symbol("graine", CompletionCard.KIND_FIELD, 0,
                         () -> editor.caretTo(0)),
                 new StructureCard.Symbol("Pigma", CompletionCard.KIND_CLASS, 2,
@@ -1388,7 +1388,7 @@ public final class RobolectricHarness {
                         () -> editor.caretTo(original.indexOf("total")))));
         frame();
         check("la carte de structure vit (le détournement d'avant meurt)",
-                editor.structureCard() != null && editor.structureCard().isShown());
+                editor.serverMenus().structureCard() != null && editor.serverMenus().structureCard().isShown());
         // LE FILTRE À LA FRAPPE : la carte reçoit le clavier — les
         // lettres tapées resserrent la liste, le tampon ne bouge pas
         String beforeFilter = editor.getBuffer().toString();
@@ -1396,21 +1396,21 @@ public final class RobolectricHarness {
         idle(400L);
         frame();
         check("le filtre se pose à la frappe (la carte reçoit le clavier)",
-                editor.structureCard() != null
-                        && "tot".equals(editor.structureCard().filter()));
+                editor.serverMenus().structureCard() != null
+                        && "tot".equals(editor.serverMenus().structureCard().filter()));
         check("la liste se resserre au filtre",
-                editor.structureCard().filtered().size() == 1);
+                editor.serverMenus().structureCard().filtered().size() == 1);
         check("le tampon ne bouge pas (les lettres vont au filtre)",
                 editor.getBuffer().toString().equals(beforeFilter));
         // la validation VA au symbole mis en évidence — la carte se range
-        editor.structureCard().onArrow(1);
-        editor.structureCard().onEnter();
+        editor.serverMenus().structureCard().onArrow(1);
+        editor.serverMenus().structureCard().onEnter();
         frame();
         check("la validation va au symbole filtré",
                 "total".equals(editor.wordAtCaret()));
         check("la carte se range après le saut",
-                editor.structureCard() != null
-                        && !editor.structureCard().isShown());
+                editor.serverMenus().structureCard() != null
+                        && !editor.serverMenus().structureCard().isShown());
     }
 
     /**
@@ -1441,13 +1441,13 @@ public final class RobolectricHarness {
         int graine = original.indexOf("graine");
         editor.setSelection(graine, graine + "graine".length());
         frame();
-        editor.showSurroundPopup();
+        editor.serverMenus().showSurroundPopup();
         frame();
         check("la carte d'entourage vit",
-                editor.surroundCard() != null && editor.surroundCard().isShown());
-        float surroundY = editor.surroundCard().rowCenterY(0);
+                editor.serverMenus().surroundCard() != null && editor.serverMenus().surroundCard().isShown());
+        float surroundY = editor.serverMenus().surroundCard().rowCenterY(0);
         if (surroundY > 0.0f) {
-            tap(editor.surroundCard().poseX() + 40.0f, surroundY);
+            tap(editor.serverMenus().surroundCard().poseX() + 40.0f, surroundY);
             idle();
             frame();
             check("la sélection s'entoure de la paire",
@@ -1466,20 +1466,20 @@ public final class RobolectricHarness {
         }
         // LES EXTRAITS (les extraits) : le squelette s'inscrit au caret, le CHAMP
         // se pose SÉLECTIONNÉ (la frappe le remplace)
-        editor.snippetRegistry().clear();
+        editor.serverMenus().snippetRegistry().clear();
         for (SnippetRegistry.Snippet snippet : SnippetRegistry.standard("Java")) {
-            editor.snippetRegistry().register(snippet);
+            editor.serverMenus().snippetRegistry().register(snippet);
         }
         int maxAt = original.indexOf("MAX");
         editor.caretTo(maxAt);
         frame();
-        editor.showSnippetsPopup();
+        editor.serverMenus().showSnippetsPopup();
         frame();
         check("la carte des extraits vit",
-                editor.snippetCard() != null && editor.snippetCard().isShown());
-        float snippetY = editor.snippetCard().rowCenterY(0);
+                editor.serverMenus().snippetCard() != null && editor.serverMenus().snippetCard().isShown());
+        float snippetY = editor.serverMenus().snippetCard().rowCenterY(0);
         if (snippetY > 0.0f) {
-            tap(editor.snippetCard().poseX() + 40.0f, snippetY);
+            tap(editor.serverMenus().snippetCard().poseX() + 40.0f, snippetY);
             idle();
             frame();
             check("le squelette s'inscrit au caret",
@@ -1508,44 +1508,44 @@ public final class RobolectricHarness {
         // le FOURNISSEUR de l'hôte (la façade du serveur le pose au
         // branchement — le harnais y pose le sien : le débordement y
         // propose l'aller à un fournisseur vivant)
-        editor.setGotoProvider(() -> where);
-        editor.showGotoPopup(where);
+        editor.serverMenus().setGotoProvider(() -> where);
+        editor.serverMenus().showGotoPopup(where);
         frame();
         check("la carte de l'aller vit",
-                editor.gotoCard() != null && editor.gotoCard().isShown());
+                editor.serverMenus().gotoCard() != null && editor.serverMenus().gotoCard().isShown());
         String beforeFilter = editor.getBuffer().toString();
         connection.commitText("gra", 1);
         idle(400L);
         frame();
         check("le filtre se pose à la frappe (la carte reçoit le clavier)",
-                editor.gotoCard() != null
-                        && "gra".equals(editor.gotoCard().filter()));
+                editor.serverMenus().gotoCard() != null
+                        && "gra".equals(editor.serverMenus().gotoCard().filter()));
         check("la liste se resserre au filtre",
-                editor.gotoCard().filtered().size() == 1);
+                editor.serverMenus().gotoCard().filtered().size() == 1);
         check("le tampon ne bouge pas (les lettres vont au filtre)",
                 editor.getBuffer().toString().equals(beforeFilter));
-        editor.gotoCard().onArrow(1);
-        editor.gotoCard().onEnter();
+        editor.serverMenus().gotoCard().onArrow(1);
+        editor.serverMenus().gotoCard().onEnter();
         frame();
         check("la validation va au symbole filtré",
                 "graine".equals(editor.wordAtCaret()));
         check("la carte se range après le saut",
-                editor.gotoCard() == null || !editor.gotoCard().isShown());
+                editor.serverMenus().gotoCard() == null || !editor.serverMenus().gotoCard().isShown());
         // LES FICHIERS RÉCENTS (les fichiers récents) : le fichier se pose, la carte
         // liste, le choix ROUVRE le document
         boolean[] reopened = new boolean[1];
-        editor.recentFiles().recordFile("Java (démo)", 1_000L,
+        editor.serverMenus().recentFiles().recordFile("Java (démo)", 1_000L,
                 () -> reopened[0] = true);
-        editor.recentFiles().recordLocation("Java (démo)",
+        editor.serverMenus().recentFiles().recordLocation("Java (démo)",
                 bufferLineOf(graine), "l'extrait de la ligne", 2_000L,
                 () -> editor.caretTo(graine));
-        editor.showRecentFilesPopup();
+        editor.serverMenus().showRecentFilesPopup();
         frame();
         check("la carte des récents vit",
-                editor.recentCard() != null && editor.recentCard().isShown());
-        float fileRowY = editor.recentCard().rowCenterY(1);
+                editor.serverMenus().recentCard() != null && editor.serverMenus().recentCard().isShown());
+        float fileRowY = editor.serverMenus().recentCard().rowCenterY(1);
         if (fileRowY > 0.0f) {
-            tap(editor.recentCard().poseX() + 40.0f, fileRowY);
+            tap(editor.serverMenus().recentCard().poseX() + 40.0f, fileRowY);
             idle();
             frame();
             check("le récent ROUVRE le document (le retour s'est joué)",
@@ -1560,29 +1560,29 @@ public final class RobolectricHarness {
                     editor.getBuffer().getLineStart(at),
                     editor.getBuffer().getLineEnd(at)).toString());
         }
-        editor.showDefinitionPreview(new PreviewCard.Preview("MAX", "",
+        editor.serverMenus().showDefinitionPreview(new PreviewCard.Preview("MAX", "",
                 maxLine, previewLines, () -> editor.caretTo(maxAt)));
         frame();
         check("la carte de la définition en aperçu vit",
-                editor.previewCard() != null && editor.previewCard().isShown());
-        if (editor.previewCard() != null && editor.previewCard().isShown()) {
+                editor.serverMenus().previewCard() != null && editor.serverMenus().previewCard().isShown());
+        if (editor.serverMenus().previewCard() != null && editor.serverMenus().previewCard().isShown()) {
             check("les lignes de la déclaration se lisent",
-                    editor.previewCard().preview().lines().size() == 4);
+                    editor.serverMenus().previewCard().preview().lines().size() == 4);
             // « Ouvrir » : la carte se range, le curseur SAUTE à la
             // déclaration
-            editor.previewCard().onTouchArea(
-                    editor.previewCard().poseX() + editor.previewCard().width()
+            editor.serverMenus().previewCard().onTouchArea(
+                    editor.serverMenus().previewCard().poseX() + editor.serverMenus().previewCard().width()
                             - 60.0f,
-                    editor.previewCard().poseY() + editor.previewCard().height()
+                    editor.serverMenus().previewCard().poseY() + editor.serverMenus().previewCard().height()
                             - 20.0f);
-            editor.previewCard().onRelease();
+            editor.serverMenus().previewCard().onRelease();
             idle();
             frame();
             check("« Ouvrir » saute à la déclaration",
                     "MAX".contentEquals(editor.wordAtCaret()));
             check("la carte se range après le saut",
-                    editor.previewCard() == null
-                            || !editor.previewCard().isShown());
+                    editor.serverMenus().previewCard() == null
+                            || !editor.serverMenus().previewCard().isShown());
         }
         // L'APERÇU DU RENOMMAGE (l'aperçu du renommage) : les occurrences se voient, la
         // case retient, « Appliquer » pose les retenues SEULES (une
@@ -1618,33 +1618,33 @@ public final class RobolectricHarness {
                                                         bufferLineOf(secondMax),
                                                         secondColumn + 3)),
                                         "PLAFOND"))));
-        editor.showRenamePreview("Renommer « MAX » en « PLAFOND »",
+        editor.serverMenus().showRenamePreview("Renommer « MAX » en « PLAFOND »",
                 occurrences);
         frame();
         check("la carte de l'aperçu du renommage vit",
-                editor.renamePreviewCard() != null
-                        && editor.renamePreviewCard().isShown());
-        if (editor.renamePreviewCard() != null
-                && editor.renamePreviewCard().isShown()) {
+                editor.serverMenus().renamePreviewCard() != null
+                        && editor.serverMenus().renamePreviewCard().isShown());
+        if (editor.serverMenus().renamePreviewCard() != null
+                && editor.serverMenus().renamePreviewCard().isShown()) {
             check("les cases partent cochées",
-                    editor.renamePreviewCard().checked(0)
-                            && editor.renamePreviewCard().checked(1));
+                    editor.serverMenus().renamePreviewCard().checked(0)
+                            && editor.serverMenus().renamePreviewCard().checked(1));
             // la SECONDE case se décoche (le renommage partiel vit)
-            editor.renamePreviewCard().onTouchArea(
-                    editor.renamePreviewCard().poseX() + 40.0f,
-                    editor.renamePreviewCard().rowCenterY(1));
-            editor.renamePreviewCard().onRelease();
+            editor.serverMenus().renamePreviewCard().onTouchArea(
+                    editor.serverMenus().renamePreviewCard().poseX() + 40.0f,
+                    editor.serverMenus().renamePreviewCard().rowCenterY(1));
+            editor.serverMenus().renamePreviewCard().onRelease();
             frame();
             check("la case se décoche au doigt",
-                    !editor.renamePreviewCard().checked(1));
+                    !editor.serverMenus().renamePreviewCard().checked(1));
             // « Appliquer » : la retenue SEULE se pose (la seconde
             // occurrence demeure)
-            editor.renamePreviewCard().onTouchArea(
-                    editor.renamePreviewCard().poseX()
-                            + editor.renamePreviewCard().width() - 60.0f,
-                    editor.renamePreviewCard().poseY()
-                            + editor.renamePreviewCard().height() - 20.0f);
-            editor.renamePreviewCard().onRelease();
+            editor.serverMenus().renamePreviewCard().onTouchArea(
+                    editor.serverMenus().renamePreviewCard().poseX()
+                            + editor.serverMenus().renamePreviewCard().width() - 60.0f,
+                    editor.serverMenus().renamePreviewCard().poseY()
+                            + editor.serverMenus().renamePreviewCard().height() - 20.0f);
+            editor.serverMenus().renamePreviewCard().onRelease();
             idle();
             frame();
             String renamed = editor.getBuffer().toString();
@@ -1665,7 +1665,7 @@ public final class RobolectricHarness {
         // liste s'ouvre au tap, le candidat se pose
         editor.caretTo(graine);
         frame();
-        editor.showImportPopup("graine2", java.util.Arrays.asList(
+        editor.serverMenus().showImportPopup("graine2", java.util.Arrays.asList(
                 new ImportBubbleCard.Import(
                         "Importer « graine2 » du paquet pigma",
                         () -> editor.insertAtCaret("import pigma.graine2;")),
@@ -1674,30 +1674,30 @@ public final class RobolectricHarness {
                         () -> editor.insertAtCaret("import biblio.graine2;"))));
         frame();
         check("la bulle de l'import vit",
-                editor.importBubbleCard() != null
-                        && editor.importBubbleCard().isShown());
-        if (editor.importBubbleCard() != null
-                && editor.importBubbleCard().isShown()) {
+                editor.serverMenus().importBubbleCard() != null
+                        && editor.serverMenus().importBubbleCard().isShown());
+        if (editor.serverMenus().importBubbleCard() != null
+                && editor.serverMenus().importBubbleCard().isShown()) {
             check("la bulle part compacte",
-                    !editor.importBubbleCard().expanded());
+                    !editor.serverMenus().importBubbleCard().expanded());
             // le tap OUVRE la liste (plusieurs candidats)
-            tap(editor.importBubbleCard().poseX() + 40.0f,
-                    editor.importBubbleCard().poseY() + 20.0f);
+            tap(editor.serverMenus().importBubbleCard().poseX() + 40.0f,
+                    editor.serverMenus().importBubbleCard().poseY() + 20.0f);
             idle();
             frame();
             check("la bulle s'ouvre en liste",
-                    editor.importBubbleCard().expanded());
-            float importY = editor.importBubbleCard().rowCenterY(0);
+                    editor.serverMenus().importBubbleCard().expanded());
+            float importY = editor.serverMenus().importBubbleCard().rowCenterY(0);
             if (importY > 0.0f) {
-                tap(editor.importBubbleCard().poseX() + 40.0f, importY);
+                tap(editor.serverMenus().importBubbleCard().poseX() + 40.0f, importY);
                 idle();
                 frame();
                 check("le candidat se pose (l'import s'inscrit)",
                         editor.getBuffer().toString().contains(
                                 "import pigma.graine2;"));
                 check("la bulle se range après la pose",
-                        editor.importBubbleCard() == null
-                                || !editor.importBubbleCard().isShown());
+                        editor.serverMenus().importBubbleCard() == null
+                                || !editor.serverMenus().importBubbleCard().isShown());
                 while (!editor.getBuffer().toString().equals(original)
                         && editor.getUndoStack().canUndo()) {
                     editor.getUndoStack().undo();

@@ -419,7 +419,7 @@ final class TouchRouter {
                     view.invalidate();
                     return;
                 }
-                view.dismissInfoPopup();
+                view.serverMenus().dismissInfoPopup();
                 view.requestFocus();
                 // T1 : le tap pose le curseur — la saisie d'avant
                 // n'y arme plus la complétion (le tap au milieu
@@ -572,7 +572,7 @@ final class TouchRouter {
                     LineChange touched = view.changeStretchAtTap(line,
                             event.getY());
                     if (touched != null) {
-                        view.openRevertCard(touched);
+                        view.serverMenus().openRevertCard(touched);
                         view.clearComposing();
                         view.touch.forgetTap();
                         return;
@@ -593,8 +593,8 @@ final class TouchRouter {
                 // précision)
                 view.requestFocus();
                 int offset = view.caretViewport.offsetNearest(event.getX(), event.getY());
-                if (!view.openColorPickerAtTap(offset)
-                        && !view.openDiagnosticAtTap(offset)) {
+                if (!view.serverMenus().openColorPickerAtTap(offset)
+                        && !view.serverMenus().openDiagnosticAtTap(offset)) {
                     view.selectWordAt(event.getX(), event.getY());
                 }
                 view.clearComposing();
@@ -694,7 +694,7 @@ final class TouchRouter {
                 // glisse garde sa voie : l'étendue de sélection)
                 view.requestFocus();
                 view.clearComposing();
-                view.dismissInfoPopup();
+                view.serverMenus().dismissInfoPopup();
                 view.touch.engageTextDrag();
             }
             if (view.touch.isTextDragging()) {
@@ -736,7 +736,7 @@ final class TouchRouter {
                 if (!view.hasSelection()) {
                     view.selectWordAt(view.touch.startX(), view.touch.startY());
                 }
-                view.dismissInfoPopup();
+                view.serverMenus().dismissInfoPopup();
                 engageSelectionDrag(event.getX(), event.getY());
                 dragSelectionBound(event.getX(), event.getY());
                 return;

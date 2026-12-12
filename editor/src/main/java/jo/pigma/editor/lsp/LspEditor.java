@@ -1177,7 +1177,7 @@ public final class LspEditor {
             // propose rien — le câblage AVANT la négociation l'avait
             // posé, la réponse le reprend)
             if (!capabilities.workspaceSymbol()) {
-                view.setGotoProvider(null);
+                view.serverMenus().setGotoProvider(null);
             }
             // le document n'ouvre qu'APRÈS la poignée de main
             // complète (la leçon du branchement : un didOpen parti
@@ -1242,14 +1242,14 @@ public final class LspEditor {
             view.removeCallbacks(documentSync);
             view.removeCallbacks(highlightSync);
             view.removeCallbacks(importSync);
-            view.setInfoProvider(null);
+            view.serverMenus().setInfoProvider(null);
             view.setSuggestionProvider(null);
             view.setCompletionAcceptHandler(null);
             view.setCodeNavigator(null);
             view.setSignatureProvider(null);
             view.setDiagnosticProvider(null);
             view.setServerQuickActionProvider(null);
-            view.setGotoProvider(null);
+            view.serverMenus().setGotoProvider(null);
             view.setServerHighlights(List.of());
             documentViewsGeneration.incrementAndGet();
             view.setInlayHints(List.of());
@@ -1280,14 +1280,14 @@ public final class LspEditor {
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
         view.removeCallbacks(importSync);
-        view.setInfoProvider(null);
+        view.serverMenus().setInfoProvider(null);
         view.setSuggestionProvider(null);
         view.setCompletionAcceptHandler(null);
             view.setCodeNavigator(null);
         view.setSignatureProvider(null);
         view.setDiagnosticProvider(null);
         view.setServerQuickActionProvider(null);
-        view.setGotoProvider(null);
+        view.serverMenus().setGotoProvider(null);
         view.setServerHighlights(List.of());
         // la couverture du document se range pareillement : les
         // indices, les plis, les jetons sémantiques du serveur mort
@@ -1824,7 +1824,7 @@ public final class LspEditor {
             lines.add(buffer.getText(buffer.getLineStart(at),
                     buffer.getLineEnd(at)).toString());
         }
-        view.showDefinitionPreview(new PreviewCard.Preview(
+        view.serverMenus().showDefinitionPreview(new PreviewCard.Preview(
                 symbol == null ? "" : symbol, "", line, lines,
                 () -> view.caretTo(offset)));
     }
@@ -1873,11 +1873,11 @@ public final class LspEditor {
                     // arrive après l'ouverture aux rangées d'avant) ;
                     // l'aller demandé à un cache vide s'y OUVRE (le
                     // premier tap ne reste pas sans effet)
-                    if (view.gotoCard() != null && view.gotoCard().isShown()) {
-                        view.showGotoPopup(gotoRows);
+                    if (view.serverMenus().gotoCard() != null && view.serverMenus().gotoCard().isShown()) {
+                        view.serverMenus().showGotoPopup(gotoRows);
                     } else if (gotoAsked) {
                         gotoAsked = false;
-                        view.showGotoPopup(gotoRows);
+                        view.serverMenus().showGotoPopup(gotoRows);
                     }
                 }));
     }
@@ -1895,7 +1895,7 @@ public final class LspEditor {
      * l'écouteur de l'hôte.
      */
     public void requestReferences() {
-        view.showUsagesPopup();
+        view.serverMenus().showUsagesPopup();
     }
 
     /**
@@ -2036,11 +2036,11 @@ public final class LspEditor {
                             sayAtCaret("le symbole ne se renomme pas (dit le serveur)");
                             return;
                         }
-                        view.showRenamePopup(symbol, this::submitRename);
+                        view.serverMenus().showRenamePopup(symbol, this::submitRename);
                     }));
             return;
         }
-        view.showRenamePopup(symbol, this::submitRename);
+        view.serverMenus().showRenamePopup(symbol, this::submitRename);
     }
 
     /**
@@ -2169,7 +2169,7 @@ public final class LspEditor {
             sayAtCaret("aucune " + quoi + " trouvée");
             return;
         }
-        view.showTargetPopup(capitalized(quoi) + "s de « " + name + " »", rows);
+        view.serverMenus().showTargetPopup(capitalized(quoi) + "s de « " + name + " »", rows);
     }
 
     /** Le saut à une place : le document courant y reçoit le curseur,
@@ -2197,7 +2197,7 @@ public final class LspEditor {
                     buffer.getLineEnd(line)).toString();
             String excerpt = lineText.length() > 60
                     ? lineText.substring(0, 60) : lineText;
-            view.recentFiles().recordLocation(fileNameOf(uri), line,
+            view.serverMenus().recentFiles().recordLocation(fileNameOf(uri), line,
                     excerpt, android.os.SystemClock.uptimeMillis(),
                     () -> view.caretTo(offset));
             if (navigationListener != null) {
@@ -2282,7 +2282,7 @@ public final class LspEditor {
                     }
                     final String warning = others == 0 ? ""
                             : " — " + others + " autre(s) fichier(s) NON modifié(s)";
-                    view.showRenamePreview("Renommer « " + symbol
+                    view.serverMenus().showRenamePreview("Renommer « " + symbol
                             + " » en « " + newName + " »" + warning,
                             renameOccurrencesOf(edits));
                 }));
@@ -2343,33 +2343,33 @@ public final class LspEditor {
         // le français courant)
         if (capabilities.definition()) {
             actions.add(new QuickActionCard.Entry(
-                    view.popupStrings().definitionEntry(),
+                    view.serverMenus().popupStrings().definitionEntry(),
                     this::requestDefinition, QuickActionCard.Glyph.GOTO));
             // L'APERÇU DE LA DÉFINITION (la définition en aperçu) :
             // lire la déclaration SANS quitter la position (le bouton «
             // Ouvrir » y saute)
             actions.add(new QuickActionCard.Entry(
-                    view.popupStrings().definitionPreviewEntry(),
+                    view.serverMenus().popupStrings().definitionPreviewEntry(),
                     this::requestDefinitionPreview, QuickActionCard.Glyph.EYE));
         }
         if (capabilities.references()) {
             actions.add(new QuickActionCard.Entry(
-                    view.popupStrings().referencesEntry(),
-                    view::showUsagesPopup, QuickActionCard.Glyph.QUOTES));
+                    view.serverMenus().popupStrings().referencesEntry(),
+                    () -> view.serverMenus().showUsagesPopup(), QuickActionCard.Glyph.QUOTES));
         }
         if (capabilities.rename()) {
             actions.add(new QuickActionCard.Entry(
-                    view.popupStrings().renameEntry(),
+                    view.serverMenus().popupStrings().renameEntry(),
                     this::requestRename, QuickActionCard.Glyph.PENCIL));
         }
         if (capabilities.formatting()) {
             actions.add(new QuickActionCard.Entry(
-                    view.popupStrings().formatEntry(),
+                    view.serverMenus().popupStrings().formatEntry(),
                     this::formatDocument, QuickActionCard.Glyph.ALIGN));
         }
         if (capabilities.documentSymbol()) {
             actions.add(new QuickActionCard.Entry(
-                    view.popupStrings().symbolsEntry(),
+                    view.serverMenus().popupStrings().symbolsEntry(),
                     this::showSymbolsCard, QuickActionCard.Glyph.TREE));
         }
         if (capabilities.codeAction()) {
@@ -2485,17 +2485,17 @@ public final class LspEditor {
                             // qui tient le build ; sans écouteur posé le
                             // correctif ne s'affiche même pas (honnête)
                             codeActionsCache.add(new QuickActionCard.Entry(
-                                    view.popupStrings().fixTitle(action.title()),
+                                    view.serverMenus().popupStrings().fixTitle(action.title()),
                                     () -> runDependencyFix(action),
                                     QuickActionCard.Glyph.PACKAGE));
                         } else {
                             codeActionsCache.add(new QuickActionCard.Entry(
-                                    view.popupStrings().fixTitle(action.title()),
+                                    view.serverMenus().popupStrings().fixTitle(action.title()),
                                     () -> runCodeAction(action)));
                         }
                     }
                     if (!imports.isEmpty()) {
-                        view.showImportPopup(view.wordAtCaret(), imports);
+                        view.serverMenus().showImportPopup(view.wordAtCaret(), imports);
                     }
                     // la carte ouverte à la ligne se rouvre fraîche ;
                     // la carte close y laisse la trame suivante lire —
@@ -2503,11 +2503,11 @@ public final class LspEditor {
                     // correctifs y vit sous les messages)
                     if (view.quickActionCard() != null && view.quickActionCard().isShown()
                             && view.quickActionCard().line() == asked) {
-                        view.openQuickActionsAtLine(asked);
+                        view.serverMenus().openQuickActionsAtLine(asked);
                     } else if (view.diagnosticCard() != null
                             && view.diagnosticCard().isShown()
                             && view.diagnosticCard().line() == asked) {
-                        view.openDiagnosticsAtLine(asked);
+                        view.serverMenus().openDiagnosticsAtLine(asked);
                     } else {
                         view.setServerQuickActionProvider(this::serverQuickActionsAt);
                     }
@@ -2685,7 +2685,7 @@ public final class LspEditor {
         int caret = view.getCaretOffset();
         int line = buffer.lineOfOffset(Math.min(caret, buffer.length()));
         int column = caret - buffer.getLineStart(line);
-        view.showInfoPopup(message, line, column);
+        view.serverMenus().showInfoPopup(message, line, column);
     }
 
     /**
@@ -2787,7 +2787,7 @@ public final class LspEditor {
         // LE FOURNISSEUR D'USAGES (R-C) : les références sémantiques
         // du serveur remplacent la liste locale à leur arrivée (la
         // présentation ne change JAMAIS : la carte des usages)
-        view.setUsageProvider(this::usagesFor);
+        view.serverMenus().setUsageProvider(this::usagesFor);
         // LE FOURNISSEUR DE L'ALLER AU SYMBOLE (l'aller au symbole — workspace/symbol) :
         // la question part asynchrone, les RANGÉES en cache y tiennent
         // l'attente (la carte s'ouvre aux rangées connues, la réponse
@@ -2795,7 +2795,7 @@ public final class LspEditor {
         // fil d'interface n'attend jamais). La capacité s'y lit À LA
         // DEMANDE (le câblage court AVANT l'arrivée de la négociation
         // — les capacités tombent asynchrones)
-        view.setGotoProvider(() -> {
+        view.serverMenus().setGotoProvider(() -> {
             if (!capabilities.workspaceSymbol()) {
                 return List.of();
             }
@@ -2818,7 +2818,7 @@ public final class LspEditor {
         // l'index local. LA RÉPONSE PORTE SON BALISAGE (D-P5) : le
         // Markdown des serveurs survit — la popup y rend ses titres,
         // listes, code et liens (le corps qui dépasse s'y défile)
-        view.setInfoProvider((line, column, word, answer) -> {
+        view.serverMenus().setInfoProvider((line, column, word, answer) -> {
             if (!hoverEnabled || session == null) {
                 answer.answer(null, false);
                 return;
@@ -3155,18 +3155,18 @@ public final class LspEditor {
                             // l'artefact (le serveur ne le peut pas) ; sans
                             // écouteur le correctif ne s'affiche pas
                             fixes.add(new DiagnosticCard.Fix(
-                                    view.popupStrings().fixTitle(action.title()),
+                                    view.serverMenus().popupStrings().fixTitle(action.title()),
                                     () -> runDependencyFix(action),
                                     QuickActionCard.Glyph.PACKAGE));
                         } else {
                             fixes.add(new DiagnosticCard.Fix(
-                                    view.popupStrings().fixTitle(
+                                    view.serverMenus().popupStrings().fixTitle(
                                             action.title()),
                                     () -> runCodeAction(action)));
                         }
                     }
                     if (!imports.isEmpty()) {
-                        view.showImportPopup(view.wordAtCaret(), imports);
+                        view.serverMenus().showImportPopup(view.wordAtCaret(), imports);
                     }
                     diagnosticFixCache.put(cacheKey, List.copyOf(fixes));
                     // la carte de diagnostic VIVANTE sur cette ligne se
@@ -3174,7 +3174,7 @@ public final class LspEditor {
                     if (view.diagnosticCard() != null
                             && view.diagnosticCard().isShown()
                             && view.diagnosticCard().line() == line) {
-                        view.openDiagnosticsAtLine(line);
+                        view.serverMenus().openDiagnosticsAtLine(line);
                     }
                 }));
     }
@@ -3515,6 +3515,6 @@ public final class LspEditor {
                     () -> view.caretTo(offsetOf(view.getBuffer(),
                             symbol.selectionRange().start()))));
         }
-        view.showStructurePopup(rows);
+        view.serverMenus().showStructurePopup(rows);
     }
 }

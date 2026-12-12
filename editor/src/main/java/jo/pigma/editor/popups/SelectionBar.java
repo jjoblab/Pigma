@@ -408,22 +408,22 @@ public final class SelectionBar {
         }
         switch (hit) {
             case ACT_COPY:
-                editor.copySelection();
+                editor.serverMenus().copySelection();
                 break;
             case ACT_CUT:
-                editor.cutSelection();
+                editor.serverMenus().cutSelection();
                 break;
             case ACT_PASTE:
-                editor.pasteFromClipboard();
+                editor.serverMenus().pasteFromClipboard();
                 break;
             case ACT_SELECT_ALL:
                 editor.selectAll();
                 break;
             case ICON_DOCS:
-                editor.showSelectionDocs();
+                editor.serverMenus().showSelectionDocs();
                 break;
             case ICON_OVERFLOW:
-                editor.showOverflowMenu();
+                editor.serverMenus().showOverflowMenu();
                 break;
             default:
                 break;
