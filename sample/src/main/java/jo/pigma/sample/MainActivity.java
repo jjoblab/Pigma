@@ -37,6 +37,7 @@ import jo.pigma.core.UndoStack;
 import jo.pigma.sample.di.DemoGraph;
 import jo.pigma.sample.domain.LanguageRegistry;
 import jo.pigma.sample.ui.main.MainViewModel;
+import jo.pigma.sample.ui.sheet.MetricsSheet;
 import jo.pigma.syntax.LanguageSyntax;
 import jo.pigma.syntax.Languages;
 import jo.pigma.syntax.StructureDocument;
@@ -63,13 +64,10 @@ import jo.pigma.syntax.SyntaxTheme;
  * le journal du scénario — le bouton de copie y vit, le relevé appareil
  * de {@code docs/perf.md} se colle depuis la feuille ouverte.</p>
  */
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements MetricsSheet.Host {
 
     /** Délai entre deux rafraîchissements du panneau pendant le remplissage. */
     private static final long DIAGNOSTIC_WATCH_MS = 200L;
-
-    /** Lignes du journal au-delà desquelles les plus anciennes tombent. */
-    private static final int LOG_LIMIT = 24;
 
     /**
      * L'indice de l'onglet Tests (le harnais le demande — le dernier de
@@ -122,7 +120,7 @@ public final class MainActivity extends Activity {
             CrashJournal.setSection(model.currentScenario());
             model.setLoggedFirstColoration(false);
             updateStatus();
-            watchDiagnostics();
+            sheet.watchDiagnostics();
         }
     }
 
@@ -140,7 +138,6 @@ public final class MainActivity extends Activity {
 
     private EditorView editorView;
     private TextView statusView;
-    private TextView diagnosticsView;
     private TabLayout tabLayout;
     private com.google.android.material.appbar.AppBarLayout appBar;
     private com.google.android.material.appbar.MaterialToolbar toolbar;
@@ -160,6 +157,12 @@ public final class MainActivity extends Activity {
     /** L'état de l'écran principal (les onglets, le scénario). */
     private MainViewModel model;
 
+    /**
+     * LA FEUILLE DES MESURES (phase 1b — le panneau et ses machines
+     * vivent hors de l'écran, l'écran n'en tient que la disposition).
+     */
+    private MetricsSheet sheet;
+
     /** LE MOTEUR DE DÉMONSTRATION (B6) : l'« IA de démonstration » —
      * jamais un fournisseur, déterministe, sans réseau. */
     private FakeAiBackend demoBackend;
@@ -173,7 +176,6 @@ public final class MainActivity extends Activity {
     private BottomSheetBehavior<LinearLayout> sheetBehavior;
     private Button undoButton;
     private Button redoButton;
-    private Button copyButton;
 
     /** Le bouton LSP : branche (et débranche) le serveur de démonstration. */
     private Button lspButton;
@@ -232,31 +234,8 @@ public final class MainActivity extends Activity {
     /** La feuille se rafraîchit : statut, mesures, veilleur. */
     private void runStatusSync() {
         updateStatus();
-        watchDiagnostics();
+        sheet.watchDiagnostics();
     }
-
-    /**
-     * Le veilleur de la feuille : tant que le fil de fond avance, il
-     * rafraîchit les mesures (lignes lexées qui montent) ; la fin du
-     * remplissage s'inscrit au journal avec sa montre.
-     */
-    private final Runnable diagnosticsWatcher = new Runnable() {
-        @Override
-        public void run() {
-            updateDiagnostics();
-            if (editorView.getSyntaxDocument().remainingLines() > 0) {
-                filling = true;
-                editorView.postDelayed(this, DIAGNOSTIC_WATCH_MS);
-            } else if (filling) {
-                filling = false;
-                logScenario(String.format(Locale.ROOT,
-                        "remplissage fini - %s (fond %d ms, %d tranche(s))",
-                        model.currentScenario(),
-                        editorView.backgroundFillNanos() / 1_000_000L,
-                        editorView.backgroundFillSlices()));
-            }
-        }
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -272,9 +251,7 @@ public final class MainActivity extends Activity {
         CrashJournal.setSection("ouverture");
         editorView = new EditorView(this);
         statusView = new TextView(this);
-        diagnosticsView = new TextView(this);
-        diagnosticsView.setTypeface(Typeface.MONOSPACE);
-        diagnosticsView.setTextSize(11.0f);
+        sheet = new MetricsSheet(this, this);
         undoButton = new Button(this);
         redoButton = new Button(this);
         undoButton.setText("Annuler");
@@ -283,10 +260,6 @@ public final class MainActivity extends Activity {
         redoButton.setContentDescription("Rétablir l'édition annulée");
         undoButton.setOnClickListener(this::onUndoClicked);
         redoButton.setOnClickListener(this::onRedoClicked);
-        copyButton = new Button(this);
-        copyButton.setText("Copier les mesures");
-        copyButton.setContentDescription("Copier les mesures de performance dans le presse-papiers");
-        copyButton.setOnClickListener(this::onCopyClicked);
         lspButton = new Button(this);
         lspButton.setText("LSP");
         lspButton.setContentDescription("Brancher le serveur de langage JSON");
@@ -345,7 +318,7 @@ public final class MainActivity extends Activity {
         lsp.setConnectionListener((status, reason) -> runOnUiThread(() ->
                 onLspConnectionChanged(status, reason)));
         lsp.setDiagnosticsListener(fresh -> runOnUiThread(() -> {
-            updateDiagnostics();
+            sheet.updateDiagnostics();
             editorView.invalidate();
         }));
         // les intentions de l'hôte : l'ampoule jaune de la gouttière
@@ -353,10 +326,10 @@ public final class MainActivity extends Activity {
         editorView.setQuickActionProvider(this::hostQuickActions);
         editorView.getUndoStack().clear();
         updateStatus();
-        updateDiagnostics();
+        sheet.updateDiagnostics();
         // la première coloration est paresseuse (au premier dessin) et
         // le remplissage avance par tranches : la feuille suit
-        editorView.post(this::watchDiagnostics);
+        editorView.post(sheet::watchDiagnostics);
         // les plantages d'avant (un force close s'est écrit au
         // journal) s'annoncent à la réouverture : l'utilisateur les
         // voit, les copie, les efface — le diagnostic part avec eux
@@ -593,7 +566,7 @@ public final class MainActivity extends Activity {
         CrashJournal.setSection(model.currentScenario());
         model.setLoggedFirstColoration(false);
         updateStatus();
-        watchDiagnostics();
+        sheet.watchDiagnostics();
     }
 
     /**
@@ -684,15 +657,10 @@ public final class MainActivity extends Activity {
         statusParams.setMargins(dp(16), 0, margin, margin);
         contentColumn.addView(statusView, statusParams);
 
-        // la feuille basse : les mesures et le journal y vivent
-        LinearLayout sheetColumn = new LinearLayout(this);
-        sheetColumn.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams measuresParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        measuresParams.setMargins(dp(16), dp(12), margin, 0);
-        sheetColumn.addView(diagnosticsView, measuresParams);
-        sheetColumn.addView(row(margin, copyButton));
+        // la feuille basse : les mesures et le journal y vivent (le
+        // CONTENU vient de la feuille elle-même — l'écran ne tient
+        // que la disposition du cadre)
+        LinearLayout sheetColumn = sheet.buildContent();
 
         // le coordinateur porte le contenu et la feuille : le
         // comportement de feuille se pose DANS les paramètres du
@@ -934,7 +902,7 @@ public final class MainActivity extends Activity {
             CrashJournal.setSection(model.currentScenario());
             model.setLoggedFirstColoration(false);
             updateStatus();
-            watchDiagnostics();
+            sheet.watchDiagnostics();
         });
         return button;
     }
@@ -964,7 +932,7 @@ public final class MainActivity extends Activity {
             CrashJournal.setSection("fichier 52 000 lignes (" + key + ")");
             model.setLoggedFirstColoration(false);
             updateStatus();
-            watchDiagnostics();
+            sheet.watchDiagnostics();
         });
         return button;
     }
@@ -1083,7 +1051,7 @@ public final class MainActivity extends Activity {
             editorView.applyTheme(theme, background);
             // aucune retokenisation : la ligne au journal le prouve
             // (la première coloration ne bouge pas)
-            logScenario("thème " + label);
+            sheet.logScenario("thème " + label);
         });
         return button;
     }
@@ -1098,16 +1066,6 @@ public final class MainActivity extends Activity {
     private void onRedoClicked(View button) {
         editorView.redo();
         updateStatus();
-    }
-
-    private void onCopyClicked(View button) {
-        logScenario("copie - " + model.currentScenario());
-        String measures = buildCopyText();
-        ClipboardManager clipboard =
-                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("mesures Pigma", measures));
-        Toast.makeText(this, "Mesures copiées (" + scenarioLog.size() + " lignes)",
-                Toast.LENGTH_SHORT).show();
     }
 
     /**
@@ -1135,7 +1093,7 @@ public final class MainActivity extends Activity {
         lspLabel = "serveur de démo";
         CrashJournal.setSection("LSP démo (branché)");
         lspButton.setText("LSP ✔");
-        updateDiagnostics();
+        sheet.updateDiagnostics();
     }
 
     /**
@@ -1218,7 +1176,7 @@ public final class MainActivity extends Activity {
         CrashJournal.setSection("LSP Lua (branchement)");
         model.setLoggedFirstColoration(false);
         updateStatus();
-        watchDiagnostics();
+        sheet.watchDiagnostics();
 
         // UN SEUL TRAIT à la façade : l'espace de travail, le
         // fichier, le processus, la liaison — l'écran ne tient plus
@@ -1236,7 +1194,7 @@ public final class MainActivity extends Activity {
         // branchement seul ne vaut pas connexion — le handshake y
         // peut échouer)
         CrashJournal.setSection("LSP Lua (branchement)");
-        updateDiagnostics();
+        sheet.updateDiagnostics();
     }
 
     /**
@@ -1252,7 +1210,7 @@ public final class MainActivity extends Activity {
         CrashJournal.setSection(model.currentScenario());
         lspButton.setText("LSP");
         lspLuaButton.setText("LSP Lua");
-        updateDiagnostics();
+        sheet.updateDiagnostics();
     }
 
     /**
@@ -1337,52 +1295,10 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Le journal du scénario : une ligne par événement, les mesures du
-     * moteur au moment où il arrive (première coloration, remplissage
-     * fini, bascule de thème, copie).
+     * Le journal du scénario, le texte de copie, le veilleur et les
+     * mesures vivent à la FEUILLE depuis la phase 1b — l'écran y
+     * délègue ([MetricsSheet]).
      */
-    private void logScenario(String event) {
-        SyntaxDocument syntax = editorView.getSyntaxDocument();
-        String row = String.format(Locale.ROOT,
-                "| %s | %.1f ms | %.2f ms (%d l.) | %.2f ms (%d l. relues) | "
-                        + "%d/%d | %d | trame %.2f ms (moteur %.2f, pire %.2f"
-                        + " ; à la pire : moteur %.2f, Δ mémoire %+.1f Mo) |",
-                event,
-                syntax.firstLexNanos() / 1_000_000.0,
-                syntax.lastRequestNanos() / 1_000_000.0,
-                syntax.lastRequestLines(),
-                syntax.lastEditNanos() / 1_000_000.0,
-                syntax.lastRelexedLines(),
-                syntax.lexedLineCount(),
-                syntax.lineCount(),
-                syntax.tokenCount(),
-                editorView.lastFrameNanos() / 1_000_000.0,
-                editorView.lastFrameEngineNanos() / 1_000_000.0,
-                editorView.worstFrameNanos() / 1_000_000.0,
-                editorView.worstFrameEngineNanos() / 1_000_000.0,
-                editorView.worstFrameMemoryDelta() / 1_048_576.0);
-        if (scenarioLog.size() >= LOG_LIMIT) {
-            scenarioLog.remove(0);
-        }
-        scenarioLog.add(row);
-    }
-
-    /**
-     * Le texte à coller : en-tête, tableau des lignes du journal — la
-     * colonne « premiere » ne doit pas bouger à une bascule de thème,
-     * « demande » porte le saut lointain, « frappe » les relues.
-     */
-    private String buildCopyText() {
-        StringBuilder text = new StringBuilder();
-        text.append("Relevés appareil Pigma (à coller dans docs/perf.md ou à renvoyer tel quel)\n");
-        text.append("appareil : à compléter (modèle, version d'Android)\n\n");
-        text.append("| événement | première | demande | frappe | lignes lexées | jetons | trame |\n");
-        text.append("| --- | --- | --- | --- | --- | --- | --- |\n");
-        for (String row : scenarioLog) {
-            text.append(row).append('\n');
-        }
-        return text.toString();
-    }
 
     private void updateStatus() {
         UndoStack stack = editorView.getUndoStack();
@@ -1395,78 +1311,30 @@ public final class MainActivity extends Activity {
         redoButton.setEnabled(stack.canRedo());
     }
 
-    /**
-     * Lance le veilleur de la feuille : une passe immédiate, puis une par
-     * intervalle tant que le remplissage avance.
-     */
-    private void watchDiagnostics() {
-        updateDiagnostics();
-        // le remplissage vient-il de finir ? C'est le moment de lancer
-        // l'analyse (l'index et les diagnostics partent par tranches
-        // postées, la trame qui suit ne les paie pas) — le dernier tick
-        // avant l'arrêt du veilleur s'en charge
-        editorView.ensureAnalysis();
-        editorView.removeCallbacks(diagnosticsWatcher);
-        if (editorView.getSyntaxDocument().remainingLines() > 0) {
-            editorView.postDelayed(diagnosticsWatcher, DIAGNOSTIC_WATCH_MS);
-        }
+    // ── L'hôte de la feuille (MetricsSheet.Host) ────────────────────
+
+    @Override
+    public EditorView editor() {
+        return editorView;
     }
 
-    private void updateDiagnostics() {
-        SyntaxDocument syntax = editorView.getSyntaxDocument();
-        StructureDocument structure = editorView.getStructureDocument();
-        int caretLine = editorView.caretLine();
-        int depth = caretLine == 0 ? 0 : structure.structureOf(caretLine - 1).depthOut();
-        String text = String.format(
-                "coloration : première %.1f ms · demande %.2f ms (%d l.) "
-                        + "· dernière frappe %.2f ms (%d ligne(s) relue(s)) · %d/%d lignes lexées "
-                        + "· %d jetons · trame %.2f ms (pire %.2f, moteur %.2f)"
-                        + " · à la pire : moteur %.2f, Δ mémoire %+.1f Mo"
-                        + " · fond %d ms (%d tr.)"
-                        + " · structure : %d/%d lignes, profondeur %d, %d rompu(s)",
-                syntax.firstLexNanos() / 1_000_000.0,
-                syntax.lastRequestNanos() / 1_000_000.0,
-                syntax.lastRequestLines(),
-                syntax.lastEditNanos() / 1_000_000.0,
-                syntax.lastRelexedLines(),
-                syntax.lexedLineCount(),
-                syntax.lineCount(),
-                syntax.tokenCount(),
-                editorView.lastFrameNanos() / 1_000_000.0,
-                editorView.worstFrameNanos() / 1_000_000.0,
-                editorView.lastFrameEngineNanos() / 1_000_000.0,
-                editorView.worstFrameEngineNanos() / 1_000_000.0,
-                editorView.worstFrameMemoryDelta() / 1_048_576.0,
-                editorView.backgroundFillNanos() / 1_000_000L,
-                editorView.backgroundFillSlices(),
-                structure.analyzedLineCount(),
-                syntax.lineCount(),
-                depth,
-                structure.mismatchCount());
-        if (syntax.inBigFileMode()) {
-            text += " · mode gros fichier";
-        }
-        if (editorView.hiddenLineCount() > 0) {
-            text += String.format(" · replié : %d pli(s), %d ligne(s) cachée(s)",
-                    editorView.foldedCount(), editorView.hiddenLineCount());
-        }
-        if (lsp.isConnected()) {
-            text += " · LSP : " + lsp.diagnosticCount() + " diagnostic(s) — " + lspLabel;
-        }
-        text += String.format(" · L3 : %d annotation(s) (fenêtre)"
-                        + " · symboles : %d (%d mots) · diagnostics : %d",
-                editorView.semanticVisibleCount(),
-                editorView.symbolCount(),
-                editorView.wordCount(),
-                editorView.diagnosticCount());
-        diagnosticsView.setText(text);
-        if (!model.loggedFirstColoration() && syntax.firstLexNanos() > 0L) {
-            model.setLoggedFirstColoration(true);
-            logScenario("première coloration - " + model.currentScenario());
-        }
+    @Override
+    public LspEditor lsp() {
+        return lsp;
     }
 
-    private int dp(int value) {
+    @Override
+    public String lspLabel() {
+        return lspLabel;
+    }
+
+    @Override
+    public MainViewModel model() {
+        return model;
+    }
+
+    @Override
+    public int dp(int value) {
         return (int) (value * getResources().getDisplayMetrics().density);
     }
 }
