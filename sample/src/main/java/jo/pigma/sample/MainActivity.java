@@ -23,6 +23,7 @@ import jo.pigma.sample.databinding.ActivityMainBinding;
 import jo.pigma.sample.di.DemoGraph;
 import jo.pigma.sample.domain.LanguageRegistry;
 import jo.pigma.sample.ui.drawer.DrawerMenu;
+import jo.pigma.sample.lsp.ServerCatalog;
 import jo.pigma.sample.ui.editor.EditorHost;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
@@ -433,6 +434,59 @@ public final class MainActivity extends Activity
     }
 
     /**
+     * L'ÉCRAN DES SERVEURS (le tiroir y mène — phase 3 : le
+     * catalogue des serveurs, le journal de trafic, le branchement,
+     * le serveur externe par sa commande).
+     */
+    @Override
+    public void onOpenServers() {
+        CrashJournal.setSection("écran des serveurs");
+        StringBuilder content = new StringBuilder();
+        for (ServerCatalog.Server server : ServerCatalog.known()) {
+            content.append(server.name()).append(" (")
+                    .append(server.kind()).append(")\n")
+                    .append(server.description()).append("\n\n");
+        }
+        content.append("── le journal de trafic ──\n");
+        for (String line : editorHost.journal().snapshot()) {
+            content.append(line).append('\n');
+        }
+        android.widget.TextView body = new android.widget.TextView(this);
+        body.setText(content);
+        body.setPadding(dp(20), dp(12), dp(20), dp(12));
+        android.widget.ScrollView scroller = new android.widget.ScrollView(this);
+        scroller.addView(body);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(editorHost.lspLabel() == null
+                        ? "Serveurs de langage — aucun branché"
+                        : "Serveurs de langage — " + editorHost.lspLabel())
+                .setView(scroller)
+                .setPositiveButton("Serveur de démo",
+                        (dialog, which) -> editorHost.connectDemoServer())
+                .setNeutralButton("Serveur externe…",
+                        (dialog, which) -> askExternalServer())
+                .setNegativeButton("Fermer", (dialog, which) -> { })
+                .show();
+    }
+
+    /**
+     * LA COMMANDE DU SERVEUR EXTERNE se demande (phase 3 : une
+     * commande et ses arguments — p. ex. via Termux).
+     */
+    private void askExternalServer() {
+        android.widget.EditText champ = new android.widget.EditText(this);
+        champ.setHint("commande et arguments (p. ex. termux-exec lua-language-server)");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Serveur externe")
+                .setView(champ)
+                .setPositiveButton("Lancer", (dialog, which) ->
+                        editorHost.connectExternalServer(
+                                champ.getText().toString()))
+                .setNegativeButton("Annuler", (dialog, which) -> { })
+                .show();
+    }
+
+    /**
      * Le journal des crashs se consulte (le tiroir y mène —
      * [DrawerMenu.Host]) : les dialogues vivent à [CrashDialogs].
      */
@@ -609,6 +663,15 @@ public final class MainActivity extends Activity
      */
     LinearLayout harnessDrawerMenu() {
         return drawerMenu;
+    }
+
+    /**
+     * L'HÔTE DE L'ÉDITEUR du harnais (la navigation d'ailleurs y
+     * s'éprouve — phase 3 : les places d'ailleurs, les
+     * remplacements des autres documents).
+     */
+    EditorHost harnessEditorHost() {
+        return editorHost;
     }
 
     /**

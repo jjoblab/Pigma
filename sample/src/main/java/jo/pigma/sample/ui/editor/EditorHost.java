@@ -24,6 +24,9 @@ import jo.pigma.sample.data.Drafts;
 import jo.pigma.sample.data.ProjectRepository;
 import jo.pigma.sample.domain.LanguageRegistry;
 import jo.pigma.sample.domain.OpenDocuments;
+import jo.pigma.sample.lsp.HostNavigation;
+import jo.pigma.sample.lsp.ServerJournal;
+import jo.pigma.sample.lsp.ServerLauncher;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
 import jo.pigma.syntax.LanguageSyntax;
@@ -62,6 +65,16 @@ public final class EditorHost {
     private final MetricsSheet sheet;
     private final ProjectRepository repository;
     private final OpenDocuments openDocuments;
+
+    /**
+     * LE JOURNAL DES SERVEURS (phase 3 : les connexions, les morts
+     * avec leurs raisons, la sortie du serveur externe — l'écran
+     * des serveurs y lit).
+     */
+    private final ServerJournal serverJournal = new ServerJournal();
+
+    /** La navigation de l'hôte (les places d'ailleurs, phase 3). */
+    private HostNavigation navigation;
 
     /**
      * Le service d'écriture (phase 2 : AUCUNE écriture de disque sur
@@ -173,11 +186,22 @@ public final class EditorHost {
      */
     public void attach() {
         lsp = LspEditor.attach(editor);
+        // LA NAVIGATION DE L'HÔTE (phase 3) : les places d'ailleurs
+        // ouvrent l'onglet du document cible, les remplacements des
+        // autres documents se posent — l'éditeur ne tient qu'un
+        // document, l'hôte en tient douze
+        navigation = new HostNavigation(activity, this, languages,
+                repository, openDocuments);
+        lsp.setNavigationListener(navigation);
         // le cycle de la connexion au doigt : le toast y dit la
         // liaison en cours, vivante, morte (avec sa raison) — la
         // machine à états de la bibliothèque y parle à l'écran
-        lsp.setConnectionListener((status, reason) -> activity.runOnUiThread(() ->
-                onLspConnectionChanged(status, reason)));
+        lsp.setConnectionListener((status, reason) -> {
+            serverJournal.add("connexion : " + status
+                    + (reason == null ? "" : " — " + reason));
+            activity.runOnUiThread(() ->
+                    onLspConnectionChanged(status, reason));
+        });
         lsp.setDiagnosticsListener(fresh -> activity.runOnUiThread(() -> {
             sheet.updateDiagnostics();
             editor.invalidate();
@@ -307,6 +331,52 @@ public final class EditorHost {
             LinearLayout menuColumn) {
         this.contentColumn = contentColumn;
         this.menuColumn = menuColumn;
+    }
+
+    /**
+     * LE CURSEUR SAUTE à une place du document courant (l'aller-à
+     * la définition d'ailleurs y mène — la place du protocole, la
+     * ligne et le caractère).
+     *
+     * @param range la place visée, jamais null
+     */
+    public void jumpTo(jo.pigma.lsp.LspRange range) {
+        int line = Math.max(0, range.start().line());
+        int character = Math.max(0, range.start().character());
+        jo.pigma.core.TextBuffer buffer = editor.getBuffer();
+        int offset = Math.min(buffer.length(),
+                buffer.getLineStart(line) + character);
+        editor.caretTo(offset);
+    }
+
+    /**
+     * La navigation de l'hôte (les places d'ailleurs — l'écran des
+     * serveurs et les essais y lisent).
+     */
+    public HostNavigation navigation() {
+        return navigation;
+    }
+
+    /**
+     * Le journal des serveurs (l'écran des serveurs y lit).
+     */
+    public ServerJournal journal() {
+        return serverJournal;
+    }
+
+    /**
+     * Le dépôt de projets (la navigation et les essais y lisent les
+     * textes réels).
+     */
+    public ProjectRepository repository() {
+        return repository;
+    }
+
+    /**
+     * L'état de l'écran (les essais y lisent l'onglet courant).
+     */
+    public MainViewModel model() {
+        return model;
     }
 
     /** Le bouton LSP (le tiroir le pose à sa rangée). */
@@ -583,6 +653,16 @@ public final class EditorHost {
             detachLsp();
             return;
         }
+        connectDemoServer();
+    }
+
+    /**
+     * LE SERVEUR DE DÉMONSTRATION SE BRANCHE (le bouton du tiroir,
+     * l'écran des serveurs — phase 3) : UNE ligne d'écran (la
+     * façade négocie l'initialisation, envoie le document, pose les
+     * fournisseurs, reçoit les diagnostics).
+     */
+    public void connectDemoServer() {
         try {
             lsp.connectInProcess(new DemoLanguageServer(DOC_URI), DOC_URI, "java");
         } catch (java.io.IOException noPipe) {
@@ -595,6 +675,65 @@ public final class EditorHost {
         CrashJournal.setSection("LSP démo (branché)");
         lspButton.setText("LSP ✔");
         sheet.updateDiagnostics();
+    }
+
+    /**
+     * LE SERVEUR EXTERNE SE BRANCHE (phase 3 — l'écran des serveurs
+     * y mène) : la commande se lance par processus standard, la
+     * façade cadre le protocole sur son entrée et sa sortie, la
+     * sortie se journalise (les erreurs lisibles, le trafic).
+     *
+     * @param commandLine la commande et ses arguments, jamais null
+     */
+    public void connectExternalServer(String commandLine) {
+        if (lsp.hasConnection()) {
+            detachLsp();
+        }
+        if (commandLine == null || commandLine.trim().isEmpty()) {
+            Toast.makeText(activity, "aucune commande à lancer",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Process server = ServerLauncher.launch(commandLine, serverJournal);
+            lsp.connectProcess(server, DOC_URI, "java");
+            model.setLspLanguage("java");
+            lspLabel = "serveur externe";
+            CrashJournal.setSection("LSP externe (branché)");
+            lspButton.setText("LSP ✔");
+            sheet.updateDiagnostics();
+        } catch (java.io.IOException noLaunch) {
+            Toast.makeText(activity, "le serveur externe ne part pas : "
+                    + noLaunch.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * L'AUTRE DOCUMENT S'ÉCRIT (la navigation y mène — phase 3 :
+     * les remplacements des autres documents, {@code
+     * workspace/applyEdit}) : l'écriture part au service (atomique,
+     * l'encodage et les fins de ligne d'origine), le dépôt suit —
+     * le document OUVERT garde son état vivant (la confirmation de
+     * la phase suivante y veillera).
+     *
+     * @param name    le nom du document du projet
+     * @param updated le texte remplace (fins {@code \n})
+     * @param from    la lecture d'origine (la garde de date, les
+     *                fins de ligne)
+     */
+    public void writeExternalDocument(String name, String updated,
+            DocumentStore.Loaded from) {
+        java.io.File file = repository.fileOf(name, languages);
+        writeService.execute(() -> {
+            try {
+                DocumentStore.write(file, updated, from);
+                repository.saved(name, DocumentStore.read(file));
+                serverJournal.add("document touché : "
+                        + languages.fileNameOf(name));
+            } catch (java.io.IOException failed) {
+                serverJournal.add("l'écriture échoue : " + failed.getMessage());
+            }
+        });
     }
 
     /**
@@ -616,6 +755,17 @@ public final class EditorHost {
             detachLsp();
             return;
         }
+        connectEmmyLuaServer();
+    }
+
+    /**
+     * LE SERVEUR EMMYLUA SE BRANCHE (le bouton du tiroir, l'écran
+     * des serveurs — phase 3) : l'éditeur passe au Lua (le serveur
+     * analyse ce que l'écran montre, la coloration suit), UN SEUL
+     * TRAIT à la façade (l'espace de travail, le fichier, le
+     * processus, la liaison).
+     */
+    public void connectEmmyLuaServer() {
         // l'éditeur passe au Lua : le serveur analyse ce que l'écran
         // montre, la coloration suit (le lexeur Lua généré)
         editor.setLanguage(Languages.LUA, DemoTexts.LUA);
@@ -625,9 +775,6 @@ public final class EditorHost {
         model.setLoggedFirstColoration(false);
         screenRefresh.run();
 
-        // UN SEUL TRAIT à la façade : l'espace de travail, le
-        // fichier, le processus, la liaison — l'écran ne tient plus
-        // que son bouton et son toast
         try {
             lsp.connectEmmyLua(activity, DemoTexts.LUA);
             model.setLspLanguage("lua");

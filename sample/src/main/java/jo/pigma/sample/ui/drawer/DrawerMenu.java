@@ -77,6 +77,13 @@ public final class DrawerMenu {
          * le bouton « Ouvrir un dossier… » ; le cadre y choisit).
          */
         void onOpenFolder();
+
+        /**
+         * L'ÉCRAN DES SERVEURS s'ouvre (phase 3 : le catalogue, le
+         * journal de trafic, le branchement — le bouton
+         * « Serveurs… »).
+         */
+        void onOpenServers();
     }
 
     private final Activity activity;
@@ -130,6 +137,9 @@ public final class DrawerMenu {
         // document courant, l'ouverture d'un dossier (le Storage
         // Access Framework — le cadre y choisit, l'écran y reçoit)
         menuColumn.addView(row(margin, saveButton(), openFolderButton()));
+        // L'ÉCRAN DES SERVEURS (phase 3) : le catalogue, le journal de
+        // trafic, le branchement
+        menuColumn.addView(row(margin, serversButton()));
         menuColumn.addView(row(margin, duoButton()));
         menuColumn.addView(row(margin, journalButton()));
         // L'IA DE DÉMONSTRATION (B6) : l'interrupteur (éteinte par
@@ -162,6 +172,19 @@ public final class DrawerMenu {
         button.setText("Ouvrir un dossier…");
         button.setContentDescription("Ouvrir un dossier de documents");
         button.setOnClickListener(view -> host.onOpenFolder());
+        return button;
+    }
+
+    /**
+     * LE BOUTON DE L'ÉCRAN DES SERVEURS (phase 3) : le catalogue y
+     * se lit (démo, EmmyLua, externe — la commande configurable),
+     * le journal de trafic s'y replie, le branchement y mène.
+     */
+    private Button serversButton() {
+        Button button = new Button(activity);
+        button.setText("Serveurs…");
+        button.setContentDescription("Les serveurs de langage");
+        button.setOnClickListener(view -> host.onOpenServers());
         return button;
     }
 
