@@ -128,6 +128,16 @@ public final class InputBridge implements EditorContract {
     }
 
     @Override
+    public void beginBatch() {
+        host.beginBatch();
+    }
+
+    @Override
+    public void endBatch() {
+        host.endBatch();
+    }
+
+    @Override
     public void clearComposing() {
         host.clearComposing();
     }
@@ -230,6 +240,12 @@ public final class InputBridge implements EditorContract {
 
         /** Applique l'édition (une unité d'annulation). */
         void applyEdit(int start, int end, CharSequence text);
+
+        /** Ouvre le batch d'annulation (chantier 162). */
+        void beginBatch();
+
+        /** Ferme le batch d'annulation (l'unité groupée s'engage). */
+        void endBatch();
 
         /** Range la composition du clavier logiciel. */
         void clearComposing();

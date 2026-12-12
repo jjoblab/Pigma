@@ -1331,6 +1331,13 @@ public final class EditorView extends View {
             // d'un texte qui n'existe plus
             layout.invalidateGeometry();
             editCommands.shiftSelection(start, removedLength, insertedLength);
+            // LA COMPOSITION SUIT L'ÉDITION (chantier 162, la
+            // facture IME de la référence — le miroir de son
+            // ComposingText.shiftOnInsert/shiftOnDelete) : la région
+            // du clavier se DÉCALE aux éditions externes (le correctif
+            // LSP, le fantôme, le remplacement) — l'IME ne remplace
+            // plus une plage périmée
+            shiftComposing(start, removedLength, insertedLength);
             caretViewport.clampCaret();
             shiftFolds(start);
             caretViewport.ensureCaretVisible();
@@ -1379,6 +1386,54 @@ public final class EditorView extends View {
             invalidate();
         }
     };
+
+    /**
+     * La région de composition se DÉCALE aux éditions (chantier 162,
+     * la facture IME de la référence) : l'arithmétique du suivi
+     * découplé — un indice DANS la plage remplacée se calle à sa
+     * tête, un indice APRÈS suit le delta, un indice AVANT demeure.
+     * L'IME qui remplace SA propre composition repose sa région
+     * juste après (setComposingText) : l'état transitoire y est
+     * sans conséquence. Une région vidée par l'édition meurt.
+     */
+    private void shiftComposing(int start, int removedLength,
+            int insertedLength) {
+        if (composingStart < 0) {
+            return;
+        }
+        int from = shiftComposingIndex(composingStart, start,
+                removedLength, insertedLength);
+        int to = shiftComposingIndex(composingEnd, start,
+                removedLength, insertedLength);
+        if (from >= to) {
+            // la région a été vidée par l'édition : la composition
+            // meurt (l'IME la reposera s'il en veut une neuve)
+            clearComposing();
+            return;
+        }
+        composingStart = from;
+        composingEnd = to;
+    }
+
+    /**
+     * Le décalage d'un indice de composition (le miroir de
+     * shiftOnInsert/shiftOnDelete de la référence : tête de plage
+     * pour l'indice interne, delta pour l'indice aval, rien pour
+     * l'amont).
+     */
+    private static int shiftComposingIndex(int index, int start,
+            int removedLength, int insertedLength) {
+        int shifted = index;
+        if (shifted >= start + removedLength) {
+            shifted -= removedLength;
+        } else if (shifted > start) {
+            shifted = start;
+        }
+        if (shifted >= start) {
+            shifted += insertedLength;
+        }
+        return shifted;
+    }
 
     public EditorView(Context context) {
         super(context);
@@ -3410,6 +3465,13 @@ public final class EditorView extends View {
     public void undo() {
         pendingEditLabel = "annulation";
         undoStack.undo();
+        // LA COMPOSITION MEURT À L'ANNULATION (chantier 162, la
+        // facture IME de la référence) : le clavier ne poursuit
+        // JAMAIS le document défait avec des offsets morts — la
+        // composition se range, la connexion repart NEUVE (le
+        // même relevé que la référence : notifyIMEExternalCursorChange)
+        clearComposing();
+        restartInputForNewDocument();
     }
 
     /**
@@ -3419,6 +3481,10 @@ public final class EditorView extends View {
     public void redo() {
         pendingEditLabel = "rétablissement";
         undoStack.redo();
+        // LA COMPOSITION MEURT AU RÉTABLISSEMENT (chantier 162) : la
+        // même hygiène que l'annulation — le clavier repart neuf
+        clearComposing();
+        restartInputForNewDocument();
     }
 
     /**
@@ -8265,6 +8331,19 @@ public final class EditorView extends View {
         @Override
         public void applyEdit(int start, int end, CharSequence text) {
             editCommands.applyEdit(start, end, text);
+        }
+
+        @Override
+        public void beginBatch() {
+            // LE BATCH D'ANNULATION (chantier 162) : la composition
+            // d'un clavier logiciel y vaut UNE unité — begin/
+            // endBatchEdit du protocole IME y passent
+            undoStack.beginBatchEdit();
+        }
+
+        @Override
+        public void endBatch() {
+            undoStack.endBatchEdit();
         }
 
         @Override

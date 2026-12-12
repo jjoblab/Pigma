@@ -364,16 +364,21 @@ public final class EditCommands {
         int line = host.buffer().lineOfOffset(from);
         int occupiedStart = from;
         int occupiedEnd = Math.min(from + text.length(), host.buffer().length());
-        try (TextTransaction transaction = host.undoStack().newTransaction()) {
-            try {
-                transaction.replace(from, to, text);
-            } catch (RuntimeException failure) {
-                // LA POLICE DU GESTE : le tampon revient à son état
-                // d'avant (rollback), l'exception remonte — l'atelier
-                // ne meurt plus d'une transaction à moitié posée
-                transaction.rollback();
-                throw failure;
-            }
+        // LE BATCH D'ANNULATION (chantier 162) : la transaction d'une
+        // édition directe vit au partage — un batch IME ouvert y
+        // groupe ses éditions (la composition entière = UNE unité
+        // d'annulation), sinon l'unité du geste seul demeure
+        TextTransaction transaction = host.undoStack().editTransaction();
+        try {
+            transaction.replace(from, to, text);
+        } catch (RuntimeException failure) {
+            // LA POLICE DU GESTE : le tampon revient à son état
+            // d'avant (rollback), l'exception remonte — l'atelier
+            // ne meurt plus d'une transaction à moitié posée
+            transaction.rollback();
+            throw failure;
+        } finally {
+            host.undoStack().yieldEditTransaction(transaction);
         }
         host.localHistory().record(System.currentTimeMillis(), host.pendingEditLabel(),
                 line, occupiedStart, occupiedEnd, before);
@@ -425,12 +430,118 @@ public final class EditCommands {
         // le curseur se calle aussi (un état de course peut le porter
         // au-delà du tampon — le clamp de applyEdit y veillera)
         int caret = Math.min(host.caret(), host.buffer().length());
+        // L'EMOJI ENTIER (chantier 162, la facture IME de la
+        // référence : sa machine à états du retour arrière y emporte
+        // le CLUSTER) : la suppression d'UNE unité à gauche emporte
+        // la paire de substitution entière, ses sélecteurs de
+        // variation, ses articulateurs ZWJ et le cluster qui y
+        // précède (l'emoji composé, le drapeau) — jamais la moitié
+        // d'un emoji ne reste orpheline
+        if (leftLength == 1 && rightLength == 0) {
+            leftLength = clusterWidthLeft(caret);
+        } else if (leftLength == 0 && rightLength == 1) {
+            rightLength = clusterWidthRight(caret);
+        }
         int start = Math.max(0, caret - leftLength);
         int end = Math.min(host.buffer().length(), caret + rightLength);
         if (end > start) {
             applyEdit(start, end, "");
         }
     }
+
+    /**
+     * La largeur du CLUSTER Unicode à gauche du curseur (le retour
+     * arrière d'une unité) : la paire de substitution entière, les
+     * sélecteurs de variation qui la suivent, l'articulateur ZWJ et
+     * le cluster qui y précède (les emojis composés — la famille,
+     * les métiers), les indicateurs régionaux appariés (les
+     * drapeaux) — borné à huit marches, jamais de boucle folle.
+     */
+    private int clusterWidthLeft(int caret) {
+        TextBuffer text = host.buffer();
+        if (caret <= 0) {
+            return 1;
+        }
+        int start = caret;
+        start -= codePointWidthBefore(text, start);
+        for (int march = 0; march < 8 && start > 0; march++) {
+            char sign = text.charAt(start - 1);
+            if (sign == '\u200D') {
+                // l'articulateur : le cluster précédent s'y consomme
+                // AUSSI (l'emoji composé ne survit pas amputé)
+                start -= 1;
+                start -= codePointWidthBefore(text, start);
+                continue;
+            }
+            if (sign == '\uFE0F' || sign == '\uFE0E' || sign == '\u20E3') {
+                start--;
+                continue;
+            }
+            // les indicateurs régionaux appariés (le drapeau) : une
+            // paire de RI cous ensemble
+            if (start >= 2 && isRegionalIndicator(text.charAt(start - 1))
+                    && isRegionalIndicator(text.charAt(start - 2))) {
+                start -= 2;
+                continue;
+            }
+            break;
+        }
+        return caret - start;
+    }
+
+    /**
+     * La largeur du CLUSTER à droite du curseur (la Suppression
+     * avant d'une unité) : la paire entière, les sélecteurs qui la
+     * suivent — borné pareillement.
+     */
+    private int clusterWidthRight(int caret) {
+        TextBuffer text = host.buffer();
+        int length = text.length();
+        if (caret >= length) {
+            return 1;
+        }
+        int end = caret;
+        end += codePointWidthAfter(text, end);
+        for (int march = 0; march < 8 && end < length; march++) {
+            char sign = text.charAt(end);
+            if (sign == '\uFE0F' || sign == '\uFE0E' || sign == '\u20E3'
+                    || sign == '\u200D') {
+                end++;
+                if (sign == '\u200D') {
+                    end += codePointWidthAfter(text, end);
+                }
+                continue;
+            }
+            break;
+        }
+        return end - caret;
+    }
+
+    /** La largeur du CODE POINT avant la position (la paire de
+     * substitution compte DEUX unités UTF-16, le BMP une). */
+    private static int codePointWidthBefore(TextBuffer text, int at) {
+        if (at >= 2 && Character.isHighSurrogate(text.charAt(at - 2))
+                && Character.isLowSurrogate(text.charAt(at - 1))) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /** La largeur du CODE POINT après la position (la paire entière). */
+    private static int codePointWidthAfter(TextBuffer text, int at) {
+        if (at + 1 < text.length() && Character.isHighSurrogate(text.charAt(at))
+                && Character.isLowSurrogate(text.charAt(at + 1))) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /** Un indicateur régional (les drapeaux s'y cousent par paire). */
+    private static boolean isRegionalIndicator(char sign) {
+        return sign >= '\uD83C' && sign <= '\uDDED'
+                && Character.isHighSurrogate(sign);
+    }
+
     /** La vue hôte des commandes d'édition. */
     public interface Host {
 
