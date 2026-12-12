@@ -277,11 +277,16 @@ public final class QuickActionCard {
         return isShown() ? line : -1;
     }
 
+    /** Le rang armé au DOWN (−1 : rien) — l'UP le joue. */
+    private int armedRow = -1;
+
     /**
-     * Le doigt tombé sur la carte lui appartient : la rangée visée
-     * se REFERME avant d'exécuter son action — l'ampoule ne survit
-     * jamais au choix ; le titre et le pied consomment sans agir.
-     * Hors de la carte : faux.
+     * Le doigt tombé sur la carte lui appartient : la rangée s'ARME
+     * au DOWN (l'UP la joue — le terrain du 2026-12-12 : « la
+     * sélection est faite sans même que j'ai eu le temps de
+     * choisir », l'action à la DESCENTE ne laissait aucune place au
+     * choix) ; le reste consomme sans agir. Hors de la carte : faux
+     * — le geste poursuit sa vie vers l'éditeur.
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
@@ -292,9 +297,23 @@ public final class QuickActionCard {
                 || y < poseY || y >= poseY + cardH) {
             return false;
         }
-        int row = rowAt(y);
-        if (row >= 0) {
-            Entry chosen = entries.get(row);
+        armedRow = rowAt(y);
+        return true;
+    }
+
+    /**
+     * Le relâchement joue la rangée armée (l'action s'y exécute,
+     * la carte se range APRÈS).
+     *
+     * @return vrai quand la rangée armée s'est jouée
+     */
+    public boolean onRelease() {
+        if (armedRow < 0) {
+            return false;
+        }
+        Entry chosen = entries.get(armedRow);
+        armedRow = -1;
+        if (chosen != null) {
             close();
             chosen.action().run();
         }

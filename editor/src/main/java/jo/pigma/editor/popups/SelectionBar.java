@@ -321,12 +321,16 @@ public final class SelectionBar {
         return 2.0f * dp(PAD_Y_DP) + pillHeight();
     }
 
+    /** La pastille armée au DOWN (NO_HIT : rien) — l'UP la joue. */
+    private int armedHit = NO_HIT;
+
     /**
-     * Le doigt tombé sur la barre lui appartient : la pastille visée
-     * s'exécute, l'icône documentation ouvre la documentation rapide
-     * du mot sélectionné, la puce de débordement ouvre les étages
-     * repliés ; le reste de la barre consomme sans agir. Hors de la
-     * barre : faux — le geste poursuit sa vie vers l'éditeur.
+     * Le doigt tombé sur la barre lui appartient : la pastille
+     * s'ARME au DOWN (l'UP la joue — le terrain du 2026-12-12 : « la
+     * sélection est faite sans même que j'ai eu le temps de choisir
+     * », l'action à la DESCENTE ne laissait AUCUNE place au choix).
+     * Hors de la barre : faux — le geste poursuit sa vie vers
+     * l'éditeur.
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
@@ -337,36 +341,56 @@ public final class SelectionBar {
                 || y < poseY || y >= poseY + height()) {
             return false;
         }
-        int hit = areaAt(x);
-        if (hit != NO_HIT && editor != null) {
-            if (hit >= ACT_HOST_BASE) {
-                int hostIndex = hit - ACT_HOST_BASE;
-                if (hostIndex < hostActions.size()) {
-                    hostActions.get(hostIndex).action().run();
-                }
-                return true;
-            }
-            switch (hit) {
-                case ACT_COPY:
-                    editor.copySelection();
-                    break;
-                case ACT_PASTE:
-                    editor.pasteFromClipboard();
-                    break;
-                case ACT_SELECT_ALL:
-                    editor.selectAll();
-                    break;
-                case ICON_DOCS:
-                    editor.showSelectionDocs();
-                    break;
-                case ICON_OVERFLOW:
-                    editor.showOverflowMenu();
-                    break;
-                default:
-                    break;
-            }
-        }
+        armedHit = areaAt(x);
         return true;
+    }
+
+    /**
+     * Le relâchement joue la pastille armée (l'action s'y exécute).
+     *
+     * @return vrai quand la pastille armée s'est jouée
+     */
+    public boolean onRelease() {
+        if (armedHit == NO_HIT) {
+            return false;
+        }
+        int hit = armedHit;
+        armedHit = NO_HIT;
+        run(hit);
+        return true;
+    }
+
+    /** L'action d'une pastille (le relâchement y passe — l'exécution se JOUE à la clôture du geste). */
+    private void run(int hit) {
+        if (hit == NO_HIT || editor == null) {
+            return;
+        }
+        if (hit >= ACT_HOST_BASE) {
+            int hostIndex = hit - ACT_HOST_BASE;
+            if (hostIndex < hostActions.size()) {
+                hostActions.get(hostIndex).action().run();
+            }
+            return;
+        }
+        switch (hit) {
+            case ACT_COPY:
+                editor.copySelection();
+                break;
+            case ACT_PASTE:
+                editor.pasteFromClipboard();
+                break;
+            case ACT_SELECT_ALL:
+                editor.selectAll();
+                break;
+            case ICON_DOCS:
+                editor.showSelectionDocs();
+                break;
+            case ICON_OVERFLOW:
+                editor.showOverflowMenu();
+                break;
+            default:
+                break;
+        }
     }
 
     /**

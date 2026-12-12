@@ -544,11 +544,17 @@ public final class CompletionCard {
         return moved;
     }
 
+    /** Le rang armé au DOWN (−1 : rien) — l'UP joue, la traîne défile. */
+    private int armedRow = -1;
+
     /**
-     * Le doigt tombé sur la carte lui appartient : la rangée visée
-     * insère son candidat ; le pied de carte consomme sans agir ; le
-     * reste de la carte se consomme sans agir. Hors de la carte : faux
-     * — le geste poursuit sa vie vers l'éditeur.
+     * Le doigt tombé sur la carte lui appartient : la rangée s'ARME
+     * au DOWN (l'UP la joue — le terrain du 2026-12-12 : « la
+     * sélection est faite sans même que j'ai eu le temps de choisir
+     * », l'insertion à la DESCENTE ne laissait AUCUNE place au choix) ;
+     * la traîne au-delà du seuil défile la liste au lieu de jouer (la
+     * discipline de la famille des listes). Hors de la carte : faux —
+     * le geste poursuit sa vie vers l'éditeur.
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
@@ -561,11 +567,32 @@ public final class CompletionCard {
         }
         float rowH = rowHeight();
         float rowsBottom = poseY + dp(PAD_DP) + shownRows * rowH;
+        armedRow = -1;
         if (y < rowsBottom) {
             int row = (int) ((y - poseY - dp(PAD_DP)) / rowH) + topRow;
             if (row >= topRow && row < topRow + shownRows && row < entries.size()) {
-                insert(entries.get(row));
+                armedRow = row;
+                highlighted = row;
             }
+        }
+        return true;
+    }
+
+    /**
+     * Le relâchement joue la rangée armée (l'insertion s'y exécute,
+     * la carte se range APRÈS) — la traîne au-delà du seuil ne joue
+     * JAMAIS (le geste dévienu TIR a défilé la liste).
+     *
+     * @return vrai quand la rangée armée s'est jouée
+     */
+    public boolean onRelease() {
+        if (armedRow < 0) {
+            return false;
+        }
+        Entry chosen = entries.get(armedRow);
+        armedRow = -1;
+        if (chosen != null) {
+            insert(chosen);
         }
         return true;
     }

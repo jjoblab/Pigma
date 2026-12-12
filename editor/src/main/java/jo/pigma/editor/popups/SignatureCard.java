@@ -189,13 +189,16 @@ public final class SignatureCard {
         return shown.parameterDocs().get(activeParameter);
     }
 
+    /** Le côté armé au DOWN (0 : rien, −1 gauche, +1 droite) — l'UP joue. */
+    private int armedSide = 0;
+
     /**
-     * Le doigt tombé sur la carte s'y consomme : le tap à GAUCHE
-     * recule la surcharge montrée, le tap à DROITE l'avance (une
-     * surcharge seule se consomme sans agir — le doigt ne doit pas
-     * déplacer le curseur, la carte flotte au-dessus de la ligne
-     * frappée). Hors de la carte : faux — le geste poursuit sa vie
-     * vers l'éditeur.
+     * Le doigt tombé sur la carte lui appartient : le CÔTÉ s'ARME au
+     * DOWN (l'UP le joue — le terrain du 2026-12-12 : « la sélection
+     * est faite sans même que j'ai eu le temps de choisir », la
+     * bascule de surcharge à la DESCENTE ne laissait aucune place au
+     * choix) ; le reste consomme sans agir. Hors de la carte : faux —
+     * le geste poursuit sa vie vers l'éditeur.
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
@@ -206,9 +209,24 @@ public final class SignatureCard {
                 || y < poseY || y >= poseY + cardH) {
             return false;
         }
-        if (overloads.size() > 1) {
-            cycle(x < poseX + cardW / 2.0f ? -1 : 1);
+        armedSide = overloads.size() > 1
+                ? (x < poseX + cardW / 2.0f ? -1 : 1) : 0;
+        return true;
+    }
+
+    /**
+     * Le relâchement joue le côté armé (la surcharge y bascule) —
+     * sans armement, rien ne se joue.
+     *
+     * @return vrai quand le côté armé s'est joué
+     */
+    public boolean onRelease() {
+        if (armedSide == 0) {
+            return false;
         }
+        int side = armedSide;
+        armedSide = 0;
+        cycle(side);
         return true;
     }
 

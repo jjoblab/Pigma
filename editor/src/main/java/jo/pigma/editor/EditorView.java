@@ -5214,6 +5214,25 @@ public final class EditorView extends View {
                 if (diagnosticCard != null) {
                     diagnosticCard.onRelease();
                 }
+                // LES QUATRE DU TERRAIN (le 2026-12-12 : « la sélection
+                // est faite sans même que j'ai eu le temps de choisir ») :
+                // la complétion, la signature, les actions rapides et la
+                // barre de sélection ARMENT au DOWN et JOUENT au
+                // relâchement — la discipline de TOUTE la famille des
+                // listes (la traîne au-delà du seuil ne joue jamais, elle
+                // défile)
+                if (completionCard != null) {
+                    completionCard.onRelease();
+                }
+                if (signatureCard != null) {
+                    signatureCard.onRelease();
+                }
+                if (quickActionCard != null) {
+                    quickActionCard.onRelease();
+                }
+                if (selectionBar != null) {
+                    selectionBar.onRelease();
+                }
                 if (clipboardCard != null && clipboardCard.onRelease()) {
                     // la copie choisie se COLLE au caret (l'historique du presse-papiers — le
                     // collage d'avant renaît au doigt)
