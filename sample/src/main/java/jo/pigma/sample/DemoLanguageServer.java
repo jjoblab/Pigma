@@ -96,7 +96,7 @@ import org.eclipse.lsp4j.services.WorkspaceService;
  * dit leurs noms). Le reste de l'interface de service se tait —
  * lsp4j le remplit par défaut.
  */
-final class DemoLanguageServer implements LanguageServer, TextDocumentService,
+public final class DemoLanguageServer implements LanguageServer, TextDocumentService,
         LanguageClientAware {
 
     /**
@@ -197,7 +197,7 @@ final class DemoLanguageServer implements LanguageServer, TextDocumentService,
      *
      * @param uri l'URI du document pré-ouvert (null : aucun)
      */
-    DemoLanguageServer(String uri) {
+    public DemoLanguageServer(String uri) {
         if (uri != null) {
             this.uri = uri;
             document = uri;
