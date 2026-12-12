@@ -319,13 +319,13 @@ public final class EditorView extends View {
     SearchController search;
 
     /** La popup d'info ancrée — état et dessin au paquet des popups. */
-    private InfoPopup infoPopup;
+    InfoPopup infoPopup;
 
     /** La carte de recherche — dessinée dans la vue, jamais de fenêtre flottante. */
-    private SearchBar searchBar;
+    SearchBar searchBar;
 
     /** La carte « aller à la ligne » — dessinée dans la vue. */
-    private GotoBar gotoBar;
+    GotoBar gotoBar;
 
     /**
      * La carte « renommer le symbole », dessinée dans la vue, posée
@@ -333,7 +333,7 @@ public final class EditorView extends View {
      * validation y part au porteur du renommage (la façade du serveur
      * de langage s'y branche).
      */
-    private RenameCard renameBar;
+    RenameCard renameBar;
 
     /**
      * Les plages surlignées par le serveur de langage : les
@@ -390,6 +390,10 @@ public final class EditorView extends View {
     /** Le corps du texte (jetons, chips, ligatures, coupe du soft
      * wrap, placeholder, inlay, composition, cuisson des plans). */
     private TextBodyPainter body;
+
+    /** Le dessinateur des cartes (les cartes flottantes, l'ampoule,
+     * la barre, le popup d'information). */
+    final CardsDrawer cardsDrawer = new CardsDrawer(this);
 
     /** Le curseur et la fenêtre (les déplacements et les conversions). */
     final CaretAndViewport caretViewport =
@@ -723,7 +727,7 @@ public final class EditorView extends View {
     CompletionCard completionCard;
 
     /** La carte de signature au caret — l'aide aux paramètres d'un appel. */
-    private SignatureCard signatureCard;
+    SignatureCard signatureCard;
 
     /**
      * LE GONFLEMENT DE LA CARTE DE SIGNATURE (le long-appui — le peek de
@@ -739,29 +743,29 @@ public final class EditorView extends View {
     };
 
     /** La barre de sélection — les actions de la sélection en pastilles. */
-    private SelectionBar selectionBar;
+    SelectionBar selectionBar;
 
     /** La carte de débordement de la barre — les étages d'actions repliées. */
-    private OverflowCard overflowCard;
+    OverflowCard overflowCard;
 
     /** L'historique local — chaque écriture y laisse sa trace. */
     LocalHistory localHistory;
 
     /** La carte de l'historique local — l'histoire d'une plage de lignes. */
-    private HistoryCard historyCard;
+    HistoryCard historyCard;
 
     /** La carte de retour d'un changement (les anciennes lignes, la
      * restauration en une unité d'annulation). */
     RevertCard revertCard;
 
     /** La carte des usages — les références d'un symbole. */
-    private UsageCard usageCard;
+    UsageCard usageCard;
 
     /** La carte du sélecteur de couleur — le littéral #RRGGBB au caret. */
     private ColorPickerCard colorPickerCard;
 
     /** La carte de diagnostic — les erreurs et avertissements d'une ligne. */
-    private DiagnosticCard diagnosticCard;
+    DiagnosticCard diagnosticCard;
 
     /**
      * La pastille d'erreur du tap (B4) : le doigt masque le texte
@@ -772,8 +776,8 @@ public final class EditorView extends View {
      * tap sur l'ampoule ouvre la carte. Elle vit trois secondes et
      * meurt au geste qui la déplace.
      */
-    private long diagnosticBadgeUntilNanos;
-    private int diagnosticBadgeLine = -1;
+    long diagnosticBadgeUntilNanos;
+    int diagnosticBadgeLine = -1;
     /** La colonne du MOT diagnostiqué (le diagnostic y survit à la
      * re-construction — la pastille s'y centre). */
     private int diagnosticBadgeColumn;
@@ -781,30 +785,30 @@ public final class EditorView extends View {
     /** L'encre de l'ampoule de la pastille (au trait, à l'accent —
      * LA MÊME que l'étage des correctifs de la carte : le tap y
      * cherche la correction, l'ampoule y suit). */
-    private final Paint badgeBulbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint badgeBulbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Le pop de naissance de la pastille (le ressort de la référence :
      * l'échelle part de la moitié, ancrée à la ligne — elle monte vers
      * le mot, l'opacité suit). */
-    private final BadgePop badgePop = new BadgePop();
+    final BadgePop badgePop = new BadgePop();
 
     /** La carte d'actions rapides — l'ampoule de la gouttière. */
-    private QuickActionCard quickActionCard;
+    QuickActionCard quickActionCard;
 
     /**
      * La carte du CHOIX DE CIBLES (le choix de cibles — l'aller-à à plusieurs
      * résultats) : paresseuse — le serveur de langage l'ouvre.
      */
-    private TargetCard targetCard;
+    TargetCard targetCard;
 
     /** La carte de la LISTE DES PROBLÈMES (la liste des problèmes) — paresseuse. */
-    private ProblemsCard problemsCard;
+    ProblemsCard problemsCard;
 
     /**
      * La carte de l'HISTORIQUE DU PRESSE-PAPIERS (l'historique du presse-papiers) et sa
      * mémoire — paresseuse.
      */
-    private ClipboardCard clipboardCard;
+    ClipboardCard clipboardCard;
 
     /** La mémoire des copies (l'historique du presse-papiers — plafonnée, dédupliquée). */
     private final ClipboardHistory clipboardHistory = new ClipboardHistory();
@@ -814,28 +818,28 @@ public final class EditorView extends View {
      * matières, le filtre à la frappe) : paresseuse — le serveur de
      * langage l'ouvre.
      */
-    private StructureCard structureCard;
+    StructureCard structureCard;
 
     /**
      * LA BULLE DE LA SUGGESTION D'IMPORT (la suggestion d'import — le
      * mot non résolu que le serveur sait importer) : paresseuse —
      * les correctifs du serveur l'ouvrent.
      */
-    private ImportBubbleCard importBubbleCard;
+    ImportBubbleCard importBubbleCard;
 
     /**
      * LA CARTE DE LA DÉFINITION EN APERÇU (la définition en aperçu —
      * lire la déclaration sans quitter la position) : paresseuse —
      * la façade du serveur l'ouvre.
      */
-    private PreviewCard previewCard;
+    PreviewCard previewCard;
 
     /**
      * LA CARTE DE L'ALLER AU SYMBOLE / FICHIER (l'aller au symbole —
      * le filtre à la frappe, les deux sources) : paresseuse — la
      * façade du serveur et l'index de l'hôte la nourrissent.
      */
-    private GotoCard gotoCard;
+    GotoCard gotoCard;
 
     /**
      * LA CARTE DES FICHIERS RÉCENTS (les fichiers récents — revenir à
@@ -843,7 +847,7 @@ public final class EditorView extends View {
      * paresseuse — l'hôte y pose ses documents, la façade y suit les
      * navigations.
      */
-    private RecentCard recentCard;
+    RecentCard recentCard;
 
     /** LA MÉMOIRE DES RÉCENTS (fichiers et emplacements — plafonnée, dédupliquée). */
     private final RecentFiles recentFiles = new RecentFiles();
@@ -853,14 +857,14 @@ public final class EditorView extends View {
      * occurrences, les cases, l'application) : paresseuse — la
      * façade du serveur l'ouvre.
      */
-    private RenamePreviewCard renamePreviewCard;
+    RenamePreviewCard renamePreviewCard;
 
     /**
      * LA BARRE D'INSTRUCTION DE L'ASSISTANT (B3 — « Modifier avec
      * l'IA… ») : paresseuse — l'assistant l'ouvre à la pastille de
      * la sélection (l'instruction s'y écrit, le clavier délégué).
      */
-    private AiEditBar aiEditBar;
+    AiEditBar aiEditBar;
 
     /**
      * LA CARTE DE L'APERÇU DE LA MODIFICATION DE L'ASSISTANT (B3 — la
@@ -868,19 +872,19 @@ public final class EditorView extends View {
      * paresseuse — l'assistant l'ouvre (Accepter / Rejeter /
      * Réessayer).
      */
-    private AiDiffCard aiDiffCard;
+    AiDiffCard aiDiffCard;
 
     /**
      * LA CARTE DE L'ENTOUREMENT (l'entourer de — les patrons sur la
      * sélection) : paresseuse.
      */
-    private SurroundCard surroundCard;
+    SurroundCard surroundCard;
 
     /**
      * LA CARTE DES EXTRAITS (les extraits — les squelettes au caret)
      * et son registre : paresseuse — l'hôte y pose ses squelettes.
      */
-    private SnippetCard snippetCard;
+    SnippetCard snippetCard;
 
     /** LE REGISTRE DES EXTRAITS (les squelettes de l'hôte — part vide). */
     private final SnippetRegistry snippetRegistry = new SnippetRegistry();
@@ -6050,35 +6054,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * LES POPUPS ANIMENT-ELLES ? — le flot d'une carte vers sa pose
-     * neuve (le retour du terrain : « une animation plus fluide »), ou
-     * le clignotement d'un champ délégué (une barre à champ vit : son
-     * curseur clignote). La vue y réclame la trame suivante (le
-     * clignote et le flot se portent par les trames, jamais de fil
-     * d'horloge — la leçon du paquetage).
-     */
-    private boolean popupsAnimating() {
-        return (usageCard != null && usageCard.isShown() && usageCard.floating())
-                || (targetCard != null && targetCard.isShown() && targetCard.floating())
-                || (problemsCard != null && problemsCard.isShown() && problemsCard.floating())
-                || (clipboardCard != null && clipboardCard.isShown() && clipboardCard.floating())
-                || (structureCard != null && structureCard.isShown() && structureCard.floating())
-                || (importBubbleCard != null && importBubbleCard.isShown() && importBubbleCard.floating())
-                || (previewCard != null && previewCard.isShown() && previewCard.floating())
-                || (gotoCard != null && gotoCard.isShown() && gotoCard.floating())
-                || (recentCard != null && recentCard.isShown() && recentCard.floating())
-                || (renamePreviewCard != null && renamePreviewCard.isShown() && renamePreviewCard.floating())
-                || (aiDiffCard != null && aiDiffCard.isShown() && aiDiffCard.floating())
-                || (surroundCard != null && surroundCard.isShown() && surroundCard.floating())
-                || (snippetCard != null && snippetCard.isShown() && snippetCard.floating())
-                || (completionCard != null && completionCard.isShown() && completionCard.floating())
-                || (searchBar != null && searchBar.isShown())
-                || (gotoBar != null && gotoBar.isShown())
-                || (renameBar != null && renameBar.isShown())
-                || (aiEditBar != null && aiEditBar.isShown());
-    }
-
-    /**
      * La traîne du doigt sur la carte DÉFILE la première liste vivante
      * (le retour du terrain : « même celui avec Scroll je ne peux
      * scroller ») : une seule carte flottante vit à la fois (l'exclusion
@@ -6276,7 +6251,7 @@ public final class EditorView extends View {
         // vivent, le restore y clôt la translation
         drawTextBody(canvas, first, last, count);
         drawAnalysisAndCards(canvas, first, last, count);
-        drawFloatingCards(canvas);
+        cardsDrawer.drawFloatingCards(canvas);
         drawAnimationsAndMinimap(canvas, frameBegin);
     }
 
@@ -6413,254 +6388,13 @@ public final class EditorView extends View {
         updateSelectionBar();
         updateQuickActions();
         layers.drawDiagnostics(canvas, first, last, count);
-        drawDiagnosticBadge(canvas);
+        cardsDrawer.drawDiagnosticBadge(canvas);
         drawCompletionCard(canvas);
-        drawInfoPopup(canvas);
-        drawSignatureCard(canvas);
-        drawDiagnosticCard(canvas);
-        drawQuickActionCard(canvas);
-        drawSelectionBar(canvas);
-    }
-
-    /**
-     * LES CARTES FLOTTANTES : les barres et cartes posées au caret
-     * (la recherche, l'aller-à, le renommage, la barre d'instruction
-     * de l'assistant, les usages, les cibles, les problèmes, le
-     * presse-papiers, la structure, la bulle de l'import, la
-     * définition en aperçu, l'aller au symbole, les fichiers
-     * récents, l'aperçu du renommage, l'entourer de, les extraits)
-     * glissent à leur pose nouvelle (au flot), par-dessus tout —
-     * le clavier délégué, la pose se recalcule ici : le caret les
-     * suit, le harnais la lit.
-     */
-    private void drawFloatingCards(Canvas canvas) {
-        // les cartes de recherche et d'aller-à, par-dessus tout :
-        // dessinées dans la vue, posées au
-        // caret, le clavier délégué (la pose se recalcule ici : le
-        // caret les suit, le harnais la lit)
-        if (searchBar != null && searchBar.isShown()) {
-            // AU FLOT : la barre glisse à sa pose nouvelle au lieu d'y
-            // sauter (le retour du terrain — « l'animation des popups
-            // recherche et aller a la ligne n'est pas fluide »)
-            int flotSave = canvas.save();
-            canvas.translate(searchBar.floatOffsetX(), searchBar.floatOffsetY());
-            searchBar.draw(canvas, popupMetrics());
-            canvas.restore();
-        }
-        if (gotoBar != null && gotoBar.isShown()) {
-            // AU FLOT : la barre glisse à sa pose nouvelle au lieu d'y
-            // sauter (le retour du terrain — « l'animation des popups
-            // recherche et aller a la ligne n'est pas fluide »)
-            int flotSave = canvas.save();
-            canvas.translate(gotoBar.floatOffsetX(), gotoBar.floatOffsetY());
-            gotoBar.draw(canvas, popupMetrics());
-            canvas.restore();
-        }
-        // la carte de renommage, par-dessus tout elle aussi : posée au
-        // caret, le clavier délégué — la pose se recalcule ici, le
-        // caret la suit (le harnais la lit)
-        if (renameBar != null && renameBar.isShown()) {
-            // AU FLOT : la barre glisse à sa pose nouvelle au lieu d'y
-            // sauter (le retour du terrain — « l'animation des popups
-            // recherche et aller a la ligne n'est pas fluide »)
-            int flotSave = canvas.save();
-            canvas.translate(renameBar.floatOffsetX(), renameBar.floatOffsetY());
-            renameBar.draw(canvas, popupMetrics());
-            canvas.restore();
-        }
-        // LA BARRE D'INSTRUCTION DE L'ASSISTANT, par-dessus tout elle
-        // aussi : posée au caret, le clavier délégué — la pose se
-        // recalcule ici, le caret la suit (le harnais la lit)
-        if (aiEditBar != null && aiEditBar.isShown()) {
-            int flotSave = canvas.save();
-            canvas.translate(aiEditBar.floatOffsetX(), aiEditBar.floatOffsetY());
-            aiEditBar.draw(canvas, popupMetrics());
-            canvas.restore();
-        }
-        // la carte des usages, par-dessus tout : posée au caret, la
-        // rangée choisie y navigue (le harnais la lit)
-        if (usageCard != null && usageCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(usageCard.floatOffsetX(), usageCard.floatOffsetY());
-            usageCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        // les QUATRE nouvelles (le choix de cibles/la liste des problèmes/l'historique du presse-papiers/la structure du fichier du rapport) : posées au
-        // caret pareillement — le choix de cibles, la liste des
-        // problèmes, l'historique du presse-papiers, la structure (sa
-        // ligne courante se lit au caret)
-        if (targetCard != null && targetCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(targetCard.floatOffsetX(), targetCard.floatOffsetY());
-            targetCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (problemsCard != null && problemsCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(problemsCard.floatOffsetX(), problemsCard.floatOffsetY());
-            problemsCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (clipboardCard != null && clipboardCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(clipboardCard.floatOffsetX(), clipboardCard.floatOffsetY());
-            clipboardCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (structureCard != null && structureCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(structureCard.floatOffsetX(),
-                    structureCard.floatOffsetY());
-            structureCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    caretLineIndex, popupMetrics());
-            canvas.restore();
-        }
-        // LES SEPT NOUVELLES du plan des popups,
-        // posées au caret pareillement : la bulle de l'import (AU-DESSUS
-        // DU MOT — la leçon de la pastille du diagnostic), la
-        // définition en aperçu, l'aller au symbole, les fichiers
-        // récents, l'aperçu du renommage, l'entourer de, les extraits
-        if (importBubbleCard != null && importBubbleCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(importBubbleCard.floatOffsetX(), importBubbleCard.floatOffsetY());
-            importBubbleCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (previewCard != null && previewCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(previewCard.floatOffsetX(), previewCard.floatOffsetY());
-            previewCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (gotoCard != null && gotoCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(gotoCard.floatOffsetX(), gotoCard.floatOffsetY());
-            gotoCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (recentCard != null && recentCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(recentCard.floatOffsetX(), recentCard.floatOffsetY());
-            recentCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (renamePreviewCard != null && renamePreviewCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(renamePreviewCard.floatOffsetX(), renamePreviewCard.floatOffsetY());
-            renamePreviewCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        // L'APERÇU DE LA MODIFICATION DE L'ASSISTANT (B3), posé au
-        // caret pareillement : la proposition s'y lit (Avant / Après),
-        // les verdicts y vivent
-        if (aiDiffCard != null && aiDiffCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(aiDiffCard.floatOffsetX(), aiDiffCard.floatOffsetY());
-            aiDiffCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (surroundCard != null && surroundCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(surroundCard.floatOffsetX(), surroundCard.floatOffsetY());
-            surroundCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
-        if (snippetCard != null && snippetCard.isShown()) {
-            int caretLineIndex = buffer.lineOfOffset(
-                    Math.min(selection.caret(), buffer.length()));
-            float caretTop = getPaddingTop()
-                    + visibleIndexOf(caretLineIndex) * lineHeight - scrollY;
-            // AU FLOT : la carte glisse à sa pose nouvelle au lieu
-            // d'y sauter (le retour du terrain)
-            int flotSave = canvas.save();
-            canvas.translate(snippetCard.floatOffsetX(), snippetCard.floatOffsetY());
-            snippetCard.draw(canvas, caretTop, caretTop + lineHeight,
-                    popupMetrics());
-            canvas.restore();
-        }
+        cardsDrawer.drawInfoPopup(canvas);
+        cardsDrawer.drawSignatureCard(canvas);
+        cardsDrawer.drawDiagnosticCard(canvas);
+        cardsDrawer.drawQuickActionCard(canvas);
+        cardsDrawer.drawSelectionBar(canvas);
     }
 
     /**
@@ -6700,7 +6434,7 @@ public final class EditorView extends View {
         // suivante se réclame tant qu'une carte glisse à sa pose neuve
         // ou qu'une barre à champ vit (son curseur clignote — la trame
         // porte le clignote, à la leçon des animations du paquetage)
-        if (popupsAnimating()) {
+        if (cardsDrawer.popupsAnimating()) {
             invalidate();
         }
         // le sélecteur de couleur, par-dessus tout : posé au littéral
@@ -7100,37 +6834,10 @@ public final class EditorView extends View {
     }
 
     /**
-     * La popup d'info ancrée : un rectangle arrondi au-dessus de la
-     * ligne d'ancrage (sous elle sans la place), borné aux bords de la
-     * vue, le texte coupé à la largeur disponible — elle se dessine en
-     * dernier, par-dessus le bandeau.
-     */
-    private void drawInfoPopup(Canvas canvas) {
-        if (infoPopup.text() == null && !infoPopup.isAnimating()) {
-            return;
-        }
-        if (infoPopup.text() != null) {
-            float anchorTop = getPaddingTop()
-                    + visibleIndexOf(infoPopup.line()) * lineHeight - scrollY;
-            // la barre de sélection vit : la documentation s'y empile —
-            // la popup s'ancre au-dessus de la barre (le « i » l'a ouverte
-            // sur la sélection)
-            if (selectionBar.isShown()) {
-                anchorTop = Math.min(anchorTop, selectionBar.poseY());
-            }
-            infoPopup.draw(canvas, anchorTop, popupMetrics());
-        } else {
-            // la sortie se joue sur la dernière pose (les ancrages ne
-            // servent plus)
-            infoPopup.draw(canvas, 0.0f, popupMetrics());
-        }
-    }
-
-    /**
      * La géométrie de la vue au dessin des popups : le paquet des
      * popups n'en connaît que ces nombres.
      */
-    private PopupMetrics popupMetrics() {
+    PopupMetrics popupMetrics() {
         int caretOffset = Math.min(selection.caret(), buffer.length());
         int caretLineIndex = buffer.lineOfOffset(caretOffset);
         float caretX = getPaddingLeft()
@@ -7614,51 +7321,6 @@ public final class EditorView extends View {
     float lineBaseline(int line) {
         int visible = folds.visibleIndexOf(line);
         return getPaddingTop() - fontMetrics.top + visible * lineHeight - scrollY;
-    }
-
-    /**
-     * Dessine la pastille du diagnostic : l'AMPOULE au trait — LA MÊME
-     * que l'étage des correctifs de la carte (le retour du terrain :
-     * le petit icône du trait diagnostiqué doit ouvrir la même lecture
-     * que la carte — le corps en cercle, le culot en barres, l'encre à
-     * l'accent) — vivant AU-DESSUS DU MOT diagnostiqué (la leçon de la
-     * référence : son ampoule flotte au-dessus du curseur ; la
-     * gouttière porte déjà LE marqueur du diagnostic — la pastille
-     * n'y parle plus de la ligne, elle parle du mot). Elle NAÎT par
-     * le POP de la référence : l'échelle part de la MOITIÉ, ancrée
-     * au pied de la pastille (elle monte depuis la ligne vers le
-     * mot), l'opacité suit — le ressort amorti y joue sa signature.
-     * Elle meurt à son échéance, le dessin ne la rend plus.
-     */
-    private void drawDiagnosticBadge(Canvas canvas) {
-        if (diagnosticBadgeLine < 0
-                || System.nanoTime() > diagnosticBadgeUntilNanos
-                || isHidden(diagnosticBadgeLine)) {
-            return;
-        }
-        float cx = diagnosticBadgeCenterX();
-        float cy = diagnosticBadgeCenterY();
-        float side = dp(18);
-        // le pop de naissance (la référence : l'échelle part de la
-        // moitié, ancrée AU PIED de la pastille — l'ampoule monte
-        // depuis la ligne vers le mot), le fondu au-dessus
-        float scale = badgePop.scale();
-        float alpha = badgePop.alpha();
-        int save = canvas.save();
-        if (scale != 1.0f) {
-            float pivotY = cy + side / 2.0f;
-            canvas.translate(cx, pivotY);
-            canvas.scale(scale, scale);
-            canvas.translate(-cx, -pivotY);
-        }
-        canvas.saveLayerAlpha(cx - side, cy - side, cx + side, cy + side,
-                Math.max(0, Math.min(255, (int) (alpha * 255.0f))));
-        BulbIcon.draw(canvas, badgeBulbPaint, cx, cy, side);
-        canvas.restore();
-        canvas.restore();
-        if (badgePop.isRunning()) {
-            invalidate();
-        }
     }
 
     /**
@@ -9125,7 +8787,7 @@ public final class EditorView extends View {
      * Le bord haut de la sélection en pixels de vue (sa première
      * ligne visible — les plis ne la déplacent pas).
      */
-    private float selectionTopPx() {
+    float selectionTopPx() {
         int line = buffer.lineOfOffset(Math.min(selectionStart(), selectionEnd()));
         return getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
     }
@@ -9134,7 +8796,7 @@ public final class EditorView extends View {
      * Le bord bas de la sélection en pixels de vue (sa dernière
      * ligne, la hauteur comprise).
      */
-    private float selectionBottomPx() {
+    float selectionBottomPx() {
         int end = Math.max(selectionStart(), selectionEnd());
         int line = buffer.lineOfOffset(Math.min(end, buffer.length()));
         return getPaddingTop() + (visibleIndexOf(line) + 1) * lineHeight - scrollY;
@@ -9145,7 +8807,7 @@ public final class EditorView extends View {
      * milieu de son étendue sur sa première ligne (le mot centré,
      * la sélection large ramène au milieu de la ligne).
      */
-    private float selectionCenterX() {
+    float selectionCenterX() {
         int start = Math.min(selectionStart(), selectionEnd());
         int end = Math.max(selectionStart(), selectionEnd());
         int line = buffer.lineOfOffset(start);
@@ -9154,55 +8816,6 @@ public final class EditorView extends View {
         int from = Math.max(start, lineStart) - lineStart;
         int to = Math.min(end, lineEnd) - lineStart;
         return getPaddingLeft() + (from + to) / 2.0f * charWidth;
-    }
-
-    /**
-     * LA CARTE DE RETOUR d'un changement : au bord de la gouttière, à
-     * la première ligne VISIBLE de son étirement. Elle se peint HORS de
-     * la barre de sélection (elle y vivait derrière le retour anticipé
-     * « aucune barre » : sans sélection la carte ne s'affichait jamais)
-     * et suit le défilement tant qu'elle vit.
-     */
-    private void drawRevertCard(Canvas canvas) {
-        if (!revertCard.isShown() || revertCard.change() == null
-                || buffer.getLineCount() <= 0) {
-            return;
-        }
-        int lastLine = buffer.getLineCount() - 1;
-        int from = Math.max(0, Math.min(revertCard.change().newStart(), lastLine));
-        int to = Math.max(from, Math.min(revertCard.change().newEnd() - 1, lastLine));
-        float revertTop = getPaddingTop()
-                + visibleIndexOf(from) * lineHeight - scrollY;
-        float revertBottom = getPaddingTop()
-                + (visibleIndexOf(to) + 1) * lineHeight - scrollY;
-        revertCard.draw(canvas, revertTop, revertBottom, getPaddingLeft(),
-                popupMetrics());
-    }
-
-    /**
-     * La barre de sélection, sa carte de débordement et sa carte
-     * d'historique, par-dessus tout : posées sur la sélection,
-     * re-posées à chaque trame — la sélection bouge, les cartes la
-     * suivent.
-     */
-    private void drawSelectionBar(Canvas canvas) {
-        drawRevertCard(canvas);
-        if (!selectionBar.isShown() && !overflowCard.isShown()
-                && !historyCard.isShown()) {
-            return;
-        }
-        float top = selectionTopPx();
-        float bottom = selectionBottomPx();
-        float centerX = selectionCenterX();
-        if (historyCard.isShown()) {
-            historyCard.draw(canvas, selectionBar.poseY(), bottom, centerX,
-                    popupMetrics());
-        }
-        if (overflowCard.isShown()) {
-            overflowCard.draw(canvas, selectionBar.poseY(), bottom, centerX,
-                    popupMetrics());
-        }
-        selectionBar.draw(canvas, top, bottom, centerX, popupMetrics());
     }
 
     /**
@@ -9610,46 +9223,6 @@ public final class EditorView extends View {
         // postInvalidate est LA voie fil-sûre, le champ volatile porte
         // la liste à la trame suivante
         postInvalidate();
-    }
-
-    /**
-     * La carte de signature : l'aide aux paramètres au caret — la
-     * pose se recalcule au dessin, le caret la suit.
-     */
-    private void drawSignatureCard(Canvas canvas) {
-        signatureCard.draw(canvas, popupMetrics());
-    }
-
-    /**
-     * La carte de diagnostic : les erreurs et avertissements de la
-     * ligne ancrée — posée sous la ligne (au-dessus sans la place),
-     * bornée aux murs.
-     */
-    private void drawDiagnosticCard(Canvas canvas) {
-        if (!diagnosticCard.isShown()) {
-            return;
-        }
-        int line = Math.min(diagnosticCard.line(),
-                Math.max(0, buffer.getLineCount() - 1));
-        float top = getPaddingTop()
-                + visibleIndexOf(line) * lineHeight - scrollY;
-        diagnosticCard.draw(canvas, top, top + lineHeight, popupMetrics());
-    }
-
-    /**
-     * La carte d'actions rapides : l'ampoule de la gouttière y ouvre
-     * les actions de la ligne ancrée — posée sous la ligne
-     * (au-dessus sans la place), bornée aux murs.
-     */
-    private void drawQuickActionCard(Canvas canvas) {
-        if (!quickActionCard.isShown()) {
-            return;
-        }
-        int line = Math.min(quickActionCard.line(),
-                Math.max(0, buffer.getLineCount() - 1));
-        float top = getPaddingTop()
-                + visibleIndexOf(line) * lineHeight - scrollY;
-        quickActionCard.draw(canvas, top, top + lineHeight, popupMetrics());
     }
 
     /**
