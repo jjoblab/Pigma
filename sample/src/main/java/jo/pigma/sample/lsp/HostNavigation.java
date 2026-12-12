@@ -98,65 +98,20 @@ public final class HostNavigation
      */
     @Override
     public boolean onExternalEdits(Map<String, List<LspTextEdit>> edits) {
-        List<String> touched = new ArrayList<>();
-        for (Map.Entry<String, List<LspTextEdit>> entry : edits.entrySet()) {
-            String name = languages.tabNameOfUri(entry.getKey());
-            if (name == null) {
-                continue;
+        // LA PHASE 4 PORTE LA CONFIRMATION : les instantanés se
+        // prennent avant écriture, les documents touchés se
+        // listent, l'annulation d'un bloc y vit
+        int matching = 0;
+        for (String uri : edits.keySet()) {
+            if (languages.tabNameOfUri(uri) != null) {
+                matching++;
             }
-            DocumentStore.Loaded loaded = repository.content(name);
-            String updated = apply(loaded.text(), entry.getValue());
-            host.writeExternalDocument(name, updated, loaded);
-            touched.add(languages.fileNameOf(name));
         }
-        if (touched.isEmpty()) {
+        if (matching == 0) {
             return false;
         }
-        Toast.makeText(activity,
-                "les documents touchés : " + String.join(", ", touched),
-                Toast.LENGTH_LONG).show();
+        EditConfirmation.confirm(activity, host, languages, edits);
         return true;
     }
 
-    /**
-     * LES REMPLACEMENTS S'APPLIQUENT au texte (les plages du
-     * protocole, la dernière d'abord — les offsets d'après les
-     * précédents demeurent justes).
-     *
-     * @param text  le texte à fins simples
-     * @param edits les remplacements, jamais null
-     * @return le texte remplace
-     */
-    private static String apply(String text, List<LspTextEdit> edits) {
-        final String base = text;
-        List<LspTextEdit> ordered = new ArrayList<>(edits);
-        ordered.sort((a, b) -> Long.compare(
-                offsetOf(base, b.range().start().line(),
-                        b.range().start().character()),
-                offsetOf(base, a.range().start().line(),
-                        a.range().start().character())));
-        for (LspTextEdit edit : ordered) {
-            int start = offsetOf(text, edit.range().start().line(),
-                    edit.range().start().character());
-            int end = offsetOf(text, edit.range().end().line(),
-                    edit.range().end().character());
-            text = text.substring(0, start) + edit.newText()
-                    + text.substring(Math.min(end, text.length()));
-        }
-        return text;
-    }
-
-    /**
-     * Le décalage d'une position (ligne, caractère) dans le texte à
-     * fins simples.
-     */
-    private static int offsetOf(String text, int line, int character) {
-        int at = 0;
-        for (int seen = 0; seen < line && at < text.length(); at++) {
-            if (text.charAt(at) == '\n') {
-                seen++;
-            }
-        }
-        return at + character;
-    }
 }

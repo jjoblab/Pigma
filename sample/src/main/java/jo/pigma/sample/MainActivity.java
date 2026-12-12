@@ -487,6 +487,16 @@ public final class MainActivity extends Activity
     }
 
     /**
+     * L'ÉCRAN DES PROBLÈMES (le tiroir y mène — phase 4) : les
+     * diagnostics du document branché, le saut à l'erreur.
+     */
+    @Override
+    public void onOpenProblems() {
+        jo.pigma.sample.ui.problems.ProblemsDialog.show(this, editorHost,
+                languages);
+    }
+
+    /**
      * Le journal des crashs se consulte (le tiroir y mène —
      * [DrawerMenu.Host]) : les dialogues vivent à [CrashDialogs].
      */
