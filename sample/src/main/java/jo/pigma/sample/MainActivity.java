@@ -233,6 +233,10 @@ public final class MainActivity extends Activity
         // panneaux-hôtes XML (la feuille, le menu — l'arbre des vues
         // demeure celui de l'écran d'avant, au trait près)
         installDynamicContents();
+        // LES RÉGLAGES s'appliquent (phase 5 — le thème, la police,
+        // la feuille au démarrage) : APRÈS la pose des contenus (la
+        // feuille vit, sa pose initiale se règle)
+        applySettings();
         // les conteneurs du Duo se rendent à l'hôte de l'éditeur (la
         // colonne du contenu reçoit le second éditeur, le menu porte
         // l'étiquette du bouton Duo)
@@ -419,6 +423,17 @@ public final class MainActivity extends Activity
      */
     @Override
     public boolean onToggleDemoAi() {
+        // LA PORTE DE L'IA (phase 5 — le plan §4.7 : « activable
+        // dans les préférences ») : jamais un fournisseur sans
+        // accord — le faux moteur de démonstration demeure
+        // éteint sans lui
+        if (!graph.prefs().aiEnabled() && editorHost.demoAssistant() == null) {
+            android.widget.Toast.makeText(this,
+                    "l'assistant vit éteint — l'accord se pose aux "
+                            + "réglages",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return false;
+        }
         return editorHost.toggleDemoAi();
     }
 
@@ -484,6 +499,16 @@ public final class MainActivity extends Activity
                                 champ.getText().toString()))
                 .setNegativeButton("Annuler", (dialog, which) -> { })
                 .show();
+    }
+
+    /**
+     * L'ÉCRAN DES RÉGLAGES (le tiroir y mène — phase 5) : le thème,
+     * la police, l'enregistrement automatique, la feuille, l'IA.
+     */
+    @Override
+    public void onOpenSettings() {
+        startActivity(new android.content.Intent(this,
+                jo.pigma.sample.ui.settings.SettingsActivity.class));
     }
 
     /**
@@ -708,6 +733,52 @@ public final class MainActivity extends Activity
      * mesures vivent à la FEUILLE depuis la phase 1b — l'écran y
      * délègue ([MetricsSheet]).
      */
+
+    /**
+     * LES RÉGLAGES S'APPLIQUENT (phase 5) : la palette retenue
+     * (l'indice des palettes connues), la taille de police, la
+     * feuille des mesures au démarrage (la préférence de
+     * l'utilisateur prime — le demi-plié demeure la pose des
+     * mesures).
+     */
+    private void applySettings() {
+        jo.pigma.syntax.SyntaxTheme[] themes = {
+                jo.pigma.editor.EditorThemes.LIGHT,
+                jo.pigma.editor.EditorThemes.DARK,
+                jo.pigma.editor.EditorThemes.SOLAR,
+                jo.pigma.editor.EditorThemes.FOREST,
+                jo.pigma.editor.EditorThemes.OCEAN,
+                jo.pigma.editor.EditorThemes.COFFEE};
+        int[] backgrounds = {
+                jo.pigma.editor.EditorThemes.LIGHT_BACKGROUND,
+                jo.pigma.editor.EditorThemes.DARK_BACKGROUND,
+                jo.pigma.editor.EditorThemes.SOLAR_BACKGROUND,
+                jo.pigma.editor.EditorThemes.FOREST_BACKGROUND,
+                jo.pigma.editor.EditorThemes.OCEAN_BACKGROUND,
+                jo.pigma.editor.EditorThemes.COFFEE_BACKGROUND};
+        int palette = Math.min(graph.prefs().themeIndex(),
+                themes.length - 1);
+        editorView.applyTheme(themes[palette], backgrounds[palette]);
+        editorView.setTextSizeSp(graph.prefs().textSizeSp());
+        if (!graph.prefs().sheetAtStartup() && sheetBehavior != null) {
+            sheetBehavior.setState(BottomSheetBehavior.STATE_HIDDEN);
+        }
+    }
+
+    /**
+     * LE RACCOURCI CLAVIER (phase 5 — le plan §6 : « raccourcis :
+     * enregistrer ») : Ctrl+S enregistre le document courant (le
+     * clavier matériel y vit, le chemin du menu demeure).
+     */
+    @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        if (keyCode == android.view.KeyEvent.KEYCODE_S
+                && event.isCtrlPressed()) {
+            editorHost.saveCurrentDocument();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
 
     /**
      * L'ARRÊT (phase 2) : l'écran se ferme POUR DE BON (la rotation

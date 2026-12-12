@@ -91,6 +91,13 @@ public final class DrawerMenu {
          * « Problèmes »).
          */
         void onOpenProblems();
+
+        /**
+         * L'ÉCRAN DES RÉGLAGES s'ouvre (phase 5 : le thème, la
+         * police, l'enregistrement automatique, la feuille, l'IA —
+         * le bouton « Réglages… »).
+         */
+        void onOpenSettings();
     }
 
     private final Activity activity;
@@ -149,6 +156,9 @@ public final class DrawerMenu {
         // et le saut à l'erreur
         menuColumn.addView(row(margin, serversButton()));
         menuColumn.addView(row(margin, problemsButton()));
+        // LES RÉGLAGES (phase 5) : le thème, la police,
+        // l'enregistrement automatique, la feuille, l'IA
+        menuColumn.addView(row(margin, settingsButton()));
         menuColumn.addView(row(margin, duoButton()));
         menuColumn.addView(row(margin, journalButton()));
         // L'IA DE DÉMONSTRATION (B6) : l'interrupteur (éteinte par
@@ -181,6 +191,18 @@ public final class DrawerMenu {
         button.setText("Ouvrir un dossier…");
         button.setContentDescription("Ouvrir un dossier de documents");
         button.setOnClickListener(view -> host.onOpenFolder());
+        return button;
+    }
+
+    /**
+     * LE BOUTON DES RÉGLAGES (phase 5) : le thème, la police,
+     * l'enregistrement automatique, la feuille, l'IA.
+     */
+    private Button settingsButton() {
+        Button button = new Button(activity);
+        button.setText("Réglages…");
+        button.setContentDescription("Les réglages de la démonstration");
+        button.setOnClickListener(view -> host.onOpenSettings());
         return button;
     }
 

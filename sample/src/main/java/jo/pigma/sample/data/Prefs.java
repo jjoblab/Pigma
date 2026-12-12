@@ -23,6 +23,24 @@ public final class Prefs {
     /** La clé des derniers projets ouverts (uris, la plus récente dernière). */
     private static final String RECENT_FOLDERS = "projets.recents";
 
+    /** La palette de l'éditeur (l'indice des palettes connues). */
+    private static final String THEME_INDEX = "editeur.palette";
+
+    /** La taille de police de l'éditeur (sp). */
+    private static final String TEXT_SIZE = "editeur.police";
+
+    /** L'enregistrement automatique à l'arrêt (vrai par défaut). */
+    private static final String AUTOSAVE = "documents.autosauvegarde";
+
+    /** La feuille des mesures visible au démarrage (vrai par défaut). */
+    private static final String SHEET_AT_STARTUP = "mesures.auDemarrage";
+
+    /** L'assistant IA activé (faux par défaut — le plan §4.7). */
+    private static final String AI_ENABLED = "ia.activee";
+
+    /** La clé du fournisseur d'IA (jamais journalisée). */
+    private static final String AI_KEY = "ia.cle";
+
     private final SharedPreferences prefs;
 
     /**
@@ -53,6 +71,68 @@ public final class Prefs {
             }
         }
         return folders;
+    }
+
+    /** L'indice de la palette de l'éditeur (0 par défaut : claire). */
+    public int themeIndex() {
+        return prefs.getInt(THEME_INDEX, 0);
+    }
+
+    /** La palette de l'éditeur se retient. */
+    public void setThemeIndex(int index) {
+        prefs.edit().putInt(THEME_INDEX, index).apply();
+    }
+
+    /** La taille de police de l'éditeur (14 sp par défaut). */
+    public float textSizeSp() {
+        return prefs.getFloat(TEXT_SIZE, 14.0f);
+    }
+
+    /** La taille de police se retient. */
+    public void setTextSizeSp(float sizeSp) {
+        prefs.edit().putFloat(TEXT_SIZE, sizeSp).apply();
+    }
+
+    /** L'enregistrement automatique à l'arrêt (vrai par défaut). */
+    public boolean autosave() {
+        return prefs.getBoolean(AUTOSAVE, true);
+    }
+
+    /** L'enregistrement automatique se règle. */
+    public void setAutosave(boolean enabled) {
+        prefs.edit().putBoolean(AUTOSAVE, enabled).apply();
+    }
+
+    /** La feuille des mesures visible au démarrage (vrai par défaut). */
+    public boolean sheetAtStartup() {
+        return prefs.getBoolean(SHEET_AT_STARTUP, true);
+    }
+
+    /** La feuille au démarrage se règle. */
+    public void setSheetAtStartup(boolean visible) {
+        prefs.edit().putBoolean(SHEET_AT_STARTUP, visible).apply();
+    }
+
+    /** L'assistant IA activé (faux par défaut — « activable dans les
+     *  préférences », dit le plan). */
+    public boolean aiEnabled() {
+        return prefs.getBoolean(AI_ENABLED, false);
+    }
+
+    /** L'assistant IA se règle. */
+    public void setAiEnabled(boolean enabled) {
+        prefs.edit().putBoolean(AI_ENABLED, enabled).apply();
+    }
+
+    /** La clé du fournisseur d'IA (jamais journalisée — la chaîne
+     *  vide par défaut). */
+    public String aiKey() {
+        return prefs.getString(AI_KEY, "");
+    }
+
+    /** La clé du fournisseur se retient (jamais journalisée). */
+    public void setAiKey(String key) {
+        prefs.edit().putString(AI_KEY, key == null ? "" : key).apply();
     }
 
     /**
