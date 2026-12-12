@@ -264,7 +264,7 @@ public final class EditorView extends View {
     /** Le pincement (la première brique du contrôleur des gestes —
      * R1 : l'écart des doigts porte le facteur, le milieu porte le
      * foyer, la ligne sous le foyer y demeure). */
-    private PinchController pinch;
+    PinchController pinch;
 
     SyntaxTheme theme = EditorThemes.LIGHT;
     int themeBackground = EditorThemes.LIGHT_BACKGROUND;
@@ -409,7 +409,7 @@ public final class EditorView extends View {
             new FoldingController(new FoldsHost(this));
 
     /** Le doigt est-il tombé sur une carte ouverte ? — le geste entier lui revient. */
-    private boolean downOnCard;
+    boolean downOnCard;
 
     /**
      * Le doigt a-t-il TRAÎNÉ au-delà du seuil sur la carte ? — le geste
@@ -419,19 +419,19 @@ public final class EditorView extends View {
      * défilement jouait sa rangée, la carte se rangeait, rien ne
      * défilait), la traîne DÉFILE la liste à la place.
      */
-    private boolean cardDragged;
+    boolean cardDragged;
 
     /** L'ordonnée de la trame d'avant (le delta du défilement à la traîne). */
-    private float cardLastY;
+    float cardLastY;
 
     /** L'abscisse de l'appui sur la carte (le seuil de traîne s'y mesure). */
-    private float cardDownX;
+    float cardDownX;
 
     /** L'ordonnée de l'appui sur la carte (le seuil de traîne s'y mesure). */
-    private float cardDownY;
+    float cardDownY;
 
     /** Le doigt est-il tombé sur la popup d'info ? — le défilement du corps lui revient. */
-    private boolean downOnInfo;
+    boolean downOnInfo;
 
     /** Le nom du candidat dont la documentation VOLE (la garde anti-tempête). */
     private String pendingDocName;
@@ -615,6 +615,9 @@ public final class EditorView extends View {
      */
     final TouchController touch = new TouchController();
 
+    /** Le routeur des gestes (le contact, les verdicts, la glissade). */
+    final TouchRouter touchRouter = new TouchRouter(this);
+
     float scrollY;
 
     /**
@@ -640,7 +643,7 @@ public final class EditorView extends View {
     /** Le balayeur aux bords (le composant du découpage — R1 : le
      * traîné tenu au bord y fait glisser la vue, échéance après
      * échéance). */
-    private ScrollController edgeScroller;
+    ScrollController edgeScroller;
 
     /** Le rendu de la ligne sous la loupe (1×, hors trame) — blitté par trame. */
     android.graphics.Bitmap loupeLine;
@@ -699,7 +702,7 @@ public final class EditorView extends View {
     private boolean ghostApplying;
 
     /** Le geste du fantôme se joue UNE fois par contact. */
-    private boolean ghostGesturePlayed;
+    boolean ghostGesturePlayed;
 
     /** L'encre du fantôme (la proposition s'y lit, effacée — l'indication du style). */
     final Paint ghostPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -740,7 +743,7 @@ public final class EditorView extends View {
      * sans abréviation ; le relâchement le garde, le tap suivant le
      * replie, la traîne le retire.
      */
-    private final Runnable signaturePeek = () -> {
+    final Runnable signaturePeek = () -> {
         if (signatureCard != null && signatureCard.isShown()) {
             signatureCard.setPeek(true, true);
             invalidate();
@@ -971,7 +974,7 @@ public final class EditorView extends View {
     /** L'action d'annulation de la popup d'info armée (le vol de
      * l'assistant s'y coupe au doigt — le tap sur le bouton
      * ANNULER de la carte d'attente l'exécute). */
-    private Runnable infoCancelAction;
+    Runnable infoCancelAction;
 
     /** Les actions rapides vivantes de la ligne du curseur (l'ampoule en vit). */
     List<QuickActionCard.Entry> quickActions = List.of();
@@ -1124,10 +1127,10 @@ public final class EditorView extends View {
     boolean scrubDragging;
 
     /** Le haut du pouce tenu (px, dans le rail). */
-    private float scrubThumbTop;
+    float scrubThumbTop;
 
     /** L'ordonnée du doigt au dernier cran du glissé. */
-    private float scrubLastY;
+    float scrubLastY;
 
     /** Le dernier défilement vu par la réglette (l'apparition s'y lit). */
     float scrubLastScroll = Float.MIN_VALUE;
@@ -1181,7 +1184,7 @@ public final class EditorView extends View {
     static final int COMPLETION_ORIGIN_TYPED = 0;
 
     /** L'origine « le toucher » (la carte vit trois et demie secondes). */
-    private static final int COMPLETION_ORIGIN_TAP = 1;
+    static final int COMPLETION_ORIGIN_TAP = 1;
 
     /** L'origine « la demande » (la carte vit quinze secondes). */
     private static final int COMPLETION_ORIGIN_MANUAL = 2;
@@ -1273,15 +1276,15 @@ public final class EditorView extends View {
 
     /** Le pistage de la vitesse du doigt (la vélocité du dernier
      * geste — nul hors contact). */
-    private android.view.VelocityTracker velocity;
+    android.view.VelocityTracker velocity;
 
     /** La glissade d'inertie (le fling) — née au relâcher d'un
      * balayage assez rapide, morte au contact neuf. */
-    private final android.widget.OverScroller glide =
+    final android.widget.OverScroller glide =
             new android.widget.OverScroller(getContext());
 
     /** La glissade vit-elle ? */
-    private boolean gliding;
+    boolean gliding;
 
     /** Les lignes SERVIES par un jeton du serveur :
      * l'étiquette de fusion la lisait en balayant TOUS les jetons
@@ -1923,7 +1926,7 @@ public final class EditorView extends View {
      *
      * @param event l'événement du doigt qui s'ajoute
      */
-    private void engagePinch(MotionEvent event) {
+    void engagePinch(MotionEvent event) {
         pinch.engage(pinchSpan(event),
                 (event.getX(0) + event.getX(1)) / 2.0f,
                 (event.getY(0) + event.getY(1)) / 2.0f);
@@ -1937,7 +1940,7 @@ public final class EditorView extends View {
      *
      * @param event l'événement des doigts qui bougent
      */
-    private void pinchMove(MotionEvent event) {
+    void pinchMove(MotionEvent event) {
         pinch.move(pinchSpan(event),
                 (event.getX(0) + event.getX(1)) / 2.0f,
                 (event.getY(0) + event.getY(1)) / 2.0f);
@@ -1950,7 +1953,7 @@ public final class EditorView extends View {
      *
      * @param event l'événement du doigt qui s'en va
      */
-    private void endPinch(MotionEvent event) {
+    void endPinch(MotionEvent event) {
         int staying = 1 - event.getActionIndex();
         if (staying >= 0 && staying < event.getPointerCount()) {
             pinch.end(event.getX(staying), event.getY(staying));
@@ -2621,7 +2624,7 @@ public final class EditorView extends View {
      *
      * @param offset l'offset visé par le doigt
      */
-    private void offerDiagnosticBadge(int offset) {
+    void offerDiagnosticBadge(int offset) {
         int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
         int lineStart = buffer.getLineStart(line);
         // la colonne du MOT : le PREMIER caractère de la plage du
@@ -2682,7 +2685,7 @@ public final class EditorView extends View {
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
      * @return vrai quand la pastille a pris le geste
      */
-    private boolean tapDiagnosticBadge(float x, float y) {
+    boolean tapDiagnosticBadge(float x, float y) {
         if (diagnosticBadgeLine < 0
                 || System.nanoTime() > diagnosticBadgeUntilNanos) {
             diagnosticBadgeLine = -1;
@@ -3537,7 +3540,7 @@ public final class EditorView extends View {
      * @param y    l'ordonnée du doigt (px, coordonnées de la vue)
      * @return l'étirement, null quand rien ne change là
      */
-    private LineChange changeStretchAtTap(int line, float y) {
+    LineChange changeStretchAtTap(int line, float y) {
         LineChange direct = changeStretchAt(line);
         if (direct != null) {
             return direct;
@@ -3563,7 +3566,7 @@ public final class EditorView extends View {
      *
      * @param change l'étirement ouvert
      */
-    private void openRevertCard(LineChange change) {
+    void openRevertCard(LineChange change) {
         if (changeBase == null) {
             return;
         }
@@ -4941,6 +4944,15 @@ public final class EditorView extends View {
     }
 
     @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        return touchRouter.onTouch(event);
+    }
+
+    @Override
+    public void computeScroll() {
+        touchRouter.computeGlide();
+    }
+
     public boolean onCheckIsTextEditor() {
         return true;
     }
@@ -5013,781 +5025,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * LE TRI DES CARTES À LA DESCENTE DU DOIGT : les cartes vivantes,
-     * dessinées dans la vue — le doigt qui tombe SUR une carte lui
-     * appartient (elle agit et le geste entier se consomme) ; le
-     * doigt hors des cartes poursuit sa vie vers l'éditeur (le caret
-     * bouge, la sélection suit). Les cartes ancrées au caret se
-     * rangent d'abord (usages, sélecteur, cibles, problèmes,
-     * presse-papiers, structure, les sept du plan des popups,
-     * l'aperçu de l'assistant) : une carte posée au caret d'avant ne
-     * doit jamais manger le tap qui vise le texte — le tap qui la
-     * VISE la rouvre.
-     *
-     * @param event l'événement de la descente du doigt
-     * @return vrai si le geste appartient à une carte (le geste se
-     *         consomme), faux s'il poursuit vers l'éditeur
-     */
-    private boolean cardTouchAtDown(MotionEvent event) {
-        // LES CARTES ANCRAU CARET SE RANGENT D'ABORD (usages,
-        // sélecteur) : une carte posée au caret d'avant ne doit
-        // jamais manger le tap qui vise le texte ou une autre
-        // carte — le tap qui la VISE la rouvre (le picker au
-        // littéral, les usages au débordement)
-        boolean caretOnUsage = usageCard != null && usageCard.isShown()
-                && usageCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnPicker = colorPickerCard != null
-                && colorPickerCard.isShown()
-                && colorPickerCard.onTouchArea(event.getX(),
-                        event.getY(), event.getActionMasked());
-        boolean caretOnTarget = targetCard != null && targetCard.isShown()
-                && targetCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnProblems = problemsCard != null
-                && problemsCard.isShown()
-                && problemsCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnClipboard = clipboardCard != null
-                && clipboardCard.isShown()
-                && clipboardCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnStructure = structureCard != null
-                && structureCard.isShown()
-                && structureCard.onTouchArea(event.getX(), event.getY());
-        // LES SEPT NOUVELLES du plan des popups (l'import, la
-        // définition en aperçu, l'aller au symbole, les fichiers
-        // récents, l'aperçu du renommage, l'entourer de, les
-        // extraits) : posées au caret pareillement — le tap qui
-        // les VISE les prend, le tap ailleurs les range
-        boolean caretOnImport = importBubbleCard != null
-                && importBubbleCard.isShown()
-                && importBubbleCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnPreview = previewCard != null
-                && previewCard.isShown()
-                && previewCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnGoto = gotoCard != null && gotoCard.isShown()
-                && gotoCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnRecent = recentCard != null
-                && recentCard.isShown()
-                && recentCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnRenamePreview = renamePreviewCard != null
-                && renamePreviewCard.isShown()
-                && renamePreviewCard.onTouchArea(event.getX(), event.getY());
-        // L'APERÇU DE L'ASSISTANT (B3) : posé au caret pareillement
-        // — le tap qui le VISE le prend, le tap ailleurs le range
-        // (la proposition rejetée se jette)
-        boolean caretOnAiDiff = aiDiffCard != null
-                && aiDiffCard.isShown()
-                && aiDiffCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnSurround = surroundCard != null
-                && surroundCard.isShown()
-                && surroundCard.onTouchArea(event.getX(), event.getY());
-        boolean caretOnSnippet = snippetCard != null
-                && snippetCard.isShown()
-                && snippetCard.onTouchArea(event.getX(), event.getY());
-        if (!caretOnUsage) {
-            popups.dismiss(usageCard);
-        }
-        if (!caretOnPicker) {
-            popups.dismiss(colorPickerCard);
-        }
-        if (!caretOnTarget) {
-            popups.dismiss(targetCard);
-        }
-        if (!caretOnProblems) {
-            popups.dismiss(problemsCard);
-        }
-        if (!caretOnClipboard) {
-            popups.dismiss(clipboardCard);
-        }
-        if (!caretOnStructure) {
-            popups.dismiss(structureCard);
-        }
-        if (!caretOnImport) {
-            popups.dismiss(importBubbleCard);
-        }
-        if (!caretOnPreview) {
-            popups.dismiss(previewCard);
-        }
-        if (!caretOnGoto) {
-            popups.dismiss(gotoCard);
-        }
-        if (!caretOnRecent) {
-            popups.dismiss(recentCard);
-        }
-        if (!caretOnRenamePreview) {
-            popups.dismiss(renamePreviewCard);
-        }
-        if (!caretOnAiDiff) {
-            popups.dismiss(aiDiffCard);
-        }
-        if (!caretOnSurround) {
-            popups.dismiss(surroundCard);
-        }
-        if (!caretOnSnippet) {
-            popups.dismiss(snippetCard);
-        }
-        boolean touchedSearch = searchBar != null && searchBar.isShown()
-                && searchBar.onTouchArea(event.getX(), event.getY());
-        boolean touchedGoto = !touchedSearch && gotoBar != null && gotoBar.isShown()
-                && gotoBar.onTouchArea(event.getX(), event.getY());
-        boolean touchedRename = !touchedSearch && !touchedGoto
-                && renameBar != null && renameBar.isShown()
-                && renameBar.onTouchArea(event.getX(), event.getY());
-        boolean touchedAiEdit = !touchedSearch && !touchedGoto && !touchedRename
-                && aiEditBar != null && aiEditBar.isShown()
-                && aiEditBar.onTouchArea(event.getX(), event.getY());
-        // la barre et ses cartes ne prennent le doigt que d'une
-        // sélection VIVANTE : une sélection morte sans trame
-        // intermédiaire y laisserait une barre périmée — le doigt
-        // passerait à travers le texte (la sélection se range à
-        // la trame suivante, la barre l'ignore entre-temps)
-        boolean selectionAlive = hasSelection() && !touch.isHandleDragging();
-        boolean touchedCompletion = completionCard != null && completionCard.isShown()
-                && completionCard.onTouchArea(event.getX(), event.getY());
-        boolean touchedSignature = signatureCard != null && signatureCard.isShown()
-                && signatureCard.onTouchArea(event.getX(), event.getY());
-        downOnCard = touchedSearch || touchedGoto || touchedRename || touchedAiEdit
-                || touchedCompletion || touchedSignature
-                || (historyCard != null && historyCard.isShown() && selectionAlive
-                        && historyCard.onTouchArea(event.getX(), event.getY()))
-                || (revertCard != null && revertCard.isShown()
-                        && revertCard.onTouchArea(event.getX(), event.getY()))
-                || (usageCard != null && usageCard.isShown()
-                        && usageCard.onTouchArea(event.getX(), event.getY()))
-                || (colorPickerCard != null && colorPickerCard.isShown()
-                        && colorPickerCard.onTouchArea(event.getX(),
-                                event.getY(), event.getActionMasked()))
-                || (targetCard != null && targetCard.isShown()
-                        && targetCard.onTouchArea(event.getX(), event.getY()))
-                || (problemsCard != null && problemsCard.isShown()
-                        && problemsCard.onTouchArea(event.getX(), event.getY()))
-                || (clipboardCard != null && clipboardCard.isShown()
-                        && clipboardCard.onTouchArea(event.getX(), event.getY()))
-                || (structureCard != null && structureCard.isShown()
-                        && structureCard.onTouchArea(event.getX(), event.getY()))
-                || (importBubbleCard != null && importBubbleCard.isShown()
-                        && importBubbleCard.onTouchArea(event.getX(), event.getY()))
-                || (previewCard != null && previewCard.isShown()
-                        && previewCard.onTouchArea(event.getX(), event.getY()))
-                || (gotoCard != null && gotoCard.isShown()
-                        && gotoCard.onTouchArea(event.getX(), event.getY()))
-                || (recentCard != null && recentCard.isShown()
-                        && recentCard.onTouchArea(event.getX(), event.getY()))
-                || (renamePreviewCard != null && renamePreviewCard.isShown()
-                        && renamePreviewCard.onTouchArea(event.getX(), event.getY()))
-                || (aiDiffCard != null && aiDiffCard.isShown()
-                        && aiDiffCard.onTouchArea(event.getX(), event.getY()))
-                || (surroundCard != null && surroundCard.isShown()
-                        && surroundCard.onTouchArea(event.getX(), event.getY()))
-                || (snippetCard != null && snippetCard.isShown()
-                        && snippetCard.onTouchArea(event.getX(), event.getY()))
-                || (diagnosticCard != null && diagnosticCard.isShown()
-                        && diagnosticCard.onTouchArea(event.getX(), event.getY()))
-                || (quickActionCard != null && quickActionCard.isShown()
-                        && quickActionCard.onTouchArea(event.getX(), event.getY()))
-                || (selectionBar != null && selectionBar.isShown() && selectionAlive
-                        && selectionBar.onTouchArea(event.getX(), event.getY()))
-                || (overflowCard != null && overflowCard.isShown() && selectionAlive
-                        && overflowCard.onTouchArea(event.getX(), event.getY()));
-        if (downOnCard) {
-            // le doigt vise un CHAMP de la carte : le clavier se
-            // lève — la carte ne prend jamais le focus, le clavier
-            // reste à l'éditeur qui route les frappes à la carte
-            if ((touchedSearch && searchBar.keyboardWanted())
-                    || (touchedGoto && gotoBar.keyboardWanted())
-                    || (touchedRename && renameBar.keyboardWanted())
-                    || (touchedAiEdit && aiEditBar.keyboardWanted())) {
-                openKeyboard();
-            }
-            // le geste naît PROPRE : le tap n'a pas encore traîné
-            // (la traîne y naîtra au MOVE au-delà du seuil — l'appui
-            // s'y retient, le touch du texte n'y vit pas)
-            cardDragged = false;
-            cardLastY = event.getY();
-            cardDownX = event.getX();
-            cardDownY = event.getY();
-            // LE LONG-APPUI SUR LA CARTE DE SIGNATURE la GONFLE (la référence :
-            // le peek révèle la signature ENTIÈRE + la documentation) — le
-            // timeout du long-appui du système (500 ms) ; le relâchement le
-            // GARDE, le tap suivant le replie, la traîne le retire
-            removeCallbacks(signaturePeek);
-            if (touchedSignature) {
-                postDelayed(signaturePeek, 500L);
-            }
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * LE GESTE APPARTIENT À SA CARTE : les MOVE y suivent le doigt
-     * (le champ et la bande du sélecteur de couleur y vivent — la
-     * teinte change à CHAQUE cran), l'UP y clôt (la rangée armée
-     * des usages s'y joue, la cellule de palette s'applique) — SAUF
-     * la traîne au-delà du seuil : le geste dévienu TIR ne joue
-     * plus sa rangée au relâchement (le défaut du terrain : le tir
-     * qui visait le défilement jouait sa rangée — « c'est dismiss
-     * direct »), il DÉFILE la liste à la place (px par px, borné
-     * aux murs). La copie choisie de l'historique du presse-papiers
-     * se colle au caret au relâchement.
-     *
-     * @param event l'événement du geste en cours
-     */
-    private void routeCardGesture(MotionEvent event) {
-        // LE GESTE APPARTIENT À SA CARTE : les MOVE y suivent le
-        // doigt (le champ et la bande du sélecteur de couleur y
-        // vivent — la teinte change à CHAQUE cran), l'UP y clôt
-        // (la rangée armée des usages s'y joue, la cellule de
-        // palette s'applique) — SAUF la traîne au-delà du seuil : le
-        // geste dévienu TIR ne joue plus sa rangée au relâchement
-        // (le défaut du terrain : le tir qui visait le défilement
-        // jouait sa rangée — « c'est dismiss direct »), il DÉFILE
-        // la liste à la place (px par px, borné aux murs)
-        if (colorPickerCard != null && colorPickerCard.isShown()) {
-            colorPickerCard.onTouchArea(event.getX(), event.getY(),
-                    event.getActionMasked());
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            if (!cardDragged
-                    && (Math.abs(event.getX() - cardDownX) > touchSlop()
-                    || Math.abs(event.getY() - cardDownY) > touchSlop())) {
-                cardDragged = true;
-                // la traîne retire le gonflement en attente (un doigt qui
-                // défile ne gonfle pas l'aperçu)
-                removeCallbacks(signaturePeek);
-            }
-            if (cardDragged) {
-                float dy = event.getY() - cardLastY;
-                if (cardListScrolled(dy)) {
-                    invalidate();
-                }
-            }
-            cardLastY = event.getY();
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_UP
-                || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-            // le relâchement (ou l'annulation du parent) retire le gonflement
-            // en attente — le tien du doigt reste, le tap suivant le replie
-            removeCallbacks(signaturePeek);
-            // LE DÉFILEMENT FLUIDE SE POSE (la refonte du clignotement) : les fenêtres des
-            // cartes vivantes se rangent à la rangée la plus proche — le
-            // résidu du traîné ne reste jamais suspendu
-            if (cardDragged) {
-                if (completionCard != null && completionCard.isShown()) {
-                    completionCard.settleScroll();
-                }
-                if (importBubbleCard != null && importBubbleCard.isShown()) {
-                    importBubbleCard.settleScroll();
-                }
-                if (overflowCard != null && overflowCard.isShown()) {
-                    overflowCard.settleScroll();
-                }
-                invalidate();
-            }
-            if (!cardDragged) {
-                if (usageCard != null) {
-                    usageCard.onRelease();
-                }
-                if (targetCard != null) {
-                    targetCard.onRelease();
-                }
-                if (problemsCard != null) {
-                    problemsCard.onRelease();
-                }
-                if (structureCard != null) {
-                    structureCard.onRelease();
-                }
-                if (importBubbleCard != null) {
-                    importBubbleCard.onRelease();
-                }
-                if (previewCard != null) {
-                    previewCard.onRelease();
-                }
-                if (gotoCard != null) {
-                    gotoCard.onRelease();
-                }
-                if (recentCard != null) {
-                    recentCard.onRelease();
-                }
-                if (renamePreviewCard != null) {
-                    renamePreviewCard.onRelease();
-                }
-                if (aiDiffCard != null) {
-                    aiDiffCard.onRelease();
-                }
-                if (surroundCard != null) {
-                    surroundCard.onRelease();
-                }
-                if (snippetCard != null) {
-                    snippetCard.onRelease();
-                }
-                // LA CARTE DE DIAGNOSTIC joue son relâchement
-                // pareillement (le retour du terrain : elle se
-                // fermait au DOWN, sa liste ne se défilait jamais)
-                if (diagnosticCard != null) {
-                    diagnosticCard.onRelease();
-                }
-                // LE DÉBORDEMENT joue sa rangée au relâchement (le terrain
-                // du terrain : l'action partait à la DESCENTE du doigt)
-                if (overflowCard != null) {
-                    overflowCard.onRelease();
-                }
-                // LES QUATRE DU TERRAIN (le retour du doigt : « la sélection
-                // est faite sans même que j'ai eu le temps de choisir ») :
-                // la complétion, la signature, les actions rapides et la
-                // barre de sélection ARMENT au DOWN et JOUENT au
-                // relâchement — la discipline de TOUTE la famille des
-                // listes (la traîne au-delà du seuil ne joue jamais, elle
-                // défile)
-                if (completionCard != null) {
-                    completionCard.onRelease();
-                }
-                if (signatureCard != null) {
-                    signatureCard.onRelease();
-                }
-                if (quickActionCard != null) {
-                    quickActionCard.onRelease();
-                }
-                if (selectionBar != null) {
-                    selectionBar.onRelease();
-                }
-                if (clipboardCard != null && clipboardCard.onRelease()) {
-                    // la copie choisie se COLLE au caret (l'historique du presse-papiers — le
-                    // collage d'avant renaît au doigt)
-                    String paste = clipboardCard.pendingPaste();
-                    clipboardCard.takePendingPaste();
-                    pendingEditLabel = "collage (historique)";
-                    int caret = Math.min(selection.caret(), buffer.length());
-                    editCommands.applyEdit(caret, caret, paste == null ? "" : paste);
-                }
-            }
-            downOnCard = false;
-            cardDragged = false;
-        }
-    }
-
-    /**
-     * LE RELÂCHEMENT DU DOIGT : chaque geste vivant y clôt — le
-     * pouce de la réglette rend son geste, la popup d'info rend le
-     * sien (le tap sans traînée vit sa vie d'avant, le bouton
-     * ANNULER y joue), le pincement se dénoue, la poignée lâchée
-     * clôt sa sélection, le texte traîné se dépose, le fantôme
-     * joueé s'achève, le défilement flingue, la pastille du
-     * diagnostic se tape, la barre de la minimap, le bandeau
-     * épinglé, la gouttière (le point d'arrêt au double-tap, la
-     * barre de changement), le tap du corps posant le curseur et
-     * sa complétion d'origine toucher — l'ordre des verdicts est
-     * celui d'avant, du plus précis au plus général.
-     *
-     * @param event l'événement du relâchement
-     */
-    private void onFingerUp(MotionEvent event) {
-            // le doigt rend le POUCE de la réglette (où qu'il
-            // finisse — la bulle s'éteint, la réglette s'effacera à
-            // son instant)
-            scrubDragging = false;
-            if (downOnInfo) {
-                // le doigt rend : le geste de DÉFILEMENT se
-                // consomme (le corps défilé garde sa popup) ; le
-                // TAP sans traînée vit SA vie d'avant — la popup
-                // se range ET le curseur se pose au doigt (le tap
-                // de fermeture n'a jamais été un geste mort : le
-                // comportement d'origine demeure au pixel près)
-                if (infoPopup.onUp()) {
-                    invalidate();
-                    return;
-                }
-                // LE BOUTON ANNULER (B2) : le tap sur la pastille
-                // armée coupe le VOL (la réponse en vol se laisse
-                // arrêter au doigt) — le geste se consomme là :
-                // la popup vit, le curseur ne bouge pas, l'issue
-                // dira sa phrase à la place du corps d'attente
-                if (infoPopup.cancelHit(event.getX(), event.getY())
-                        && infoCancelAction != null) {
-                    infoCancelAction.run();
-                    downOnInfo = false;
-                    invalidate();
-                    return;
-                }
-                dismissInfoPopup();
-                requestFocus();
-                // T1 : le tap pose le curseur — la saisie d'avant
-                // n'y arme plus la complétion (le tap au milieu
-                // d'un mot n'interroge pas le serveur). LA MIGRATION ÉVÉNEMENTIELLE
-                // (P0-4) : le désarmement PRÉCÈDE la pose — le mouvement
-                // du curseur est un événement qui re-filtre la carte,
-                // armée, il l'y re-ferait naître.
-                suggestionsArmed = false;
-                caretViewport.caretTo(caretViewport.offsetNearest(event.getX(), event.getY()));
-                clearComposing();
-                touch.rememberTap(event.getX(), event.getY());
-                downOnInfo = false;
-                invalidate();
-                return;
-            }
-            if (pinch.isPinching() || pinch.hasPinchedThisGesture()) {
-                // le pincement se referme : l'appui final ne vaut
-                // pas un tap (le curseur ne saute pas au doigt qui
-                // reste le dernier levé)
-                pinch.reset();
-                touch.forgetTap();
-                invalidate();
-                return;
-            }
-            if (touch.isHandleDragging()) {
-                // la poignée se lâche : la sélection reste posée,
-                // l'appui ne compte pas pour un tap (le suivant ne
-                // serait pas un double-tap) ; la trame se redemande —
-                // la loupe s'y range, la barre de sélection y naît
-                // (sans elle, la dernière trame — loupe comprise —
-                // resterait gelée à l'écran)
-                touch.releaseHandle();
-                touch.forgetTap();
-                invalidate();
-                return;
-            }
-            if (touch.isTextDragging()) {
-                // le dépôt : le texte sélectionné se déplace au
-                // curseur de dépôt — l'appui ne compte pas pour un
-                // tap non plus ; le défilement au bord se range
-                edgeScroller.cancel();
-                dropTextAtSelection(touch.dropOffset());
-                touch.releaseTextDrag();
-                touch.forgetTap();
-                return;
-            }
-            if (touch.isMapDragging()) {
-                touch.releaseMap();
-                touch.forgetTap();
-                return;
-            }
-            if (ghostGesturePlayed) {
-                // le geste du fantôme se clôt : le relâchement ne vaut
-                // ni un tap ni un geste — la proposition posée demeure
-                ghostGesturePlayed = false;
-                return;
-            }
-            if (touch.isDragging()) {
-                // le balayage se rend (son lâcher ne vaut pas un
-                // tap — le geste a grandi) ; LA GLISSADE D'INERTIE
-                // y naît (le doigt qui lâche, le
-                // texte continue : la recette de la référence)
-                touch.settle();
-                launchGlide();
-            } else if (tapDiagnosticBadge(event.getX(), event.getY())) {
-                // LA PASTILLE FLOTTE AU-DESSUS DU MOT (B4, le
-                // retour du terrain à la leçon de la référence) :
-                // son tap s'y éprouve AVANT toute autre branche —
-                // elle vit sur le texte, le curseur s'y poserait
-                // à sa place
-                requestFocus();
-                touch.forgetTap();
-            } else if (event.getX() > getWidth() - minimap.width()) {
-                // LA BARRE DES PASTILLES en tête de bande (le tap y
-                // joue la pile) ; la réglette dessous ne prend plus le
-                // tap — le POUCE seul la tient, le texte au bord du
-                // rail garde ses taps (l'approche de la référence)
-                requestFocus();
-                int button = minimap.buttonAt(event.getX(), event.getY(),
-                        getWidth());
-                if (button >= 0) {
-                    minimap.pressButton(button);
-                    clearComposing();
-                    touch.forgetTap();
-                    return;
-                }
-                if (event.getY() < minimap.barHeight()) {
-                    // le tap sur la barre (hors pastille) se consomme
-                    // sans jouer
-                    touch.forgetTap();
-                    return;
-                }
-            } else if (stickyLinesShown
-                    && sticky.count() > 0
-                    && event.getY() < stickyBandBottom()) {
-                // LE TAP SUR LE BANDEAU ÉPINGLÉ (le « sticky line ») :
-                // l'en-tête touché remonte à SA place — la vue y
-                // défile, le bloc s'y rouvre à l'écran (le lecteur
-                // suit son bloc). La chaîne VIDE n'a pas de bandeau :
-                // le doigt levé dans le haut de la vue retombe au
-                // corps (le retour d'appareil : sans la
-                // garde, `Math.min(count - 1, …)` fabriquait l'indice
-                // -1, le `header(-1)` jetait IndexOutOfBounds).
-                int row = Math.min(sticky.count() - 1,
-                        Math.max(0, (int) ((event.getY() - getPaddingTop())
-                                / lineHeight)));
-                scrollY = clampToRange(
-                        visibleIndexOf(sticky.header(row)) * lineHeight,
-                        0.0f, maxScroll());
-                clearComposing();
-                touch.forgetTap();
-                invalidate();
-            } else if (event.getX() < getPaddingLeft()) {
-                // la gouttière : la colonne des marqueurs d'abord —
-                // l'erreur ouvre sa carte de diagnostic, l'ampoule
-                // ouvre ses actions rapides — le pli de la ligne
-                // touchée se retourne sinon (le clavier ne s'y ouvre
-                // pas)
-                requestFocus();
-                int line = lineOfVisibleIndex(
-                        (int) ((event.getY() - getPaddingTop() + scrollY) / lineHeight));
-                if (event.getX() < columns.markersZoneRight()
-                        && handleGutterMarkerTap(line)) {
-                    clearComposing();
-                    touch.forgetTap();
-                    return;
-                }
-                // LE DOUBLE-TAP SUR LE NUMÉRO pose le point d'arrêt
-                // (la leçon de la référence : son gutter y toggle au
-                // double-clic) — la COLONNE DES NUMÉROS SEULE (entre
-                // les marqueurs et le bord du panneau : la colonne
-                // des plis garde son pli au double-tap)
-                if (touch.tappedTwice(event.getX(), event.getY(), touchSlop())
-                        && lineNumbersEnabled
-                        && event.getX() > columns.markersZoneRight()
-                        && event.getX() < columns.numbersRight()) {
-                    toggleBreakpoint(line);
-                    clearComposing();
-                    touch.forgetTap();
-                    return;
-                }
-                // LA BARRE DE CHANGEMENT touchée : l'étirement qui
-                // la porte ouvre sa carte — les anciennes lignes, la
-                // restauration en une unité d'annulation
-                // (la zone TACTILE déborde l'interstice de 4 dp : un
-                // doigt ne vise pas une barre de 2,5 dp — elle va du
-                // bord des numéros au chevron de pli)
-                if (event.getX() >= columns.stripeTouchLeft(lineNumbersEnabled)
-                        && event.getX() < columns.stripeTouchRight(lineNumbersEnabled)) {
-                    LineChange touched = changeStretchAtTap(line,
-                            event.getY());
-                    if (touched != null) {
-                        openRevertCard(touched);
-                        clearComposing();
-                        touch.forgetTap();
-                        return;
-                    }
-                }
-                toggleFoldAt(line);
-                clearComposing();
-            } else if (touch.heldLongEnough()
-                    || touch.tappedTwice(event.getX(), event.getY(), touchSlop())) {
-                // l'appui long ou le double-tap : le mot sous le
-                // doigt se sélectionne (la frappe suivante le
-                // remplacera) — SAUF le littéral de couleur (la
-                // leçon de la référence : son sélecteur s'ouvre au
-                // DOUBLE-TAP sur le littéral, le chip y vit) et
-                // SAUF le souligné d'un diagnostic (B4 : le
-                // double-tap précis du stylet y ouvre la carte —
-                // la pastille sert le doigt, ce chemin sert la
-                // précision)
-                requestFocus();
-                int offset = caretViewport.offsetNearest(event.getX(), event.getY());
-                if (!openColorPickerAtTap(offset)
-                        && !openDiagnosticAtTap(offset)) {
-                    selectWordAt(event.getX(), event.getY());
-                }
-                clearComposing();
-            } else {
-                requestFocus();
-                // LA PASTILLE D'ABORD (B4) : le
-                // doigt masque le texte — le tap sur un mot diagnostiqué
-                // pose une pastille au-dessus du mot, le tap sur la
-                // pastille ouvre la carte. L'OUVERTURE DIRECTE vit au
-                // DOUBLE-TAP sur le souligné (le stylet y garde son
-                // chemin précis), la pastille sert le doigt — elle
-                // COMPLÈTE le tap direct, elle ne le remplace pas
-                int offset = caretViewport.offsetNearest(event.getX(), event.getY());
-                if (tapDiagnosticBadge(event.getX(), event.getY())) {
-                    // la pastille a pris le geste : la carte s'ouvre
-                } else {
-                    // LE PLACEHOLDER DU PLI REPLIÉ (B5) : le tap
-                    // au-delà de la fin visible de l'en-tête d'un
-                    // pli replié ROUVRE le bloc (la leçon
-                    // de la référence — son « ... » s'y clique) ; le
-                    // curseur ne se pose pas dans la région cachée
-                    int tapLine = buffer.lineOfOffset(
-                            Math.min(offset, buffer.length()));
-                    if (folds.isFolded(tapLine)
-                            && foldBounds.foldStartsAt(tapLine)
-                            && event.getX() > foldPlaceholderLeft(tapLine)) {
-                        toggleFoldAt(tapLine);
-                    } else {
-                        placeCaretAt(event.getX(), event.getY());
-                        // le tap sur un mot diagnostiqué y pose la
-                        // pastille (elle meurt au geste qui déplace
-                        // le curseur ailleurs)
-                        offerDiagnosticBadge(offset);
-                        clearComposing();
-                        showSoftInput();
-                    }
-                }
-            }
-            touch.rememberTap(event.getX(), event.getY());
-    }
-
-    /**
-     * LE MOUVEMENT DU DOIGT : le geste vivant y suit — le corps
-     * défilé de la popup d'info, le pincement à deux doigts, le
-     * pouce de la réglette, la poignée traînée (la loupe vit),
-     * l'engagement du traîné-déposé au-delà du seuil, le dépôt qui
-     * suit le doigt (le défilement au bord s'y programme), le
-     * marqueur de gouttière au bord gauche, l'appui long qui
-     * sélectionne le mot (puis l'étend), l'engagement du
-     * défilement au-delà du seuil, le geste du fantôme (le balayage
-     * horizontal décide), et le défilement lui-même (le texte suit,
-     * la carte née du toucher s'y range) — l'ordre des verdicts est
-     * celui d'avant.
-     *
-     * @param event l'événement du mouvement
-     */
-    private void onFingerMove(MotionEvent event) {
-            if (downOnInfo) {
-                // le corps défilé suit le doigt — la trame suivante
-                // le porte
-                infoPopup.onDrag(event.getY());
-                invalidate();
-                return;
-            }
-            if (pinch.isPinching()) {
-                if (event.getPointerCount() >= 2) {
-                    pinchMove(event);
-                }
-                return;
-            }
-            if (touch.isMapDragging()) {
-                // le doigt tient le POUCE de la réglette : la fenêtre
-                // suit le VOYAGE du doigt (la poignée ne saute jamais
-                // au doigt — elle garde sa prise), cran à cran
-                float trackH = minimap.trackHeight(getHeight());
-                float thumbH = minimap.thumbHeight();
-                scrubThumbTop = Math.max(0.0f,
-                        Math.min(trackH - thumbH,
-                                scrubThumbTop + (event.getY() - scrubLastY)));
-                scrubLastY = event.getY();
-                scrollY = clampToRange(
-                        Minimap.scrollForThumb(scrubThumbTop, trackH,
-                                thumbH, maxScroll()),
-                        0.0f, maxScroll());
-                invalidate();
-                return;
-            }
-            if (touch.isHandleDragging()) {
-                dragSelectionBound(event.getX(), event.getY());
-                return;
-            }
-            if (touch.isTextArmed() && !touch.isTextDragging()
-                    && !touch.heldLongEnough()
-                    && touch.beyondSlop(event.getX(), event.getY(), touchSlop())) {
-                // le traîné s'engage : le texte de la sélection
-                // suivra le doigt jusqu'au dépôt (l'appui long qui
-                // glisse garde sa voie : l'étendue de sélection)
-                requestFocus();
-                clearComposing();
-                dismissInfoPopup();
-                touch.engageTextDrag();
-            }
-            if (touch.isTextDragging()) {
-                // le curseur de dépôt suit le doigt : le caractère
-                // le plus proche (il se dessine à la place du
-                // curseur le temps du geste) ; le doigt près du
-                // bord programme le défilement — le point de dépôt
-                // reste lisible pendant que la vue glisse
-                touch.finger(event.getX(), event.getY());
-                scheduleEdgeScroll();
-                touch.dropAt(caretViewport.offsetNearest(event.getX(), event.getY()));
-                invalidate();
-                return;
-            }
-            if (!touch.isDragging() && touch.heldLongEnough()
-                    && touch.startX() < dp(24)
-                    && Math.abs(event.getX() - touch.startX()) <= touchSlop()
-                    && Math.abs(event.getY() - touch.startY()) <= touchSlop()) {
-                // l'appui long IMMOBILE de la colonne des marqueurs :
-                // le point d'arrêt se pose (la ligne en pose le
-                // retire) — le geste du débogueur, le tap simple
-                // reste au pli
-                int line = lineOfVisibleIndex(
-                        (int) ((event.getY() - getPaddingTop() + scrollY) / lineHeight));
-                toggleBreakpoint(line);
-                clearComposing();
-                touch.forgetTap();
-                return;
-            }
-            if (!touch.isDragging() && touch.heldLongEnough()
-                    && touch.beyondSlop(event.getX(), event.getY(), touchSlop())) {
-                // l'appui long qui glisse : la sélection s'étend au
-                // doigt — le mot sous l'appui sème la sélection
-                // s'il n'y en a pas, la borne la plus proche du
-                // doigt suit ensuite (le défilement n'y a pas
-                // droit non plus)
-                requestFocus();
-                clearComposing();
-                if (!hasSelection()) {
-                    selectWordAt(touch.startX(), touch.startY());
-                }
-                dismissInfoPopup();
-                engageSelectionDrag(event.getX(), event.getY());
-                dragSelectionBound(event.getX(), event.getY());
-                return;
-            }
-            if (!touch.isDragging()
-                    && touch.beyondSlop(event.getX(), event.getY(), touchSlop())) {
-                touch.engageScroll();
-            }
-            // LE GESTE DU FANTÔME (B4) : le balayage HORIZONTAL décide
-            // de la proposition — ample à droite : TOUT se pose ; court
-            // à droite : LE MOT suivant se pose (le reste demeure) ; à
-            // gauche : la proposition se REJETE. Le geste se consomme
-            // (le défilement n'y a pas droit) et ne se joue qu'UNE fois
-            // par contact.
-            if (ghost.isShown() && !ghostGesturePlayed
-                    && !touch.isHandleDragging() && !touch.isTextDragging()
-                    && Math.abs(event.getX() - touch.startX())
-                            > 2 * touchSlop()
-                    && Math.abs(event.getX() - touch.startX())
-                            > 2 * Math.abs(event.getY() - touch.startY())) {
-                float dx = event.getX() - touch.startX();
-                if (dx > dp(96)) {
-                    acceptGhostText();
-                } else if (dx > 0) {
-                    acceptGhostWord();
-                } else {
-                    rejectGhostText();
-                }
-                ghostGesturePlayed = true;
-                touch.settle();
-                touch.forgetTap();
-                return;
-            }
-            if (touch.isDragging()) {
-                // le défilement à DEUX axes : le texte suit le
-                // doigt en hauteur et en largeur (la ligne longue
-                // s'y révèle — le pincement l'a agrandie, le
-                // geste plat la parcourt)
-                scrollY = clampToRange(scrollY - (event.getY() - touch.startY()),
-                        0.0f, maxScroll());
-                scrollX = clampToRange(scrollX - (event.getX() - touch.startX()),
-                        0.0f, maxScrollX());
-                // LE DÉFILEMENT RANGE LA CARTE NÉE DU TOUCHER
-                // (§9) : le corps qui glisse emporte la carte du
-                // tap — la carte née de la FRAPPE y survit (elle
-                // se re-filtrera au repos), la carte du tap y
-                // meurt (son ancre a bougé sous le doigt)
-                if (completionOrigin == COMPLETION_ORIGIN_TAP
-                        && completionCard.isShown()) {
-                    completionCard.set(List.of(), "");
-                    suggestionWordStart = -1;
-                }
-                touch.slideTo(event.getX(), event.getY());
-                // LA TRAME S'ALIGNÉ AU VSYNC : le
-                // déplacement se coalesce à la prochaine trame
-                // d'animation — plusieurs ACTION_MOVE ne paient
-                // plus chacune leur trame (la leçon de la
-                // référence : postInvalidateOnAnimation au drag)
-                postInvalidateOnAnimation();
-            }
-    }
-
-    /**
      * LA DESCENTE DU DOIGT SUR L'ÉDITEUR : le geste naît PROPRE (le
      * fantôme reçoit son verdict neuf), la réglette de structure et
      * la barre de la minimap prennent leur geste (le pouce tient la
@@ -5800,150 +5037,6 @@ public final class EditorView extends View {
      *
      * @param event l'événement de la descente
      */
-    /**
-     * LA GLISSADE D'INERTIE NAÎT : le balayage assez
-     * rapide part en fling — {@link OverScroller} porte la physique,
-     * la boucle {@link #computeScroll()} reboucle chaque trame au
-     * vsync ({@code postInvalidateOnAnimation} — la leçon de la
-     * référence : la glissade y vit « comme un doigt de plus »). La
-     * glissade ne part QUE vers une borne ouverte (un fling contre
-     * un mur meurt né).
-     */
-    private void launchGlide() {
-        if (velocity == null) {
-            return;
-        }
-        velocity.computeCurrentVelocity(1000);
-        float vx = velocity.getXVelocity();
-        float vy = velocity.getYVelocity();
-        int minFling = android.view.ViewConfiguration
-                .get(getContext()).getScaledMinimumFlingVelocity();
-        if (Math.abs(vx) < minFling && Math.abs(vy) < minFling) {
-            return;
-        }
-        float maxY = maxScroll();
-        float maxX = maxScrollX();
-        boolean goesY = vy < 0.0f && scrollY < maxY
-                || vy > 0.0f && scrollY > 0.0f;
-        boolean goesX = vx < 0.0f && scrollX < maxX
-                || vx > 0.0f && scrollX > 0.0f;
-        if (!goesY && !goesX) {
-            return;
-        }
-        glide.fling((int) scrollX, (int) scrollY,
-                (int) -vx, (int) -vy,
-                0, (int) Math.ceil(maxX),
-                0, (int) Math.ceil(maxY));
-        gliding = true;
-        postInvalidateOnAnimation();
-    }
-
-    /**
-     * LA BOUCLE DE LA GLISSADE : chaque trame y lit
-     * la position de la physique, la borne y calle, la trame
-     * suivante s'y réclame — la glissade finie (ou collée à sa
-     * borne), le drapeau se rend. La carte née du TAP suit le sort
-     * du drag : son ancre glisse, elle meurt pareil.
-     */
-    @Override
-    public void computeScroll() {
-        if (!gliding) {
-            return;
-        }
-        if (!glide.computeScrollOffset()) {
-            gliding = false;
-            return;
-        }
-        float y = clampToRange(glide.getCurrY(), 0.0f, maxScroll());
-        float x = clampToRange(glide.getCurrX(), 0.0f, maxScrollX());
-        if (y == scrollY && x == scrollX) {
-            // collé à sa borne : la course ne sert plus rien
-            glide.abortAnimation();
-            gliding = false;
-            return;
-        }
-        scrollY = y;
-        scrollX = x;
-        if (completionOrigin == COMPLETION_ORIGIN_TAP
-                && completionCard.isShown()) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-        }
-        postInvalidateOnAnimation();
-    }
-
-    private void onFingerDown(MotionEvent event) {
-            touch.begin(event.getX(), event.getY());
-            pinch.reset();
-            // le geste du fantôme renaît : chaque contact porte SON
-            // verdict (le balayage horizontal ne se joue qu'une fois)
-            ghostGesturePlayed = false;
-            // LA MINIMAP ET SA BARRE D'ANNULER/RÉTABLIR prennent
-            // leur geste au DOWN : la barre COIFFE la région (les
-            // pastilles y jouent au tap), la carte du document
-            // LA RÉGLETTE DE STRUCTURE : SEUL LE POUCE prend le doigt
-            // (l'approche de l'éditeur de référence : le texte au bord
-            // du rail garde ses taps — la bande ne dévore plus le bord
-            // droit du texte, le défaut du terrain). La BARRE des
-            // pastilles tient SA zone (la barre d'outils ne devient pas
-            // une sélection), le doigt sur la POIGNÉE tient la
-            // réglette : le glissé suivra, la fenêtre avec lui
-            if (minimapEnabled
-                    && event.getX() > getWidth() - minimap.width()
-                    && event.getY() < minimap.barHeight()) {
-                return;
-            }
-            if (minimapEnabled
-                    && minimap.inThumbZone(event.getX(), event.getY(),
-                            getWidth(), getHeight(), scrollY, maxScroll())) {
-                touch.holdsMap();
-                scrubDragging = true;
-                scrubLastY = event.getY();
-                scrubThumbTop = Minimap.thumbTopFor(
-                        minimap.trackHeight(getHeight()),
-                        minimap.thumbHeight(), scrollY, maxScroll());
-                return;
-            }
-            // un nouvel appui masque la popup d'info (l'appui long
-            // pourra en rouvrir une sur le mot touché) et range les
-            // cartes de diagnostic et d'ampoule — les cartes ancrées
-            // au caret (usages, sélecteur de couleur) se rangent
-            // pareillement : le doigt qui reprend le texte ne doit
-            // jamais tomber sur une carte flottante d'avant.
-            // LE CORPS DÉFILÉ prend son doigt D'ABORD : la popup
-            // de documentation vit sous le doigt (le défaut du
-            // rapport : le corps qui dépassait se coupait, le
-            // défilement y remplace la coupe) — l'appui SUR la
-            // popup arme son défilement, le relâchement sans
-            // traînée la range (la façon d'avant demeure)
-            if (infoPopup.onDown(event.getX(), event.getY())) {
-                downOnInfo = true;
-                return;
-            }
-            // LA FAMILLE FLOTTANTE SE RANGE (D-P4) : le doigt qui
-            // reprend le texte ne doit jamais tomber sur une carte
-            // flottante d'avant — l'info, le diagnostic, les
-            // actions rapides, les usages, le sélecteur ; le
-            // gestionnaire les range d'un trait (les barres à
-            // champ demeurent : leur rangement leur appartient)
-            boolean floatingWasShown = popups.anyFloatingShown();
-            popups.dismissFloating();
-            if (floatingWasShown) {
-                invalidate();
-            }
-            // une sélection vivante se saisit d'abord par ses
-            // poignées (le défilement n'y a pas droit)
-            grabSelectionHandle(event.getX(), event.getY());
-            // le traîné-déposé : un appui dans le TEXTE de la
-            // sélection (pas sur une poignée) l'arme — le glissé
-            // qui suit, avant le seuil de l'appui long, déplacera
-            // le texte au doigt
-            touch.armTextDrag(!touch.isHandleDragging()
-                    && event.getX() >= getPaddingLeft()
-                    && hasSelection()
-                    && selectionStart() <= caretViewport.offsetNearest(event.getX(), event.getY())
-                    && caretViewport.offsetNearest(event.getX(), event.getY()) <= selectionEnd());
-    }
 
     /**
      * Les événements d'accessibilité par défaut gardent leurs
@@ -5971,157 +5064,6 @@ public final class EditorView extends View {
         return new EditorInputConnection(this, inputContract);
     }
 
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            // LA GLISSADE D'INERTIE MEURT AU CONTACT NEUF : le doigt qui se pose reprend le défilement à sa
-            // main — le pistage de vitesse naît propre
-            glide.abortAnimation();
-            gliding = false;
-            if (velocity != null) {
-                velocity.recycle();
-            }
-            velocity = android.view.VelocityTracker.obtain();
-            velocity.addMovement(event);
-            if (cardTouchAtDown(event)) {
-                return true;
-            }
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_MOVE
-                && velocity != null) {
-            velocity.addMovement(event);
-        }
-        if (event.getActionMasked() == MotionEvent.ACTION_UP
-                && velocity != null) {
-            velocity.addMovement(event);
-        }
-        if (downOnCard) {
-            routeCardGesture(event);
-            return true;
-        }
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                onFingerDown(event);
-                break;
-            case MotionEvent.ACTION_POINTER_DOWN:
-                // le second doigt se pose : le pincement s'engage (les
-                // gestes en cours se rangent — la poignée se lâche, la
-                // sélection reste posée)
-                if (event.getPointerCount() >= 2) {
-                    engagePinch(event);
-                }
-                break;
-            case MotionEvent.ACTION_POINTER_UP:
-                // un doigt du pincement s'en va : le zoom se dénoue, le
-                // doigt qui demeure peut glisser sans sauter
-                if (pinch.isPinching()) {
-                    endPinch(event);
-                }
-                break;
-            case MotionEvent.ACTION_MOVE:
-                onFingerMove(event);
-                break;
-            case MotionEvent.ACTION_UP:
-                onFingerUp(event);
-                if (velocity != null) {
-                    velocity.recycle();
-                    velocity = null;
-                }
-                break;
-            case MotionEvent.ACTION_CANCEL:
-                // le système reprend le geste (la navigation par geste,
-                // une vue parente) : les traînements se rangent comme
-                // au lâcher — sinon la loupe resterait posée à jamais
-                // et la barre de sélection ne naîtrait jamais (l'état
-                // de poignée tenue tuerait les deux) ; le pincement
-                // s'y range pareillement ; la glissade d'inertie
-                // aussi
-                glide.abortAnimation();
-                gliding = false;
-                if (velocity != null) {
-                    velocity.recycle();
-                    velocity = null;
-                }
-                pinch.reset();
-                downOnInfo = false;
-                if (touch.isHandleDragging() || touch.isTextDragging()
-                        || touch.isDragging()) {
-                    edgeScroller.cancel();
-                    touch.settle();
-                    touch.forgetTap();
-                    invalidate();
-                }
-                break;
-            default:
-                break;
-        }
-        return true;
-    }
-
-    /**
-     * La traîne du doigt sur la carte DÉFILE la première liste vivante
-     * (le retour du terrain : « même celui avec Scroll je ne peux
-     * scroller ») : une seule carte flottante vit à la fois (l'exclusion
-     * mutuelle du gestionnaire), la complétion y vit seule aussi — la
-     * carte vivante prend la traîne, les autres y dorment.
-     *
-     * @param dy le delta du doigt depuis la trame d'avant (px, positif
-     *           vers le bas)
-     * @return vrai quand une fenêtre de rangées a bougé
-     */
-    private boolean cardListScrolled(float dy) {
-        boolean moved = false;
-        if (usageCard != null && usageCard.isShown()) {
-            moved |= usageCard.dragRows(dy);
-        }
-        if (targetCard != null && targetCard.isShown()) {
-            moved |= targetCard.dragRows(dy);
-        }
-        if (problemsCard != null && problemsCard.isShown()) {
-            moved |= problemsCard.dragRows(dy);
-        }
-        if (structureCard != null && structureCard.isShown()) {
-            moved |= structureCard.dragRows(dy);
-        }
-        if (importBubbleCard != null && importBubbleCard.isShown()) {
-            moved |= importBubbleCard.dragRows(dy);
-        }
-        if (previewCard != null && previewCard.isShown()) {
-            moved |= previewCard.dragRows(dy);
-        }
-        if (gotoCard != null && gotoCard.isShown()) {
-            moved |= gotoCard.dragRows(dy);
-        }
-        if (recentCard != null && recentCard.isShown()) {
-            moved |= recentCard.dragRows(dy);
-        }
-        if (renamePreviewCard != null && renamePreviewCard.isShown()) {
-            moved |= renamePreviewCard.dragRows(dy);
-        }
-        if (surroundCard != null && surroundCard.isShown()) {
-            moved |= surroundCard.dragRows(dy);
-        }
-        if (snippetCard != null && snippetCard.isShown()) {
-            moved |= snippetCard.dragRows(dy);
-        }
-        if (clipboardCard != null && clipboardCard.isShown()) {
-            moved |= clipboardCard.dragRows(dy);
-        }
-        if (completionCard != null && completionCard.isShown()) {
-            moved |= completionCard.dragRows(dy);
-        }
-        if (diagnosticCard != null && diagnosticCard.isShown()) {
-            moved |= diagnosticCard.dragRows(dy);
-        }
-        // LE DÉBORDEMENT défile pareillement (le terrain du terrain :
-        // « corrigé aussi le poppup débordement Scroll… ») — la traîne y
-        // suit le doigt pixel par pixel
-        if (overflowCard != null && overflowCard.isShown()) {
-            moved |= overflowCard.dragRows(dy);
-        }
-        return moved;
-    }
-
     /**
      * Le centre d'une poignée de sélection : sous la borne (le cercle
      * du bas de ligne), au-dessus si la ligne touche le bas de la vue
@@ -6139,89 +5081,7 @@ public final class EditorView extends View {
         return new float[] {x, y};
     }
 
-    /**
-     * La poignée sous le doigt se saisit : la borne la plus proche
-     * devient la borne traînée, l'autre se fixe. Une cible de
-     * 24 dp de rayon (48 dp de diamètre — la consigne d'ergonomie).
-     */
-    private void grabSelectionHandle(float x, float y) {
-        if (!hasSelection()) {
-            return;
-        }
-        float[] start = handleCenter(selectionStart());
-        float[] end = handleCenter(selectionEnd());
-        float toStart = distanceTo(x, y, start[0], start[1]);
-        float toEnd = distanceTo(x, y, end[0], end[1]);
-        float radius = dp(24);
-        if (Math.min(toStart, toEnd) > radius) {
-            return;
-        }
-        requestFocus();
-        clearComposing();
-        touch.holdsHandle(toStart <= toEnd ? 1 : 2,
-                toStart <= toEnd ? selectionEnd() : selectionStart(), y);
-    }
-
-    /**
-     * L'engagement du traînement sans poignée saisie (l'appui long
-     * qui glisse) : la borne la plus proche du doigt devient la borne
-     * traînée.
-     */
-    private void engageSelectionDrag(float x, float y) {
-        float[] start = handleCenter(selectionStart());
-        float[] end = handleCenter(selectionEnd());
-        int bound = distanceTo(x, y, start[0], start[1])
-                <= distanceTo(x, y, end[0], end[1]) ? 1 : 2;
-        touch.holdsHandle(bound, bound == 1 ? selectionEnd() : selectionStart(), y);
-    }
-
-    /**
-     * La borne traînée suit le doigt : l'offset sous le doigt borne
-     * la sélection côté traîné, la borne fixe la garde de l'autre
-     * côté — la sélection ne s'inverse pas en cours de traînement.
-     * Le doigt près des bords fait défiler (une ligne par événement).
-     */
-    private void dragSelectionBound(float x, float y) {
-        autoScrollNearEdges(x, y);
-        touch.finger(x, y);
-        int offset = caretViewport.offsetNearest(x, y);
-        if (touch.draggedBound() == 1) {
-            selection.setCaret(Math.min(offset, touch.fixedBound()));
-            selection.setAnchor(touch.fixedBound());
-        } else {
-            selection.setCaret(Math.max(offset, touch.fixedBound()));
-            selection.setAnchor(touch.fixedBound());
-        }
-        invalidate();
-    }
-
-    /**
-     * Le défilement de suivi : le doigt dans la bande du haut ou du
-     * bas fait défiler d'une ligne (la saisie suit alors le texte
-     * révélé).
-     */
-    private void autoScrollNearEdges(float x, float y) {
-        float band = dp(24);
-        float top = getPaddingTop();
-        float bottom = getHeight() - getPaddingBottom();
-        float left = getPaddingLeft();
-        float right = getWidth() - getPaddingRight();
-        if (y < top + band) {
-            scrollY = clampToRange(scrollY - lineHeight, 0.0f, maxScroll());
-        } else if (y > bottom - band) {
-            scrollY = clampToRange(scrollY + lineHeight, 0.0f, maxScroll());
-        }
-        // le traîné de la borne vers le bord latéral fait défiler
-        // horizontalement (la colonne atteinte s'y révèle) — la
-        // sélection suit le texte révélé
-        if (x < left + band) {
-            scrollX = clampToRange(scrollX - charWidth * 2.0f, 0.0f, maxScrollX());
-        } else if (x > right - band) {
-            scrollX = clampToRange(scrollX + charWidth * 2.0f, 0.0f, maxScrollX());
-        }
-    }
-
-    private static float distanceTo(float x, float y, float toX, float toY) {
+    static float distanceTo(float x, float y, float toX, float toY) {
         float dx = x - toX;
         float dy = y - toY;
         return (float) Math.sqrt(dx * dx + dy * dy);
@@ -6758,7 +5618,7 @@ public final class EditorView extends View {
      * @param line la ligne touchée
      * @return vrai quand un marqueur a pris le geste
      */
-    private boolean handleGutterMarkerTap(int line) {
+    boolean handleGutterMarkerTap(int line) {
         if (line < 0 || line >= buffer.getLineCount()) {
             return false;
         }
@@ -6874,7 +5734,7 @@ public final class EditorView extends View {
      * @param offset le tap le plus proche du doigt
      * @return vrai quand un souligné a pris le geste
      */
-    private boolean openDiagnosticAtTap(int offset) {
+    boolean openDiagnosticAtTap(int offset) {
         int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
         int column = Math.min(offset, buffer.length()) - buffer.getLineStart(line);
         // LES DIAGNOSTICS DU SERVEUR D'ABORD (leur plage exacte — la
@@ -7152,7 +6012,7 @@ public final class EditorView extends View {
      * @param line l'indice de la ligne d'en-tête
      * @return l'abscisse où le placeholder commence
      */
-    private float foldPlaceholderLeft(int line) {
+    float foldPlaceholderLeft(int line) {
         String head = buffer.getText(buffer.getLineStart(line),
                 buffer.getLineEnd(line));
         // LA BORNE TACTILE SUIT LE PLACEHOLDER (coordonnées de la vue —
@@ -8445,7 +7305,7 @@ public final class EditorView extends View {
      * @param offset le tap le plus proche du doigt
      * @return vrai quand un littéral a pris le geste
      */
-    private boolean openColorPickerAtTap(int offset) {
+    boolean openColorPickerAtTap(int offset) {
         int caret = Math.min(offset, buffer.length());
         int line = buffer.lineOfOffset(caret);
         int lineStart = buffer.getLineStart(line);
@@ -9119,7 +7979,7 @@ public final class EditorView extends View {
      * fenêtre visible pendant que la vue glisse (le dépôt hors
      * fenêtre suivrait sinon).
      */
-    private void scheduleEdgeScroll() {
+    void scheduleEdgeScroll() {
         edgeScroller.scheduleNearEdges(dp(48));
     }
 
@@ -9159,7 +8019,7 @@ public final class EditorView extends View {
         loupeLineRevision = buffer.getRevision();
     }
 
-    private void placeCaretAt(float x, float y) {
+    void placeCaretAt(float x, float y) {
         int offset = caretViewport.offsetNearest(x, y);
         // LE VERDICT DU TAP SE PREND AVANT LA POSE (la migration événementielle —
         // P0-4 : le mouvement du curseur est UN ÉVÉNEMENT qui
@@ -9201,7 +8061,7 @@ public final class EditorView extends View {
      * @param drop le décalage de dépôt, caractère le plus proche du
      *             doigt au lâcher
      */
-    private void dropTextAtSelection(int drop) {
+    void dropTextAtSelection(int drop) {
         int start = selectionStart();
         int end = selectionEnd();
         String moved = buffer.getText(start, end);
@@ -9228,7 +8088,7 @@ public final class EditorView extends View {
      * Sélectionne le mot sous le doigt : les bornes du mot se lisent
      * dans la fenêtre de la ligne (jamais le document pour un mot).
      */
-    private void selectWordAt(float x, float y) {
+    void selectWordAt(float x, float y) {
         int offset = caretViewport.offsetNearest(x, y);
         int line = buffer.lineOfOffset(Math.min(offset, buffer.length()));
         int lineStart = buffer.getLineStart(line);
@@ -9475,7 +8335,7 @@ public final class EditorView extends View {
      * document moins la vue (la colonne visible s'y arrête, la
      * ligne courte n'y défile jamais — le plancher reste zéro).
      */
-    private float maxScrollX() {
+    float maxScrollX() {
         // NUL au soft wrap : les lignes coupent à la largeur, rien ne
         // dépasse (le défilement horizontal s'y éteint)
         if (softWrap) {
@@ -9486,7 +8346,7 @@ public final class EditorView extends View {
     }
 
     /** Seuil de déplacement avant qu'un contact devienne un défilement. */
-    private float touchSlop() {
+    float touchSlop() {
         return dp(8);
     }
 
@@ -9645,7 +8505,7 @@ public final class EditorView extends View {
         invalidate();
     }
 
-    private void showSoftInput() {
+    void showSoftInput() {
         InputMethodManager manager =
                 (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (manager != null) {
