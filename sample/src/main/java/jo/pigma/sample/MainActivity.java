@@ -1275,6 +1275,15 @@ public final class MainActivity extends Activity {
                         Toast.LENGTH_SHORT).show();
                 break;
             case CONNECTED:
+                // LA NOTIFICATION PÉRIMÉE (la course du plein du bac à
+                // sable : le CONNECTED d'une liaison morte, en file
+                // AVANT le débranchement, se vide APRÈS lui) ne
+                // re-marque pas « vivante » une liaison débranchée —
+                // l'état COURANT de la façade tranche, pas la file de
+                // l'écran (StaleConnectionIT l'épingle)
+                if (!lsp.isConnected()) {
+                    break;
+                }
                 Toast.makeText(this, "serveur connecté ✔",
                         Toast.LENGTH_SHORT).show();
                 // les deux boutons de serveur suivent l'état réel de
