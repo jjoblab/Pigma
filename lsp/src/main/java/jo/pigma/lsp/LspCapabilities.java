@@ -6,6 +6,9 @@ import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.SemanticTokensLegend;
 import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Ce que le serveur déclare savoir à l'initialisation : une fonction
  * par fournisseur (le survol, la complétion, la définition, le
@@ -36,6 +39,13 @@ import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
  * @param inlayHint         les indices posés dans le texte
  * @param semanticTokens    les jetons sémantiques (la coloration du
  *                          serveur)
+ * @param completionTriggers les caractères déclencheurs de complétion
+ *                          annoncés par le serveur (l'ordre y est
+ *                          préservé — le protocole parle, l'éditeur
+ *                          écoute : la carte s'ouvre sur CE que le
+ *                          serveur sait compléter, plus une liste en
+ *                          dur qui ignore sa déclaration ; vide quand
+ *                          le serveur n'en annonce aucun)
  */
 public record LspCapabilities(boolean hover, boolean completion,
         boolean completionResolve, boolean signatureHelp,
@@ -43,12 +53,14 @@ public record LspCapabilities(boolean hover, boolean completion,
         boolean codeAction, boolean documentHighlight, boolean formatting,
         boolean documentSymbol, boolean workspaceSymbol, boolean foldingRange,
         boolean inlayHint, boolean semanticTokens, boolean declaration,
-        boolean implementation, boolean typeDefinition) {
+        boolean implementation, boolean typeDefinition,
+        List<String> completionTriggers) {
 
     /** Le serveur qui n'a rien déclaré (la liaison sans initialisation). */
     public static final LspCapabilities NONE = new LspCapabilities(
             false, false, false, false, false, false, false, false, false, false,
-            false, false, false, false, false, false, false, false, false);
+            false, false, false, false, false, false, false, false, false,
+            List.of());
 
     /**
      * Les capacités de la réponse d'initialisation : chaque
@@ -99,7 +111,32 @@ public record LspCapabilities(boolean hover, boolean completion,
                 capabilities.getSemanticTokensProvider() != null,
                 declared(capabilities.getDeclarationProvider()),
                 declared(capabilities.getImplementationProvider()),
-                declared(capabilities.getTypeDefinitionProvider()));
+                declared(capabilities.getTypeDefinitionProvider()),
+                triggersAnnonces(capabilities));
+    }
+
+    /**
+     * Les caractères déclencheurs annoncés par le serveur : ceux de
+     * la complétion, DÉDUPLIQUÉS en gardant l'ordre d'annonce (le
+     * premier gagne — l'ordre du serveur est une intention). La
+     * liste vide vaut pour « le serveur n'a rien dit » : l'éditeur
+     * retombe alors sur ses déclencheurs de repli.
+     *
+     * @param capabilities les capacités du protocole
+     * @return les déclencheurs annoncés, jamais null
+     */
+    private static List<String> triggersAnnonces(ServerCapabilities capabilities) {
+        if (capabilities.getCompletionProvider() == null
+                || capabilities.getCompletionProvider().getTriggerCharacters() == null) {
+            return List.of();
+        }
+        List<String> annonces = new ArrayList<>();
+        for (String caractere : capabilities.getCompletionProvider().getTriggerCharacters()) {
+            if (caractere != null && !caractere.isEmpty() && !annonces.contains(caractere)) {
+                annonces.add(caractere);
+            }
+        }
+        return List.copyOf(annonces);
     }
 
     /**
