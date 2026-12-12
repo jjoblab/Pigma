@@ -7134,35 +7134,18 @@ public final class EditorView extends View {
         if (line == caretLine && !quickActions.isEmpty()) {
             return Gutter.MARKER_LIGHTBULB;
         }
-        boolean error = false;
-        boolean warning = false;
-        boolean info = false;
-        if (diagnostics != null && analysisRevision == buffer.getRevision()) {
-            for (DiagnosticsDocument.Diagnostic diagnostic
-                    : diagnostics.betweenLines(line, line)) {
-                if (diagnostic.start() >= buffer.getLineStart(line)
-                        && diagnostic.start() < buffer.getLineEnd(line)) {
-                    error = true;
-                }
-            }
-        }
-        if (diagnosticProvider != null) {
-            for (DiagnosticCard.Entry hosted
-                    : diagnosticsOfLine(line)) {
-                if (hosted.severity() == DiagnosticCard.SEVERITY_ERROR) {
-                    error = true;
-                } else if (hosted.severity()
-                        == DiagnosticCard.SEVERITY_WARNING) {
-                    warning = true;
-                } else {
-                    info = true;
-                }
-            }
-        }
-        if (error) {
+        // LA SÉVÉRITÉ SANS LA CARTE (le terrain du 2026-12-12 : « plusieurs
+        // diagnostics publiés, l'application bugue ») : le marqueur ne paie
+        // plus la pile complète à chaque trame — les correctifs du serveur
+        // ne se demandent JAMAIS ici (la tempête des requêtes y tenait
+        // l'atelier : chaque trame redemandait codeActions, la réponse
+        // invalidait, la trame suivante redemandait) ; les sévérités se
+        // lisent là où elles vivent déjà (l'hôte, le serveur, l'analyse)
+        int severity = diagnosticController.markerSeverityAt(line);
+        if (severity == 1) {
             return Gutter.MARKER_ERROR;
         }
-        if (warning) {
+        if (severity == 2) {
             return Gutter.MARKER_WARNING;
         }
         if (lineCarriesPreview(line)) {
@@ -7171,7 +7154,7 @@ public final class EditorView extends View {
         if (lineCarriesTest(line)) {
             return Gutter.MARKER_RUN;
         }
-        if (info) {
+        if (severity == 3) {
             return Gutter.MARKER_INFO;
         }
         return 0;
@@ -8502,6 +8485,11 @@ public final class EditorView extends View {
         @Override
         public AssistantProvider assistantProvider() {
             return assistantProvider;
+        }
+
+        @Override
+        public List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics() {
+            return serverDiagnostics;
         }
 
         @Override
@@ -10886,7 +10874,13 @@ public final class EditorView extends View {
     public void setServerDiagnostics(
             List<jo.pigma.lsp.LspDiagnostic> fresh) {
         serverDiagnostics = fresh == null ? List.of() : List.copyOf(fresh);
-        invalidate();
+        // postInvalidate : la publication arrive sur LE FIL DU LECTEUR du
+        // protocole — View.invalidate() y est interdit (le crash du
+        // terrain : « plusieurs diagnostics publiés, l'application
+        // bugue », le fil de lecture tuait l'app à chaque publication) ;
+        // postInvalidate est LA voie fil-sûre, le champ volatile porte
+        // la liste à la trame suivante
+        postInvalidate();
     }
 
 

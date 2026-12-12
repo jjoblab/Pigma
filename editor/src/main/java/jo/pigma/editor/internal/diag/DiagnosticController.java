@@ -13,6 +13,7 @@ import jo.pigma.editor.popups.DiagnosticCard;
 import jo.pigma.editor.popups.PopupStrings;
 import jo.pigma.editor.popups.QuickActionCard;
 import jo.pigma.editor.popups.UsageCard;
+import jo.pigma.lsp.LspDiagnostic;
 
 /**
  * LE CONTRÔLEUR DES DIAGNOSTICS : la fusion des avis d'une ligne
@@ -39,6 +40,74 @@ public final class DiagnosticController {
      */
     public DiagnosticController(Host host) {
         this.host = host;
+    }
+
+    /**
+     * La SÉVÉRITÉ du marqueur d'une ligne (le glyphe de la gouttière) :
+     * la pire y vit — l'erreur domine l'avertissement, l'information
+     * la dernière. LE MARQUEUR NE PAIE JAMAIS LA CARTE : aucune
+     * question ne part (le terrain du 2026-12-12 — « plusieurs
+     * diagnostics publiés, l'application bugue » : le marqueur
+     * appelait la pile COMPLÈTE à CHAQUE TRAME pour chaque ligne
+     * visible, les correctifs du serveur s'y demandaient en boucle —
+     * la réponse invalidait, la trame redemandait, la tempête tenait
+     * l'atelier). Les sévérités se lisent là où elles vivent déjà :
+     * les entrées de l'hôte, les âmes ondulées du serveur posées
+     * dans la vue, l'analyse locale.
+     *
+     * @param line l'indice de la ligne
+     * @return 0 rien, 1 l'erreur, 2 l'avertissement, 3 l'information
+     */
+    public int markerSeverityAt(int line) {
+        boolean error = false;
+        boolean warning = false;
+        boolean info = false;
+        DiagnosticProvider provider = host.diagnosticProvider();
+        if (provider != null) {
+            List<DiagnosticCard.Entry> hosted = provider.diagnosticsAt(line);
+            if (hosted != null) {
+                for (DiagnosticCard.Entry entry : hosted) {
+                    if (entry.severity() == DiagnosticCard.SEVERITY_ERROR) {
+                        error = true;
+                    } else if (entry.severity()
+                            == DiagnosticCard.SEVERITY_WARNING) {
+                        warning = true;
+                    } else {
+                        info = true;
+                    }
+                }
+            }
+        }
+        List<LspDiagnostic> served = host.serverDiagnostics();
+        if (served != null) {
+            for (LspDiagnostic diagnostic : served) {
+                if (diagnostic.range() != null
+                        && diagnostic.range().start() != null
+                        && diagnostic.range().start().line() == line) {
+                    if (diagnostic.severity() == 1) {
+                        error = true;
+                    } else if (diagnostic.severity() == 2) {
+                        warning = true;
+                    } else {
+                        info = true;
+                    }
+                }
+            }
+        }
+        DiagnosticsDocument diagnostics = host.diagnostics();
+        TextBuffer buffer = host.buffer();
+        if (diagnostics != null
+                && host.analysisRevision() == buffer.getRevision()) {
+            int lineStart = buffer.getLineStart(line);
+            int lineEnd = buffer.getLineEnd(line);
+            for (DiagnosticsDocument.Diagnostic local
+                    : diagnostics.betweenLines(line, line)) {
+                if (local.start() >= lineStart && local.start() < lineEnd) {
+                    error = true;
+                }
+            }
+        }
+        return error ? 1 : warning ? 2 : info ? 3 : 0;
     }
 
     /**
@@ -249,6 +318,9 @@ public final class DiagnosticController {
 
         /** Le fournisseur de l'assistant (null : aucun). */
         AssistantProvider assistantProvider();
+
+        /** Les diagnostics du serveur posés dans la vue (jamais null). */
+        List<LspDiagnostic> serverDiagnostics();
 
         /** Les chaînes localisées des popups. */
         PopupStrings popupStrings();

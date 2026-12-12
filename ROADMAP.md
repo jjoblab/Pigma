@@ -138,6 +138,17 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 — chantier 151 fermé : LES DIAGNOSTICS NE TUENT PLUS
+  L'ATELIER (le terrain de JoIDE : « plusieurs diagnostics publiés,
+  l'application bugue, même quand j'appuie sur delete ») : LA
+  PUBLICATION est fil-sûre (`setServerDiagnostics` → `postInvalidate`
+  — le fil du lecteur n'appelle plus jamais `View.invalidate()`), et
+  LE MARQUEUR DE GOUTTIÈRE ne paie plus la carte à la trame
+  (`DiagnosticController.markerSeverityAt` : la sévérité se lit dans
+  les entrées de l'hôte, les âmes ondulées du serveur et l'analyse
+  locale, SANS question — la tempête des codeActions par trame — deux
+  lignes à diagnostics visibles suffisaient à geler l'atelier — est
+  morte ; les marqueurs voient AUSSI les diagnostics du serveur).
 - 2026-12-12 — chantier 150 fermé : L'AIDE DE SIGNATURE VIT DANS L'APPEL
   (le terrain de JoIDE : « le curseur placé après un « ( » ne montre
   rien… le popup devrait suivre les paramètres pendant la frappe ») :
