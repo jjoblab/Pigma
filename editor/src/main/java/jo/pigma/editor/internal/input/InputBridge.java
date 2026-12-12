@@ -124,7 +124,71 @@ public final class InputBridge implements EditorContract {
                 && host.completionCard().onEnter()) {
             return;
         }
+        if (applyDifferential(start, end, text)) {
+            return;
+        }
         host.applyEdit(start, end, text);
+    }
+
+    /**
+     * LA MISE À JOUR DIFFÉRENTIELLE DE LA COMPOSITION (la facture
+     * IME de la référence) : quand la connexion remplace
+     * SA propre région de composition, l'édition se réduit à son
+     * résidu — la croissance n'insère QUE le suffixe, le retrait ne
+     * supprime QUE le surplus, l'égalité ne touche à rien. Le miroir
+     * de {@code setComposingTextCompat} de sora
+     * (EditorInputConnection.java:482-496) : le remplacement complet
+     * y re-posait le texte déjà en place — chaque frappe du mot
+     * composé devenait une transaction de la LONGUEUR DU MOT (un
+     * didChange qui porte tout le mot au serveur, une unité
+     * d'annulation par lettre remplacée), la résiduelle ne porte
+     * que la frappe neuve.
+     *
+     * <p>La même réduction sert L'ANTI-DOUBLON DU COMMIT (le
+     * {@code commitTextInternal} de sora, EditorInputConnection.java
+     * :280-304) : Gboard y committe le mot ENTIÈR après l'avoir
+     * composé — le texte committé commence par la composition vivante
+     * et la dépasse : seul le suffixe se pose, le mot déjà là ne se
+     * re-pose pas (l'égalité pure ne touche à rien du tout).</p>
+     *
+     * @param start le début posé par la connexion (sa région)
+     * @param end   la fin posée par la connexion
+     * @param text  le texte posé (null : vide)
+     * @return vrai quand l'édition résiduelle s'est jouée (rien à
+     *         faire de plus), faux quand l'appelant poursuit
+     */
+    private boolean applyDifferential(int start, int end, CharSequence text) {
+        // la réduction ne vit QUE sur la région de composition exacte
+        // — la sélection remplacée (le coller du clavier) et les
+        // verdicts de l'édition intelligente gardent le remplacement
+        // complet que le protocole y promet
+        if (host.composingStart() != start || host.composingEnd() != end
+                || start < 0 || end < start || end > host.buffer().length()) {
+            return false;
+        }
+        String posed = text == null ? "" : text.toString();
+        String current = host.buffer().getText(start, end).toString();
+        if (current.equals(posed)) {
+            // l'égalité : rien ne change — AUCUNE transaction (le
+            // commit du mot composé à l'identique ne re-pose rien)
+            return true;
+        }
+        if (posed.length() > current.length()
+                && posed.startsWith(current)) {
+            // la croissance (et l'anti-doublon du commit) : SEUL le
+            // suffixe s'insère à la suite de la composition vivante
+            host.applyEdit(end, end, posed.substring(current.length()));
+            return true;
+        }
+        if (posed.length() < current.length()
+                && current.startsWith(posed)) {
+            // le retrait : SEUL le surplus se supprime à la queue de
+            // la composition (la correction du clavier qui raccourcit)
+            host.applyEdit(end - (current.length() - posed.length()), end,
+                    "");
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -193,6 +257,11 @@ public final class InputBridge implements EditorContract {
         host.armSuggestions();
     }
 
+    @Override
+    public boolean reportCursorAnchor(int mode) {
+        return host.reportCursorAnchor(mode);
+    }
+
     /** La vue hôte du pont du clavier. */
     public interface Host {
 
@@ -241,7 +310,7 @@ public final class InputBridge implements EditorContract {
         /** Applique l'édition (une unité d'annulation). */
         void applyEdit(int start, int end, CharSequence text);
 
-        /** Ouvre le batch d'annulation (chantier 162). */
+        /** Ouvre le batch d'annulation. */
         void beginBatch();
 
         /** Ferme le batch d'annulation (l'unité groupée s'engage). */
@@ -267,5 +336,13 @@ public final class InputBridge implements EditorContract {
 
         /** Arme la naissance de la complétion. */
         void armSuggestions();
+
+        /** Le clavier flottant situe le curseur : la
+         * vue y bâtit son ancre et la rend au cadre.
+         *
+         * @param mode le mode demandé (monitor, immédiat)
+         * @return vrai (la demande se sert)
+         */
+        boolean reportCursorAnchor(int mode);
     }
 }

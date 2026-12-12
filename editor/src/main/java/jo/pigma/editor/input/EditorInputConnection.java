@@ -58,7 +58,7 @@ public final class EditorInputConnection extends BaseInputConnection {
             }
         }
         editor.applyEdit(start, end, text);
-        // LA POSITION DU CLAVIER SE JOUE (chantier 162) : le protocole y
+        // LA POSITION DU CLAVIER SE JOUE : le protocole y
         // dit — positif : relative à la FIN du texte committé ; négatif ou
         // nul : relative à son DÉBUT (l'éditeur l'ignorait : le caret
         // tombait toujours en fin de texte)
@@ -123,7 +123,7 @@ public final class EditorInputConnection extends BaseInputConnection {
         editor.applyEdit(start, end, text);
         editor.setComposing(start,
                 Math.min(start + text.length(), editor.length()));
-        // LA POSITION DU CLAVIER (chantier 162) : la même règle que le
+        // LA POSITION DU CLAVIER : la même règle que le
         // commit — le caret suit la position demandée (la fin de la
         // composition reste le défaut du zéro)
         positionCaret(start, text.length(), newCursorPosition);
@@ -163,7 +163,7 @@ public final class EditorInputConnection extends BaseInputConnection {
     }
 
     /**
-     * LE BATCH D'ANNULATION (chantier 162, la facture IME de la
+     * LE BATCH D'ANNULATION (la facture IME de la
      * référence : sora y regroupe la composition en MultiAction
      * atomique — sora Content.java:696-715, UndoManager.java:267-286) :
      * la composition entière d'un clavier vaut UNE unité d'annulation.
@@ -190,7 +190,7 @@ public final class EditorInputConnection extends BaseInputConnection {
     }
 
     /**
-     * LE TEXTE EXTRAIT (chantier 162) : le mode extrait des claviers en
+     * LE TEXTE EXTRAIT : le mode extrait des claviers en
      * paysage y lit le contenu (Gboard y montre le texte autour) —
      * borné au plafond de l'IPC, jamais le document entier ne voyage
      * (la borne de liaison ne porte pas un hors normes).
@@ -393,6 +393,28 @@ public final class EditorInputConnection extends BaseInputConnection {
                 ? editor.composingEnd() : editor.caret();
         int end = Math.min(editor.length(), caret + Math.max(0, length));
         return editor.textBetween(caret, end);
+    }
+
+    /**
+     * LE CLAVIER FLOTTANT SITUE LE CURSEUR (la facture
+     * IME de la référence) : {@code requestCursorUpdates} y arrive —
+     * le clavier flottant (Gboard détaché, le zoom du curseur de
+     * Samsung) y demande la position du curseur à l'écran. Le mode
+     * dit si l'écoute vit au mouvement (monitor) ou ne veut qu'un
+     * relevé (immédiat) — la vue y bâtit son
+     * {@link android.view.inputmethod.CursorAnchorInfo} et la rend au
+     * cadre. La référence s'y contente du relevé unique
+     * (EditorInputConnection.java:617-620) — le monitor y suit AUSSI,
+     * l'ancre part à CHAQUE mouvement du curseur tant que le clavier
+     * l'écoute.
+     *
+     * @param cursorUpdateMode le mode demandé (les drapeaux de
+     *                         InputConnection : monitor, immédiat)
+     * @return vrai (la demande se sert)
+     */
+    @Override
+    public boolean requestCursorUpdates(int cursorUpdateMode) {
+        return editor.reportCursorAnchor(cursorUpdateMode);
     }
 
     /**
