@@ -138,6 +138,16 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 — chantier 156 fermé : LA CARTE DE SIGNATURE REFONDUE À LA
+  FACTURE DE CODEASSIST (le terrain de JoIDE : « refait le design du
+  popupview aide signature… identique à celui de CodeAssist ») : le
+  sélecteur « ‹ i/N › » vit AU-DESSUS (flèches à l'accent, compte
+  secondaire), l'actif à l'accent et AU GRAS (les autres à l'encre du
+  texte), LA FENÊTRE ±1 voisin au-delà de 5 paramètres (« … » atténué),
+  LE GONFLEMENT au long-appui (500 ms : la signature entière + un filet +
+  la documentation sans abréviation — le relâchement garde, le tap
+  replie, la traîne retire), les respirations de la référence (12/7 dp,
+  écart 6 dp). `SignatureCardTest` demeure verte (l'API vit).
 - 2026-12-12 — chantier 155 fermé : LA ROTATION PRÉPARE LA GÉOMÉTRIE
   (le terrain de JoIDE : « quand je mets en mode paysage, l'éditeur
   bugue ») : `onSizeChanged` recalcule les colonnes de coupe du wrap à

@@ -7,34 +7,55 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * La carte de signature, DESSINÉE DANS LA VUE : l'aide aux paramètres
- * d'un appel en cours — les SURCHARGES du serveur y vivent (le défaut
- * du rapport des popups : l'adaptation d'avant gardait la signature
- * ACTIVE seule, les autres mouraient en chemin). La signature montrée
- * se rend en TROIS PALIERS : les paramètres déjà frappés à l'encre
- * d'accent, le paramètre ACTIF à l'accent et au gras, ceux à venir en
- * atténué — la structure (nom, parenthèses, virgules) garde l'encre
- * du texte jusqu'à l'actif puis s'atténue avec la queue : la ligne
- * devient sa propre barre de progression. La documentation du
- * paramètre ACTIF se montre sous la ligne (le serveur la porte
- * souvent — le doigt qui veut lire la retrouve) ; les surcharges se
- * parcourent : le SÉLECTEUR « i sur N » à droite de la ligne, le tap
- * à gauche de la carte recule, le tap à droite avance (la carte ne
- * prend jamais le focus, le clavier reste à l'éditeur).
+ * La carte de signature, DESSINÉE DANS LA VUE, à la facture de
+ * l'éditeur de référence : l'aide aux paramètres d'un appel en cours.
+ *
+ * <p>LA LIGNE : la signature fenêtrée — le paramètre ACTIF à l'encre
+ * d'accent ET AU GRAS (les autres à l'encre du texte, la structure
+ * pareil), la fenêtre ne garde que les voisins de l'actif quand
+ * l'appel en porte plus de {@value #WINDOW_THRESHOLD} (l'élision
+ * « … » vit à l'encre atténuée) ; le SÉLECTEUR « ‹ i/N › » vit
+ * AU-DESSUS (les flèches à l'accent, le compte à l'encre secondaire)
+ * — les surcharges s'y parcourent : le tap à gauche de la carte
+ * recule, le tap à droite avance (la carte ne prend jamais le focus,
+ * le clavier reste à l'éditeur).</p>
+ *
+ * <p>L'APERÇU : le LONG-APPUI n'importe où sur la carte la GONFLE —
+ * la signature ENTIÈRE repliée à la largeur (l'encre du texte, sans
+ * fenêtre), un filet, puis la documentation du paramètre actif sans
+ * abréviation ; le tap la replie.</p>
  */
 public final class SignatureCard {
 
     /** La marge aux murs de la vue (dp). */
     private static final int MARGIN_DP = 8;
 
-    /** L'écart entre la ligne du caret et la carte (dp). */
-    private static final int GAP_DP = 2;
+    /** L'écart entre la ligne du caret et la carte (dp) — celui de la référence. */
+    private static final int GAP_DP = 6;
 
-    /** Le plafond de rangées de la documentation du paramètre actif. */
+    /** La respiration horizontale de la carte (dp) — celle de la référence. */
+    private static final int PAD_X_DP = 12;
+
+    /** La respiration verticale de la carte (dp) — celle de la référence. */
+    private static final int PAD_Y_DP = 7;
+
+    /** Le plafond de rangées de la documentation repliée. */
     private static final int DOC_MAX_ROWS = 3;
 
-    /** La respiration intérieure de la carte (dp). */
-    private static final int PAD_DP = 6;
+    /** Le plafond de rangées de la documentation GONFLÉE. */
+    private static final int PEEK_DOC_MAX_ROWS = 8;
+
+    /** Le seuil de paramètres au-delà duquel la fenêtre s'ouvre. */
+    private static final int WINDOW_THRESHOLD = 5;
+
+    /** Le rayon de la fenêtre autour du paramètre actif (± 1 voisin). */
+    private static final int WINDOW_RADIUS = 1;
+
+    /** L'écart entre le sélecteur et la ligne de signature (dp). */
+    private static final int STEPPER_GAP_DP = 3;
+
+    /** Le filet de l'aperçu gonflé (dp d'épaisseur). */
+    private static final float PEEK_SEPARATOR_DP = 1.0f;
 
     /**
      * Une surcharge : sa ligne de signature (le nom appelé, ses
@@ -63,6 +84,12 @@ public final class SignatureCard {
     /** L'index du paramètre actif (celui que la frappe remplit). */
     private int activeParameter;
 
+    /** La carte gonflée par le long-appui (la signature entière + la documentation). */
+    private boolean peek;
+
+    /** Le gonflement tenu par LE geste en cours (son relâchement le GARDE — le tap suivant replie). */
+    private boolean peekedByHold;
+
     private float poseX;
 
     private float poseY;
@@ -73,7 +100,7 @@ public final class SignatureCard {
 
     private float density = 1.0f;
 
-    /** Le style posé par l'hôte : fond translucide, encres, tailles, forme. */
+    /** Le style posé par l'hôte : fond, encres, tailles, forme. */
     private PopupStyle style = PopupStyle.defaults();
 
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -82,6 +109,7 @@ public final class SignatureCard {
     private final Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mutedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint separatorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * Une carte neuve, ses pinceaux propres au style par défaut.
@@ -94,7 +122,7 @@ public final class SignatureCard {
     }
 
     /**
-     * Pose le style de l'hôte : le fond translucide, les encres, la
+     * Pose le style de l'hôte : le fond, les encres, la
      * taille des textes, la forme — les pinceaux s'y reconfigurent.
      *
      * @param fresh le style posé, null pour celui par défaut
@@ -115,21 +143,31 @@ public final class SignatureCard {
         borderPaint.setColor(style.borderArgb());
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(1.0f);
+        // LA LIGNE VIT AU CORPS SECONDAIRE (la référence rend sa signature
+        // en codeSmall — plus dense que le corps du texte)
         textPaint.setColor(style.textArgb());
-        textPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
+        textPaint.setTextSize(secondaryPx());
         accentPaint.setColor(style.accentArgb());
-        accentPaint.setTextSize(style.textSizeSp() * density * style.fontScale());
+        accentPaint.setTextSize(secondaryPx());
         mutedPaint.setColor(style.hintArgb());
-        mutedPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
-        selectorPaint.setColor(style.accentArgb());
-        selectorPaint.setTextSize(style.secondarySizeSp() * density * style.fontScale());
+        mutedPaint.setTextSize(secondaryPx());
+        selectorPaint.setColor(style.secondaryArgb());
+        selectorPaint.setTextSize(secondaryPx());
+        separatorPaint.setColor(style.borderArgb());
+        separatorPaint.setStrokeWidth(1.0f);
+    }
+
+    /** Le corps secondaire en pixels (le sp, la densité et l'échelle de l'hôte). */
+    private float secondaryPx() {
+        return style.secondarySizeSp() * density * style.fontScale();
     }
 
     /**
      * Pose l'aide aux paramètres ENTIÈRE : les surcharges du serveur,
      * l'index de la signature ACTIVE (le sélecteur y naît — le tap
      * y déplace, la carte suivante y revient) et le paramètre actif.
-     * Une liste vide ou nulle range la carte.
+     * Une liste vide ou nulle range la carte — et REPLIE l'aperçu
+     * (la signature fraîche se lit repliée).
      *
      * @param served          les surcharges, jamais null
      * @param activeSignature l'index de la signature active (0 sans
@@ -139,6 +177,8 @@ public final class SignatureCard {
     public void set(List<Overload> served, int activeSignature, int active) {
         overloads = served == null ? List.of() : List.copyOf(served);
         activeParameter = Math.max(0, active);
+        peek = false;
+        peekedByHold = false;
         if (overloads.isEmpty()) {
             shownSignature = 0;
             return;
@@ -174,6 +214,24 @@ public final class SignatureCard {
         return activeParameter;
     }
 
+    /** La carte est-elle gonflée par le long-appui ? (le harnais le lit) */
+    public boolean isPeeking() {
+        return peek;
+    }
+
+    /**
+     * Gonfle ou replie l'aperçu (le LONG-APPUI de la vue y gonfle —
+     * le tap qui suit y replie) ; le gonflement issu du geste porte
+     * son drapeau : son propre relâchement le GARDE.
+     *
+     * @param on      vrai pour gonfler
+     * @param byHold  vrai quand LE geste en cours tient le gonflement
+     */
+    public void setPeek(boolean on, boolean byHold) {
+        peek = on;
+        peekedByHold = byHold;
+    }
+
     /**
      * La documentation du paramètre actif de la surcharge MONTRÉE (le
      * harnais la lit ; vide quand le serveur n'en porte pas).
@@ -194,11 +252,8 @@ public final class SignatureCard {
 
     /**
      * Le doigt tombé sur la carte lui appartient : le CÔTÉ s'ARME au
-     * DOWN (l'UP le joue — le terrain du 2026-12-12 : « la sélection
-     * est faite sans même que j'ai eu le temps de choisir », la
-     * bascule de surcharge à la DESCENTE ne laissait aucune place au
-     * choix) ; le reste consomme sans agir. Hors de la carte : faux —
-     * le geste poursuit sa vie vers l'éditeur.
+     * DOWN (l'UP le joue) ; le reste consomme sans agir. Hors de la
+     * carte : faux — le geste poursuit sa vie vers l'éditeur.
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
@@ -215,12 +270,22 @@ public final class SignatureCard {
     }
 
     /**
-     * Le relâchement joue le côté armé (la surcharge y bascule) —
-     * sans armement, rien ne se joue.
+     * Le relâchement joue le côté armé : la carte GONFLÉE d'abord —
+     * le geste qui tient le gonflement le GARDE, le tap qui suit le
+     * REPLIE (la discipline de la référence) ; sans aperçu, la
+     * surcharge y bascule.
      *
      * @return vrai quand le côté armé s'est joué
      */
     public boolean onRelease() {
+        if (peekedByHold) {
+            peekedByHold = false;
+            return true;
+        }
+        if (peek) {
+            peek = false;
+            return true;
+        }
         if (armedSide == 0) {
             return false;
         }
@@ -247,10 +312,13 @@ public final class SignatureCard {
 
     /**
      * Dessine la carte : la pose se recalcule d'abord — le caret la
-     * suit (défilement, navigation) — puis la signature montrée en
-     * trois paliers, le sélecteur « i sur N » à droite quand le
-     * serveur porte des surcharges, et la documentation du paramètre
-     * actif sous la ligne quand le serveur la porte.
+     * suit (défilement, navigation) — puis le SÉLECTEUR « ‹ i/N › »
+     * au-dessus de la ligne (les flèches à l'accent, le compte à
+     * l'encre secondaire), la signature FENÊTRÉE (l'actif à l'accent
+     * et au gras, ses voisins seuls quand l'appel est long), la
+     * documentation du paramètre actif dessous — ou la signature
+     * ENTIÈRE, un filet, et la documentation sans abréviation quand
+     * le long-appui a gonflé l'aperçu.
      *
      * @param canvas  le canevas de la vue
      * @param metrics la géométrie courante de la vue
@@ -267,23 +335,34 @@ public final class SignatureCard {
                 radius, radius, cardPaint);
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, borderPaint);
-        float pad = dp(PAD_DP);
-        float lineH = dp(style.rowHeightDp() - 10) * style.fontScale();
-        String selector = selectorText();
-        float selectorW = selector.isEmpty() ? 0.0f
-                : selectorPaint.measureText(selector);
-        drawSignature(canvas, poseX + pad,
-                poseY + pad + lineH * 0.68f,
-                cardW - 2 * pad - selectorW - dp(6));
-        if (!selector.isEmpty()) {
-            selectorPaint.setFakeBoldText(true);
-            canvas.drawText(selector,
-                    poseX + cardW - pad - selectorW,
-                    poseY + pad + lineH * 0.68f, selectorPaint);
-            selectorPaint.setFakeBoldText(false);
+        float padX = dp(PAD_X_DP);
+        float padY = dp(PAD_Y_DP);
+        float lineH = lineH();
+        float stepperH = stepperH();
+        float cursorY = poseY + padY;
+        if (stepperH > 0.0f) {
+            drawStepper(canvas, poseX + padX, cursorY + stepperH * 0.9f);
+            cursorY += stepperH + dp(STEPPER_GAP_DP);
         }
-        drawParameterDocumentation(canvas, poseX + pad,
-                poseY + pad + lineH, cardW - 2 * pad);
+        if (peek) {
+            drawFullSignature(canvas, poseX + padX, cursorY + lineH * 0.9f,
+                    cardW - 2 * padX);
+            cursorY += fullSignatureRows() * lineH;
+            // LE FILET de l'aperçu gonflé (la référence sépare la signature
+            // entière de sa documentation d'un trait d'encre de bord)
+            canvas.drawRect(poseX + padX, cursorY + dp(3),
+                    poseX + cardW - padX, cursorY + dp(3) + dp(1),
+                    separatorPaint);
+            cursorY += dp(7);
+            drawParameterDocumentation(canvas, poseX + padX, cursorY,
+                    cardW - 2 * padX);
+        } else {
+            drawSignature(canvas, poseX + padX, cursorY + lineH * 0.9f,
+                    cardW - 2 * padX);
+            cursorY += lineH;
+            drawParameterDocumentation(canvas, poseX + padX, cursorY,
+                    cardW - 2 * padX);
+        }
     }
 
     /** L'abscisse posée (le harnais la lit). */
@@ -306,35 +385,75 @@ public final class SignatureCard {
         return cardH;
     }
 
-    /** Le texte du sélecteur (vide pour une surcharge seule). */
-    private String selectorText() {
+    /** Le compte du sélecteur (vide pour une surcharge seule). */
+    private String countText() {
         if (overloads.size() <= 1) {
             return "";
         }
         return (shownSignature + 1) + "/" + overloads.size();
     }
 
+    /** La hauteur du sélecteur (0 : aucun — la surcharge seule n'en montre pas). */
+    private float stepperH() {
+        return overloads.size() > 1 ? secondaryPx() + dp(2) : 0.0f;
+    }
+
+    /**
+     * LE SÉLECTEUR « ‹ i/N › » (celui de la référence) : les FLÈCHES à
+     * l'accent (le parcours y vit), le COMPTE à l'encre secondaire,
+     * l'écart d'un caractère entre eux.
+     */
+    private void drawStepper(Canvas canvas, float x, float baseline) {
+        accentPaint.setFakeBoldText(false);
+        String count = countText();
+        if (count.isEmpty()) {
+            return;
+        }
+        float cursor = x;
+        cursor = piece(canvas, "\u2039 ", cursor, baseline, accentPaint);
+        cursor = piece(canvas, count, cursor, baseline, selectorPaint);
+        piece(canvas, " \u203A", cursor, baseline, accentPaint);
+    }
+
+    /** Peint une pièce du sélecteur et rend sa largeur. */
+    private float piece(Canvas canvas, String text, float x, float baseline,
+            Paint paint) {
+        canvas.drawText(text, x, baseline, paint);
+        return x + paint.measureText(text);
+    }
+
+    /** La hauteur d'une ligne de signature (le corps secondaire + la respiration). */
+    private float lineH() {
+        return secondaryPx() + dp(6);
+    }
+
     /**
      * Pose la carte au-dessus de la ligne du caret (l'aide aux
      * paramètres vit au-dessus de la ligne frappée — sous elle sans la
      * place), l'abscisse du caret bornée aux murs ; la hauteur suit
-     * le contenu (la ligne, la documentation du paramètre actif).
+     * le contenu (le sélecteur, la ligne — fenêtrée ou entière —,
+     * la documentation du paramètre actif), bornée aux murs de la
+     * vue.
      */
     private void place(PopupMetrics metrics) {
         float margin = dp(MARGIN_DP);
         float gap = dp(GAP_DP);
-        float pad = dp(PAD_DP);
-        float lineH = dp(style.rowHeightDp() - 10) * style.fontScale();
+        float padX = dp(PAD_X_DP);
+        float padY = dp(PAD_Y_DP);
+        float lineH = lineH();
+        float stepperH = stepperH();
         String label = overloads.get(shownSignature).label();
         float labelW = textPaint.measureText(label);
-        String selector = selectorText();
-        float selectorW = selector.isEmpty() ? 0.0f
-                : selectorPaint.measureText(selector) + dp(6);
-        cardW = Math.min(Math.max(labelW + selectorW + 2 * pad,
+        cardW = Math.min(Math.max(labelW + dp(STEPPER_GAP_DP) + 2 * padX,
                 dp(style.minCardWidthDp() - 80)),
                 metrics.viewWidth() - 2 * margin);
-        float docH = documentationHeight(cardW - 2 * pad);
-        cardH = pad + lineH + docH + pad;
+        float docH = documentationHeight(cardW - 2 * padX);
+        float bodyH = peek
+                ? fullSignatureRows() * lineH + dp(7) + docH
+                : lineH + docH;
+        cardH = Math.min(2 * padY + stepperH + (stepperH > 0.0f
+                ? dp(STEPPER_GAP_DP) : 0.0f) + bodyH,
+                metrics.viewHeight() - 2 * margin);
         float aboveBottom = metrics.caretY() - gap;
         float aboveTop = aboveBottom - cardH;
         if (aboveTop >= margin) {
@@ -347,19 +466,31 @@ public final class SignatureCard {
                 Math.min(metrics.caretX(), metrics.viewWidth() - cardW - margin));
     }
 
+    /** Le nombre de rangées de la signature ENTIÈRE repliée à la largeur. */
+    private int fullSignatureRows() {
+        String label = overloads.get(shownSignature).label();
+        return Math.max(1, wrap(label, textPaint,
+                cardW - 2 * dp(PAD_X_DP)).size());
+    }
+
     /** La hauteur de la rangée de documentation du paramètre actif. */
     private float documentationHeight(float width) {
         String documentation = parameterDocumentation();
         if (documentation.isEmpty()) {
             return 0.0f;
         }
-        return wrap(documentation, mutedPaint, width).size()
-                * (style.textSizeSp() * density * style.fontScale()) + dp(4);
+        int rows = peek
+                ? Math.min(wrap(documentation, mutedPaint, width).size(),
+                        PEEK_DOC_MAX_ROWS)
+                : Math.min(wrap(documentation, mutedPaint, width).size(),
+                        DOC_MAX_ROWS);
+        return rows * secondaryPx() + dp(4);
     }
 
     /**
      * La documentation du paramètre actif : repliée à la largeur, le
-     * plafond borne la carte (la queue s'abrège en « … »).
+     * plafond borne la carte (la queue s'abrège en « … ») — SANS
+     * plafond d'abréviation quand l'aperçu est gonflé.
      */
     private void drawParameterDocumentation(Canvas canvas, float x, float top,
             float width) {
@@ -367,16 +498,17 @@ public final class SignatureCard {
         if (documentation.isEmpty()) {
             return;
         }
-        float rowH = style.textSizeSp() * density * style.fontScale();
+        float rowH = secondaryPx();
         List<String> rows = wrap(documentation, mutedPaint, width);
-        if (rows.size() > DOC_MAX_ROWS) {
-            rows = new ArrayList<>(rows.subList(0, DOC_MAX_ROWS));
-            String last = rows.get(DOC_MAX_ROWS - 1);
+        int maxRows = peek ? PEEK_DOC_MAX_ROWS : DOC_MAX_ROWS;
+        if (rows.size() > maxRows) {
+            rows = new ArrayList<>(rows.subList(0, maxRows));
+            String last = rows.get(maxRows - 1);
             while (last.length() > 1
                     && mutedPaint.measureText(last + "\u2026") > width) {
                 last = last.substring(0, last.length() - 1);
             }
-            rows.set(DOC_MAX_ROWS - 1, last + "\u2026");
+            rows.set(maxRows - 1, last + "\u2026");
         }
         float baseline = top + rowH * 0.8f;
         for (String row : rows) {
@@ -386,24 +518,18 @@ public final class SignatureCard {
     }
 
     /**
-     * La signature, segment par segment : les plages de paramètres
-     * se découpent aux virgules de profondeur nulle entre les
-     * parenthèses extérieures — chaque paramètre déjà frappé à
-     * l'accent, l'actif à l'accent et au gras, ceux à venir en
-     * atténué ; la structure garde l'encre du texte jusqu'à l'actif
-     * puis s'atténue avec la queue. La queue qui ne tient pas la
-     * place s'abrège en « … ».
+     * La signature FENÊTRÉE : les plages de paramètres se découpent
+     * aux virgules de profondeur nulle entre les parenthèses
+     * extérieures ; le paramètre ACTIF à l'accent ET AU GRAS, les
+     * autres à l'encre du texte (la facture de la référence) ; quand
+     * l'appel porte plus de {@value #WINDOW_THRESHOLD} paramètres, la
+     * fenêtre ne garde que les voisins de l'actif — l'élision « … »
+     * vit à l'encre atténuée. La queue qui ne tient pas la place
+     * s'abrège en « … ».
      */
     private void drawSignature(Canvas canvas, float x, float baseline,
             float room) {
         String label = overloads.get(shownSignature).label();
-        if (textPaint.measureText(label) > room) {
-            while (label.length() > 1
-                    && textPaint.measureText(label + "\u2026") > room) {
-                label = label.substring(0, label.length() - 1);
-            }
-            label = label + "\u2026";
-        }
         int open = label.indexOf('(');
         int close = label.lastIndexOf(')');
         if (open < 0 || close <= open) {
@@ -412,25 +538,77 @@ public final class SignatureCard {
         }
         int[][] ranges = parameterRanges(label, open, close);
         int active = Math.max(0, Math.min(activeParameter, ranges.length - 1));
-        float cursor = x;
-        // l'ouverture : le nom de la méthode et sa parenthèse
-        cursor = cut(canvas, label.substring(0, open + 1), cursor, baseline,
-                textPaint, false);
+        List<Object[]> segments = new ArrayList<>();
+        segments.add(new Object[] {label.substring(0, open + 1), textPaint, false});
         int at = open + 1;
+        boolean windowed = ranges.length > WINDOW_THRESHOLD;
         for (int param = 0; param < ranges.length; param++) {
+            boolean show = !windowed
+                    || Math.abs(param - active) <= WINDOW_RADIUS;
+            if (windowed && show && param > 0
+                    && Math.abs(param - 1 - active) > WINDOW_RADIUS) {
+                // le voisin d'avant n'est pas montré : l'élision le dit
+                segments.add(new Object[] {"\u2026, ", mutedPaint, false});
+            }
             if (ranges[param][0] > at) {
-                cursor = cut(canvas, label.substring(at, ranges[param][0]),
-                        cursor, baseline,
-                        param <= active ? textPaint : mutedPaint, false);
+                segments.add(new Object[] {label.substring(at, ranges[param][0]),
+                        show ? textPaint : mutedPaint, false});
             }
             boolean isActive = param == active;
-            cursor = cut(canvas, label.substring(ranges[param][0], ranges[param][1]),
-                    cursor, baseline,
-                    param <= active ? accentPaint : mutedPaint, isActive);
+            segments.add(new Object[] {label.substring(ranges[param][0], ranges[param][1]),
+                    isActive ? accentPaint : (show ? textPaint : mutedPaint),
+                    isActive});
             at = ranges[param][1];
         }
+        if (windowed && ranges.length > 0
+                && Math.abs(ranges.length - 1 - active) > WINDOW_RADIUS) {
+            segments.add(new Object[] {", \u2026", mutedPaint, false});
+        }
         if (at < label.length()) {
-            cut(canvas, label.substring(at), cursor, baseline, mutedPaint, false);
+            segments.add(new Object[] {label.substring(at), textPaint, false});
+        }
+        float total = 0.0f;
+        for (Object[] segment : segments) {
+            total += ((Paint) segment[1]).measureText((String) segment[0]);
+        }
+        if (total > room) {
+            // la fenêtre ne tient pas : la queue s'abrège (l'élision
+            // d'avant garde la première coupe)
+            Object[] last = segments.get(segments.size() - 1);
+            String tail = (String) last[0];
+            while (segments.size() > 1 && (total
+                    - ((Paint) last[1]).measureText(tail)
+                    + ((Paint) last[1]).measureText(tail + "\u2026")) > room) {
+                if (tail.length() <= 1) {
+                    segments.remove(segments.size() - 1);
+                    last = segments.get(segments.size() - 1);
+                    tail = (String) last[0];
+                    continue;
+                }
+                tail = tail.substring(0, tail.length() - 1);
+            }
+            segments.set(segments.size() - 1,
+                    new Object[] {tail + "\u2026", last[1], last[2]});
+        }
+        float cursor = x;
+        for (Object[] segment : segments) {
+            cursor = cut(canvas, (String) segment[0], cursor, baseline,
+                    (Paint) segment[1], (Boolean) segment[2]);
+        }
+    }
+
+    /**
+     * La signature ENTIÈRE de l'aperçu gonflé : repliée à la largeur,
+     * l'encre du texte (sans fenêtre ni accent — la définition se lit
+     * telle quelle, à la façon de la référence gonflée).
+     */
+    private void drawFullSignature(Canvas canvas, float x, float baseline,
+            float width) {
+        String label = overloads.get(shownSignature).label();
+        List<String> rows = wrap(label, textPaint, width);
+        for (String row : rows) {
+            canvas.drawText(row, x, baseline, textPaint);
+            baseline += lineH();
         }
     }
 
@@ -479,7 +657,7 @@ public final class SignatureCard {
      */
     private float cut(Canvas canvas, String segment, float x, float baseline,
             Paint paint, boolean bold) {
-        if (segment.isEmpty()) {
+        if (segment == null || segment.isEmpty()) {
             return x;
         }
         paint.setFakeBoldText(bold);

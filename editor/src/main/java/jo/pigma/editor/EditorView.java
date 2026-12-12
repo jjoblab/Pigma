@@ -584,6 +584,19 @@ public final class EditorView extends View {
     /** La carte de signature au caret — l'aide aux paramètres d'un appel. */
     private SignatureCard signatureCard;
 
+    /**
+     * LE GONFLEMENT DE LA CARTE DE SIGNATURE (le long-appui — le peek de
+     * la référence) : la signature ENTIÈRE + la documentation se lisent
+     * sans abréviation ; le relâchement le garde, le tap suivant le
+     * replie, la traîne le retire.
+     */
+    private final Runnable signaturePeek = () -> {
+        if (signatureCard != null && signatureCard.isShown()) {
+            signatureCard.setPeek(true, true);
+            invalidate();
+        }
+    };
+
     /** La barre de sélection — les actions de la sélection en pastilles. */
     private SelectionBar selectionBar;
 
@@ -5088,11 +5101,12 @@ public final class EditorView extends View {
         // passerait à travers le texte (la sélection se range à
         // la trame suivante, la barre l'ignore entre-temps)
         boolean selectionAlive = hasSelection() && !touch.isHandleDragging();
+        boolean touchedCompletion = completionCard != null && completionCard.isShown()
+                && completionCard.onTouchArea(event.getX(), event.getY());
+        boolean touchedSignature = signatureCard != null && signatureCard.isShown()
+                && signatureCard.onTouchArea(event.getX(), event.getY());
         downOnCard = touchedSearch || touchedGoto || touchedRename || touchedAiEdit
-                || (completionCard != null && completionCard.isShown()
-                        && completionCard.onTouchArea(event.getX(), event.getY()))
-                || (signatureCard != null && signatureCard.isShown()
-                        && signatureCard.onTouchArea(event.getX(), event.getY()))
+                || touchedCompletion || touchedSignature
                 || (historyCard != null && historyCard.isShown() && selectionAlive
                         && historyCard.onTouchArea(event.getX(), event.getY()))
                 || (revertCard != null && revertCard.isShown()
@@ -5151,6 +5165,14 @@ public final class EditorView extends View {
             cardLastY = event.getY();
             cardDownX = event.getX();
             cardDownY = event.getY();
+            // LE LONG-APPUI SUR LA CARTE DE SIGNATURE la GONFLE (la référence :
+            // le peek révèle la signature ENTIÈRE + la documentation) — le
+            // timeout du long-appui du système (500 ms) ; le relâchement le
+            // GARDE, le tap suivant le replie, la traîne le retire
+            removeCallbacks(signaturePeek);
+            if (touchedSignature) {
+                postDelayed(signaturePeek, 500L);
+            }
             return true;
         }
         return false;
@@ -5190,6 +5212,9 @@ public final class EditorView extends View {
                     && (Math.abs(event.getX() - cardDownX) > touchSlop()
                     || Math.abs(event.getY() - cardDownY) > touchSlop())) {
                 cardDragged = true;
+                // la traîne retire le gonflement en attente (un doigt qui
+                // défile ne gonfle pas l'aperçu)
+                removeCallbacks(signaturePeek);
             }
             if (cardDragged) {
                 float dy = event.getY() - cardLastY;
@@ -5201,6 +5226,9 @@ public final class EditorView extends View {
         }
         if (event.getActionMasked() == MotionEvent.ACTION_UP
                 || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+            // le relâchement (ou l'annulation du parent) retire le gonflement
+            // en attente — le tien du doigt reste, le tap suivant le replie
+            removeCallbacks(signaturePeek);
             if (!cardDragged) {
                 if (usageCard != null) {
                     usageCard.onRelease();
