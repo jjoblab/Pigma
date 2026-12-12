@@ -218,6 +218,36 @@ public final class InputBridge implements EditorContract {
         host.deleteAround(left, right);
     }
 
+    /**
+     * LA CARTE OUVERTE PREND L'ENTRÉE : la validation d'un champ —
+     * l'aller-à se valide, le saut de ligne ne se pose JAMAIS dans
+     * le tampon derrière une carte vivante. La touche d'action y
+     * passe AVANT l'indentation intelligente (son verdict posait le
+     * curseur APRÈS le saut qu'il croyait avoir écrit : la carte
+     * avait pris l'édition, le verdict le savait pas).
+     *
+     * @return vrai quand la carte a pris la validation
+     */
+    @Override
+    public boolean enterTaken() {
+        KeyboardCard carte = host.openCard();
+        return carte != null && carte.onEnter();
+    }
+
+    /**
+     * LA CARTE OUVERTE PREND LE RETOUR ARRIÈRE : le champ s'y efface
+     * (les chiffres de l'aller-à, la requête de la recherche) — le
+     * tampon n'y perd rien tant que la carte vit. La touche y passe
+     * AVANT la paire intelligente (même faute, même remède).
+     *
+     * @return vrai quand la carte a pris l'effacement
+     */
+    @Override
+    public boolean backspaceTaken() {
+        KeyboardCard carte = host.openCard();
+        return carte != null && carte.onBackspace();
+    }
+
     @Override
     public void moveCaret(int delta) {
         host.moveCaret(delta);

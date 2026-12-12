@@ -100,6 +100,31 @@ public interface EditorContract {
     void deleteAround(int left, int right);
 
     /**
+     * LA CARTE OUVERTE PREND-ELLE L'ENTRÉE ? (la validation d'un
+     * champ — l'aller-à se valide, le saut de ligne ne se pose
+     * JAMAIS dans le tampon derrière une carte vivante). La touche
+     * d'action du clavier et la frappe « \n » y passent AVANT
+     * l'indentation intelligente — son verdict posait le curseur
+     * APRÈS le saut qu'il croyait avoir écrit : la carte avait pris
+     * l'édition, le verdict le savait pas.
+     *
+     * @return vrai quand la carte a pris la validation (la touche est servie)
+     */
+    boolean enterTaken();
+
+    /**
+     * LA CARTE OUVERTE PREND-ELLE LE RETOUR ARRIÈRE ? (le champ
+     * s'y efface — les chiffres de l'aller-à, la requête de la
+     * recherche ; le tampon n'y perd rien tant que la carte vit).
+     * La touche y passe AVANT la paire intelligente — son verdict
+     * déplacait le curseur derrière une édition que la carte avait
+     * déjà servie.
+     *
+     * @return vrai quand la carte a pris l'effacement (la touche est servie)
+     */
+    boolean backspaceTaken();
+
+    /**
      * TOUT le TEXTE FANTÔME se pose (la touche TAB — la proposition
      * vivante au caret, une unité d'annulation ; faux : rien ne
      * vivait, la touche reprend sa vie).

@@ -260,10 +260,16 @@ public final class OverflowCard {
         // sélection la porte (la leçon de la famille des listes), la
         // traîne au-delà du seuil ne JOUE JAMAIS (elle défile)
         armedFlat = rowAt(y);
+        touched = true;
         return true;
     }
 
-    /** La rangée armée au DOWN (-1 : rien) — l'UP la joue. */
+    /** Le DOWN a-t-il touché LA carte (le relâchement étranger n'y
+     * joue rien — le routeur y passe TOUTES les cartes) ? */
+    private boolean touched;
+
+    /** La rangée armée au DOWN (-1 : hors rangée — l'étage, la
+     * marge — referme quand même). */
     private int armedFlat = -1;
 
     /** Le reste du défilement sous la rangée (px — le défilement fluide). */
@@ -277,18 +283,28 @@ public final class OverflowCard {
      * @return vrai quand la rangée armée s'est jouée
      */
     public boolean onRelease() {
-        if (armedFlat < 0) {
+        if (!touched) {
+            // le relâchement d'un autre geste ne referme pas une
+            // carte qu'il n'a pas touchée (le routeur y passe TOUTES
+            // les cartes de la sélection)
             return false;
         }
+        touched = false;
         int flat = armedFlat;
         armedFlat = -1;
-        Row chosen = flatRow(flat);
+        Row chosen = flat >= 0 ? flatRow(flat) : null;
         if (chosen != null) {
             close();
             chosen.action().run();
             return true;
         }
-        return false;
+        // LE TAP SUR LA CARTE HORS RANGÉE LA REFERME (le dessein y
+        // vit : « le tap sur la carte referme et la barre revient » —
+        // le menu déroulant se rabat au contact sur son étage, sa
+        // marge, son titre ; l'action n'y part pas, la sélection
+        // SURVIT, la barre reprend sa place à la trame suivante)
+        close();
+        return true;
     }
 
     /**

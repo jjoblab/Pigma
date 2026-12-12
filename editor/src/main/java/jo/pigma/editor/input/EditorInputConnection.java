@@ -233,6 +233,13 @@ public final class EditorInputConnection extends BaseInputConnection {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             switch (event.getKeyCode()) {
                 case KeyEvent.KEYCODE_DEL:
+                    // LA CARTE OUVERTE PREND LE RETOUR ARRIÈRE AVANT LA
+                    // PAIRE INTELLIGENTE (les chiffres de l'aller-à
+                    // s'y effacent — le verdict, lui, déplacerait le
+                    // curseur derrière une édition déjà servie)
+                    if (editor.backspaceTaken()) {
+                        return true;
+                    }
                     return smartBackspace();
                 case KeyEvent.KEYCODE_FORWARD_DEL:
                     editor.deleteAround(0, 1);
@@ -247,6 +254,15 @@ public final class EditorInputConnection extends BaseInputConnection {
                     // saut de ligne — l'IME croyait sa composition
                     // vivante)
                     editor.clearComposing();
+                    // LA CARTE OUVERTE PREND LA VALIDATION AVANT
+                    // L'INDENTATION INTELLIGENTE (l'aller-à se valide,
+                    // le saut de ligne ne se pose jamais dans le
+                    // tampon derrière une carte vivante — le verdict,
+                    // lui, posait le curseur après le saut qu'il
+                    // croyait avoir écrit)
+                    if (editor.enterTaken()) {
+                        return true;
+                    }
                     return smartEnter();
                 case KeyEvent.KEYCODE_DPAD_LEFT:
                     editor.moveCaret(-1);
@@ -284,6 +300,12 @@ public final class EditorInputConnection extends BaseInputConnection {
     @Override
     public boolean performEditorAction(int actionCode) {
         editor.clearComposing();
+        // LA CARTE OUVERTE PREND LA VALIDATION d'abord (la touche
+        // d'action du clavier — même facture que l'Entrée par
+        // événement)
+        if (editor.enterTaken()) {
+            return true;
+        }
         return smartEnter();
     }
 
