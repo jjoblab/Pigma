@@ -4,7 +4,9 @@ import jo.pigma.sample.data.Prefs;
 import jo.pigma.sample.data.ProjectRepository;
 import jo.pigma.sample.domain.LanguageRegistry;
 import jo.pigma.sample.domain.OpenDocuments;
+import jo.pigma.sample.ui.editor.EditorHost;
 import jo.pigma.sample.ui.main.MainViewModel;
+import jo.pigma.sample.MainActivity;
 
 /**
  * LE GRAPHE DE LA DÉMONSTRATION (phase 1 de la refonte) : la
@@ -35,6 +37,16 @@ public final class DemoGraph {
 
     /** Les préférences typistes (phase 2 : les derniers projets). */
     private final Prefs prefs;
+
+    /**
+     * L'ÉCRAN VIVANT (phase 6 : le graphe devient LA PORTE DES
+     * SCÉNARIOS — le plan §7 : « les tests passent par le graphe
+     * (DemoGraph remplaçable) »). Le dernier écran s'y rend à
+     * l'ouverture ; les accesseurs plats qui suivaient les
+     * {@code harness*()} y vivent désormais — le code de production
+     * ne porte plus une seule d'elles.
+     */
+    private volatile MainActivity screen;
 
     /**
      * Le graphe se construit (la phase 2 y entre : le projet
@@ -71,5 +83,67 @@ public final class DemoGraph {
     /** Les préférences typistes (les derniers projets, les réglages). */
     public Prefs prefs() {
         return prefs;
+    }
+
+    /**
+     * L'écran s'y rend (son ouverture l'y attache — le dernier y
+     * vit, la rotation y remplace la référence).
+     *
+     * @param screen l'écran vivant, jamais null
+     */
+    public void attach(MainActivity screen) {
+        this.screen = screen;
+    }
+
+    /**
+     * L'écran vivant (la porte des scénarios — null avant la
+     * première ouverture).
+     */
+    public MainActivity screen() {
+        return screen;
+    }
+
+    /**
+     * L'hôte de l'éditeur de l'écran vivant (la façade LSP, la
+     * navigation, le Duo, l'IA de démo — les scénarios y passent,
+     * l'écran y délègue).
+     */
+    public EditorHost editorHost() {
+        return screen == null ? null : screen.editorHost();
+    }
+
+    /**
+     * L'ONGLET D'INDICE se choisit (les scénarios y passent — la
+     * barre de l'écran vivant y vit).
+     *
+     * @param index l'indice de l'onglet choisi
+     */
+    public void selectTab(int index) {
+        if (screen == null) {
+            return;
+        }
+        com.google.android.material.tabs.TabLayout.Tab tab =
+                screen.tabLayout().getTabAt(index);
+        if (tab != null) {
+            tab.select();
+        }
+    }
+
+    /**
+     * LE DOCUMENT DE L'ONGLET COURANT SE ROUVRE À NEUF (les
+     * scénarios y repassent entre leurs passages : l'état de
+     * l'écran d'avant ne doit pas survivre — le tap sur l'onglet
+     * courant RÉACTIVE sans réinitialiser, la réouverture à neuf
+     * JETTE l'état et repart du texte enregistré).
+     */
+    public void reopenCurrentTab() {
+        if (screen == null) {
+            return;
+        }
+        int selected = screen.tabLayout().getSelectedTabPosition();
+        String name = MainViewModel.TAB_LABELS[
+                Math.max(0, selected < 0 ? 0 : selected)];
+        main().dropStateOf(name);
+        screen.editorHost().openDemoDocument(name);
     }
 }

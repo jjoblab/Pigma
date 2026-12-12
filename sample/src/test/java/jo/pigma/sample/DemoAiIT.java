@@ -73,13 +73,13 @@ public final class DemoAiIT {
     public void theDemoIsOffByDefaultThenFollowsTheSwitch() {
         settle();
         assertNull("éteinte par défaut : aucun moteur", ((MainActivity) activity)
-                .harnessDemoBackend());
+                .editorHost().demoBackend());
         assertTrue("aucune entrée d'IA sans l'interrupteur",
                 labelOf(editor.quickActionsOfLine(0), "Expliquer") == null);
         // L'ALLUMAGE fait naître les entrées des tâches déclarées
-        ((MainActivity) activity).harnessToggleDemoAi();
+        ((MainActivity) activity).editorHost().toggleDemoAi();
         assertNotNull("le moteur vit allumé", ((MainActivity) activity)
-                .harnessDemoBackend());
+                .editorHost().demoBackend());
         assertTrue("l'explication se propose allumée",
                 labelOf(editor.quickActionsOfLine(0), "Expliquer") != null);
         assertTrue("la documentation se propose",
@@ -87,9 +87,9 @@ public final class DemoAiIT {
         assertTrue("l'écriture du test se propose",
                 labelOf(editor.quickActionsOfLine(0), "Écrire le test") != null);
         // L'EXTINCTION les retire (la preuve du « désactivé par défaut »)
-        ((MainActivity) activity).harnessToggleDemoAi();
+        ((MainActivity) activity).editorHost().toggleDemoAi();
         assertNull("le moteur se range éteint", ((MainActivity) activity)
-                .harnessDemoBackend());
+                .editorHost().demoBackend());
         assertTrue("aucune entrée d'IA à l'extinction",
                 labelOf(editor.quickActionsOfLine(0), "Expliquer") == null);
     }
@@ -102,8 +102,8 @@ public final class DemoAiIT {
     @Test
     public void theAnswerStreamsThenExplains() {
         settle();
-        ((MainActivity) activity).harnessToggleDemoAi();
-        FakeAiBackend backend = ((MainActivity) activity).harnessDemoBackend();
+        ((MainActivity) activity).editorHost().toggleDemoAi();
+        FakeAiBackend backend = ((MainActivity) activity).editorHost().demoBackend();
         backend.setDelayMs(1L);
         QuickActionCard.Entry explain = labelOf(
                 editor.quickActionsOfLine(0), "Expliquer");
@@ -127,8 +127,8 @@ public final class DemoAiIT {
     @Test
     public void theFailureModesSayTheirPhrases() {
         settle();
-        ((MainActivity) activity).harnessToggleDemoAi();
-        FakeAiBackend backend = ((MainActivity) activity).harnessDemoBackend();
+        ((MainActivity) activity).editorHost().toggleDemoAi();
+        FakeAiBackend backend = ((MainActivity) activity).editorHost().demoBackend();
         backend.setDelayMs(1L);
         // LE DÉLAI
         backend.setMode(FakeAiBackend.Mode.DELAI);
@@ -163,10 +163,10 @@ public final class DemoAiIT {
     @Test
     public void theInlineCompletionOfTheDemoShows() {
         settle();
-        ((MainActivity) activity).harnessToggleDemoAi();
-        FakeAiBackend backend = ((MainActivity) activity).harnessDemoBackend();
+        ((MainActivity) activity).editorHost().toggleDemoAi();
+        FakeAiBackend backend = ((MainActivity) activity).editorHost().demoBackend();
         backend.setDelayMs(1L);
-        ((MainActivity) activity).harnessDemoAssistant()
+        ((MainActivity) activity).editorHost().demoAssistant()
                 .setGhostTimeoutMs(1L);
         editor.caretTo(editor.getBuffer().length());
         android.view.inputmethod.InputConnection connection =

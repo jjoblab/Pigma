@@ -45,13 +45,13 @@ public final class SettingsIT {
         assertFalse("la bascule refuse sans accord",
                 screen.onToggleDemoAi());
         assertTrue("l'assistant demeure éteint",
-                screen.harnessEditorHost().demoAssistant() == null);
+                screen.editorHost().demoAssistant() == null);
         // l'accord se pose (les réglages y mènent)
         ((App) screen.getApplication()).graph().prefs().setAiEnabled(true);
         assertTrue("l'accord posé, la démonstration s'allume",
                 screen.onToggleDemoAi());
         assertNotNull("l'assistant vit",
-                screen.harnessEditorHost().demoAssistant());
+                screen.editorHost().demoAssistant());
     }
 
     /**

@@ -196,7 +196,7 @@ public final class TabDocumentIT {
         assertTrue("l'édition vit (pré-requis)", !edited.equals(javaText));
 
         // L'ONGLET XML : son document arrive, son état (vierge) se rend
-        screen.harnessSelectTab(1);
+        screen.tabLayout().getTabAt(1).select();
         idle();
         frame();
         idle();
@@ -212,7 +212,7 @@ public final class TabDocumentIT {
                 after != null && "LSP".contentEquals(after.getText()));
 
         // LE RETOUR À JAVA : le document ET son annulation reviennent
-        screen.harnessSelectTab(0);
+        screen.tabLayout().getTabAt(0).select();
         idle();
         frame();
         idle();

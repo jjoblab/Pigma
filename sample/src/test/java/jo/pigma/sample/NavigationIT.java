@@ -52,10 +52,10 @@ public final class NavigationIT {
         // caractère 4
         LspLocation place = new LspLocation("file:///demo.xml",
                 new LspRange(new LspPosition(2, 4), new LspPosition(2, 9)));
-        screen.harnessEditorHost().navigation()
+        screen.editorHost().navigation()
                 .onExternalPlaces("file:///demo.xml", List.of(place));
         assertEquals("l'onglet du document cible s'ouvre",
-                "XML", screen.harnessEditorHost().model().currentTab());
+                "XML", screen.editorHost().model().currentTab());
         EditorView editor = editor(screen);
         int caretLine = editor.getBuffer()
                 .positionOfOffset(editor.getCaretOffset()).line();
@@ -76,7 +76,7 @@ public final class NavigationIT {
         LspTextEdit replacement = new LspTextEdit(
                 new LspRange(new LspPosition(0, 0), new LspPosition(0, 5)),
                 "<!--x");
-        boolean posed = screen.harnessEditorHost().navigation()
+        boolean posed = screen.editorHost().navigation()
                 .onExternalEdits(Map.of("file:///demo.xml",
                         List.of(replacement)));
         assertTrue("l'hôte a tout posé", posed);
@@ -87,7 +87,7 @@ public final class NavigationIT {
                         .getLatestAlertDialog();
         assertNotNull("la confirmation vit", confirmation);
         jo.pigma.sample.lsp.EditConfirmation.applyLatest(screen,
-                screen.harnessEditorHost());
+                screen.editorHost());
         attendreQue(() -> {
             try {
                 return !original.equals(fileText(screen, "XML"));
@@ -98,7 +98,7 @@ public final class NavigationIT {
         assertTrue("le remplacement s'applique au début du fichier",
                 fileText(screen, "XML").startsWith("<!--x"));
         assertTrue("le dépôt porte la référence fraîche",
-                screen.harnessEditorHost().repository()
+                screen.editorHost().repository()
                         .content("XML").text().startsWith("<!--x"));
     }
 
@@ -109,11 +109,11 @@ public final class NavigationIT {
     @Test
     public void unknownUriRefusesToOpen() {
         MainActivity screen = openScreen();
-        String before = screen.harnessEditorHost().model().currentTab();
-        screen.harnessEditorHost().navigation()
+        String before = screen.editorHost().model().currentTab();
+        screen.editorHost().navigation()
                 .onExternalPlaces("file:///ailleurs.foo", List.of());
         assertEquals("rien ne s'ouvre", before,
-                screen.harnessEditorHost().model().currentTab());
+                screen.editorHost().model().currentTab());
     }
 
     // ── les outils ────────────────────────────────────────────────

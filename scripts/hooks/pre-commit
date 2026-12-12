@@ -4,3 +4,4 @@
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 python3 "$ROOT/scripts/check-code-policy" || exit 1
 python3 "$ROOT/scripts/check-forbidden-refs" || exit 1
+python3 "$ROOT/scripts/check-no-harness" || exit 1

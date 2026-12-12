@@ -38,6 +38,31 @@ Installer l'APK sur un appareil ou un émulateur :
 
     adb install sample/build/outputs/apk/debug/sample-debug.apk
 
+## L'application de démonstration (après la refonte)
+
+La refonte du sample (`docs/refonte/plan.md`) a vidé l'écran au
+profit d'un squelette : `MainActivity` ne tient que le CYCLE DE VIE
+et le ROUTAGE (638 lignes, contre 1572 avant) — le reste vit dans
+ses paquets, chacun à son office :
+
+| Paquet | Rôle |
+| --- | --- |
+| `di/DemoGraph` | la construction manuelle des dépendances (aucun cadre d'injection) et LA PORTE DES SCÉNARIOS — l'écran s'y attache, les tests y passent (plus jamais un accesseur `harness*()`) |
+| `ui/editor/EditorHost` | le câblage de l'éditeur : la façade LSP, le Duo, les documents réels (ouvrir, enregistrer, brouillons), la navigation d'ailleurs |
+| `data/` | les fichiers réels : le dépôt atomique (`DocumentStore`), le projet d'exemple (`Samples`), l'espace privé et SAF (`ProjectRepository`), les brouillons (`Drafts`) |
+| `domain/` | le langage d'un nom de document (`LanguageRegistry`), les documents ouverts (`OpenDocuments`) |
+| `lsp/` | les serveurs de langage : le catalogue, le lanceur externe, le journal de trafic, la navigation de l'hôte, LA CONFIRMATION DES REMPLACEMENTS (l'annulation d'un bloc) |
+| `ui/main`, `ui/drawer`, `ui/sheet`, `ui/widgets` | le modèle d'écran, le tiroir, la feuille des mesures, la barre d'état |
+| `ui/servers`, `ui/problems`, `ui/settings`, `ui/folder` | les écrans : serveurs, problèmes, réglages, le choix de dossier |
+| `ai/` | la porte de l'assistant (jamais un fournisseur sans accord) |
+
+Le FILET DE CARACTÉRISATION demeure : les 115 essais Robolectric du
+sample (98 d'avant la refonte, jamais touchés dans leur
+comportement attendu) éprouvent l'écran AU TRAIT PRÈS — chaque
+phase a poussé sur du vert. L'APK de production ne dépend toujours
+que de `:editor` (plus AndroidX/Material) — la preuve
+d'intégration minimale tient.
+
 ## Les thèmes : la palette de l'hôte
 
 Six palettes vivent dans `EditorThemes` (clair, sombre, solaire,
@@ -128,6 +153,9 @@ référence) vivent dans `bench/`, hors du build courant : voir
 ## Crochet pre-commit
 
 Après le clonage, installer le crochet pour que chaque commit passe les
-contrôles de politique :
+contrôles de politique (langue et commentaires, références
+interdites, et le contrôle structurel de la refonte : aucune
+méthode `harness*()` dans `src/main`, l'UI principale passe par le
+graphe) :
 
     cp scripts/hooks/pre-commit .git/hooks/pre-commit

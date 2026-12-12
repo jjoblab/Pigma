@@ -62,7 +62,7 @@ public final class RealFilesIT {
         org.robolectric.Shadows.shadowOf(
                 android.os.Looper.getMainLooper()).idle();
         assertTrue("la ligne porte le point du modifié",
-                screen.harnessStatusLine().contains("●"));
+                screen.statusLine().contains("●"));
         // LE BOUTON ENREGISTRER (le tiroir y mène — l'hôte du tiroir
         // est l'écran)
         screen.onSaveDocument();
@@ -78,10 +78,10 @@ public final class RealFilesIT {
         org.robolectric.Shadows.shadowOf(
                 android.os.Looper.getMainLooper()).idle();
         assertTrue("la ligne se nettoie après l'enregistrement",
-                !screen.harnessStatusLine().contains("●"));
+                !screen.statusLine().contains("●"));
         // la réouverture À NEUF (le harnais y repasse) montre le
         // texte ENREGISTRÉ : le fichier est devenu la référence
-        screen.harnessReopenCurrent();
+        ((App) screen.getApplication()).graph().reopenCurrentTab();
         assertTrue("la réouverture montre le texte enregistré",
                 editor.getBuffer().toString().contains("int sauvegarde = 3;"));
     }
@@ -145,7 +145,7 @@ public final class RealFilesIT {
     }
 
     private String tabText(int index) {
-        return screen.harnessTabLayout().getTabAt(index).getText()
+        return screen.tabLayout().getTabAt(index).getText()
                 .toString();
     }
 

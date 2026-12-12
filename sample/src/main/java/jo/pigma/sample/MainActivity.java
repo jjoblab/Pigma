@@ -23,7 +23,7 @@ import jo.pigma.sample.databinding.ActivityMainBinding;
 import jo.pigma.sample.di.DemoGraph;
 import jo.pigma.sample.domain.LanguageRegistry;
 import jo.pigma.sample.ui.drawer.DrawerMenu;
-import jo.pigma.sample.lsp.ServerCatalog;
+import jo.pigma.sample.ui.folder.FolderChooser;
 import jo.pigma.sample.ui.editor.EditorHost;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
@@ -47,9 +47,12 @@ import jo.pigma.syntax.LanguageSyntax;
  * de l'instrument de test demeure : chaque commande reste à l'écran
  * SEULEMENT si la vue de bibliothèque ne la porte pas déjà (la
  * recherche, l'aller-à, la signature, la copie vivent en popups de
- * l'éditeur). Les quinze accesseurs {@code harness*()} demeurent :
- * le filet d'intégration y lit (leur suppression est à la phase 6
- * du plan, quand les essais migreront au graphe — jamais avant).</p>
+ * l'éditeur) — la PHASE 6 a délogé les accesseurs : le GRAPHE
+ * ([DemoGraph]) devient la porte des scénarios (le plan §7 : « les
+ * tests passent par le graphe »), l'écran ne porte plus une seule
+ * méthode {@code harness*()} — ses pièces se lisent par des
+ * ACCESSEURS PUBLICS ([#editorHost()], [#tabLayout()],
+ * [#statusLine()]), le graphe les expose par son écran attaché.
  */
 public final class MainActivity extends Activity
         implements MetricsSheet.Host, DrawerMenu.Host {
@@ -61,9 +64,6 @@ public final class MainActivity extends Activity
     static int testsTabIndex() {
         return MainViewModel.testsTabIndex();
     }
-
-    /** La requête d'ouverture de dossier (le Storage Access Framework). */
-    private static final int REQUEST_OPEN_FOLDER = 4102;
 
     /** L'onglet choisi et son texte : l'état sauvegardé s'y pose. */
     private static final String STATE_TAB = "pigma.tab";
@@ -285,6 +285,10 @@ public final class MainActivity extends Activity
         // journal) s'annoncent à la réouverture : l'utilisateur les
         // voit, les copie, les efface — le diagnostic part avec eux
         jo.pigma.sample.diagnostics.CrashDialogs.announcePending(this, getFilesDir());
+        // L'ÉCRAN S'ATTACHE AU GRAPHE (phase 6 : le graphe devient la
+        // porte des scénarios — le plan §7 — le dernier écran y vit,
+        // ses pièces s'y lisent, plus jamais un accesseur harness*)
+        graph.attach(this);
     }
 
     /**
@@ -305,52 +309,32 @@ public final class MainActivity extends Activity
     }
 
     /**
-     * Ouvre le document de l'onglet courant À NEUF (le harnais y
-     * repasse entre ses scénarios : il remet le document de démo,
-     * l'état de l'écran d'avant ne doit pas survivre). T6 du prompt
-     * onglets a changé openDocument — le tap sur l'onglet COURANT y
-     * réactive sans réinitialiser — le harnais qui veut VRAIMENT
-     * recharger passe par ici.
+     * L'HÔTE DE L'ÉDITEUR (les réglages, la navigation, les
+     * documents — le graphe l'expose aux scénarios par son écran
+     * attaché, l'écran y délègue).
      */
-    void harnessReopenCurrent() {
-        String name = MainViewModel.TAB_LABELS[
-                java.lang.Math.max(0, selectedTabIndex())];
-        // la réouverture à neuf force le passage : l'état de l'onglet
-        // courant se jette, le document repart du texte de la démo
-        model.dropStateOf(name);
-        editorHost.openDemoDocument(name);
+    public EditorHost editorHost() {
+        return editorHost;
+    }
+
+    /** La barre des onglets de documents (le graphe y passe). */
+    public TabLayout tabLayout() {
+        return tabLayout;
+    }
+
+    /**
+     * LA LIGNE DE STATUT (le point « ● » du modifié s'y lit — les
+     * essais y passent, la barre la porte).
+     */
+    public String statusLine() {
+        return ((android.widget.TextView) binding.status).getText()
+                .toString();
     }
 
     /** L'indice de l'onglet choisi (0 à la première ouverture). */
     int selectedTabIndex() {
         int selected = tabLayout.getSelectedTabPosition();
         return selected < 0 ? 0 : selected;
-    }
-
-    /** Choisit l'onglet d'indice donné (le harnais y passe). */
-    void harnessSelectTab(int index) {
-        TabLayout.Tab tab = tabLayout.getTabAt(index);
-        if (tab != null) {
-            tab.select();
-        }
-    }
-
-    /** ALLUME OU ÉTEINT l'IA de démonstration (le harnais y passe —
-     * le bouton du menu prend le même chemin). */
-    void harnessToggleDemoAi() {
-        editorHost.toggleDemoAi();
-    }
-
-    /** Le moteur de démonstration (null : éteint — le harnais le
-     * lit). */
-    FakeAiBackend harnessDemoBackend() {
-        return editorHost.demoBackend();
-    }
-
-    /** La façade de l'IA de démonstration (null : éteinte — le
-     * harnais la lit). */
-    AiAssistant harnessDemoAssistant() {
-        return editorHost.demoAssistant();
     }
 
     /**
@@ -449,56 +433,12 @@ public final class MainActivity extends Activity
     }
 
     /**
-     * L'ÉCRAN DES SERVEURS (le tiroir y mène — phase 3 : le
-     * catalogue des serveurs, le journal de trafic, le branchement,
-     * le serveur externe par sa commande).
+     * L'ÉCRAN DES SERVEURS (le tiroir y mène — phase 3) : le
+     * catalogue, le journal de trafic, le branchement — [ServersDialog].
      */
     @Override
     public void onOpenServers() {
-        CrashJournal.setSection("écran des serveurs");
-        StringBuilder content = new StringBuilder();
-        for (ServerCatalog.Server server : ServerCatalog.known()) {
-            content.append(server.name()).append(" (")
-                    .append(server.kind()).append(")\n")
-                    .append(server.description()).append("\n\n");
-        }
-        content.append("── le journal de trafic ──\n");
-        for (String line : editorHost.journal().snapshot()) {
-            content.append(line).append('\n');
-        }
-        android.widget.TextView body = new android.widget.TextView(this);
-        body.setText(content);
-        body.setPadding(dp(20), dp(12), dp(20), dp(12));
-        android.widget.ScrollView scroller = new android.widget.ScrollView(this);
-        scroller.addView(body);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(editorHost.lspLabel() == null
-                        ? "Serveurs de langage — aucun branché"
-                        : "Serveurs de langage — " + editorHost.lspLabel())
-                .setView(scroller)
-                .setPositiveButton("Serveur de démo",
-                        (dialog, which) -> editorHost.connectDemoServer())
-                .setNeutralButton("Serveur externe…",
-                        (dialog, which) -> askExternalServer())
-                .setNegativeButton("Fermer", (dialog, which) -> { })
-                .show();
-    }
-
-    /**
-     * LA COMMANDE DU SERVEUR EXTERNE se demande (phase 3 : une
-     * commande et ses arguments — p. ex. via Termux).
-     */
-    private void askExternalServer() {
-        android.widget.EditText champ = new android.widget.EditText(this);
-        champ.setHint("commande et arguments (p. ex. termux-exec lua-language-server)");
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Serveur externe")
-                .setView(champ)
-                .setPositiveButton("Lancer", (dialog, which) ->
-                        editorHost.connectExternalServer(
-                                champ.getText().toString()))
-                .setNegativeButton("Annuler", (dialog, which) -> { })
-                .show();
+        jo.pigma.sample.ui.servers.ServersDialog.show(this, editorHost);
     }
 
     /**
@@ -579,153 +519,23 @@ public final class MainActivity extends Activity
      */
     @Override
     public void onOpenFolder() {
-        startActivityForResult(new android.content.Intent(
-                android.content.Intent.ACTION_OPEN_DOCUMENT_TREE),
-                REQUEST_OPEN_FOLDER);
+        startActivityForResult(FolderChooser.openFolderIntent(),
+                FolderChooser.REQUEST_OPEN_FOLDER);
     }
 
     /**
-     * LE CHOIX DU DOSSIER revient (phase 2) : les documents du
-     * dossier se listent (le service d'écriture — jamais le fil
-     * d'interface), l'écran y choisit un document.
+     * LE CHOIX DU DOSSIER REVIENT (phase 2) : le dossier se retient,
+     * les documents se listent — [FolderChooser].
      */
     @Override
     protected void onActivityResult(int requestCode, int resultCode,
             android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_OPEN_FOLDER
-                || resultCode != RESULT_OK || data == null
-                || data.getData() == null) {
-            return;
+        if (requestCode == FolderChooser.REQUEST_OPEN_FOLDER
+                && resultCode == RESULT_OK) {
+            FolderChooser.onFolderResult(this, editorHost, graph.prefs(),
+                    data);
         }
-        android.net.Uri folder = data.getData();
-        graph.prefs().addRecentFolder(folder);
-        CrashJournal.setSection("SAF : " + folder.getLastPathSegment());
-        editorHost.openSafFolder(folder, entries -> showFolderEntries(entries));
-    }
-
-    /**
-     * Les documents du dossier choisi s'affichent (phase 2) : le
-     * tap ouvre le document (la lecture part au service d'écriture,
-     * le document prend la vue à son retour).
-     */
-    private void showFolderEntries(
-            java.util.List<jo.pigma.sample.data.ProjectRepository.FolderEntry> entries) {
-        if (entries.isEmpty()) {
-            android.widget.Toast.makeText(this,
-                    "le dossier ne porte aucun document",
-                    android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String[] names = new String[entries.size()];
-        for (int at = 0; at < entries.size(); at++) {
-            names[at] = entries.get(at).name();
-        }
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Documents du dossier")
-                .setItems(names, (dialog, which) -> editorHost
-                        .openExternalDocument(names[which],
-                                entries.get(which).documentUri()))
-                .show();
-    }
-
-    /**
-     * La façade LSP du harnais : le scénario y règle ses fonctions
-     * (les coupes une à une — l'éprouve de l'étude de l'éditeur de
-     * référence).
-     *
-     * @return la façade branchée à la vue, jamais null
-     */
-    LspEditor harnessLsp() {
-        return editorHost.lsp();
-    }
-
-    /** La façade du second éditeur (le scénario Duo y lit l'état). */
-    LspEditor harnessDuo() {
-        return editorHost.duo();
-    }
-
-    /** Le registre partagé (le scénario y compte les serveurs). */
-    LspWorkspace harnessWorkspace() {
-        return editorHost.workspace();
-    }
-
-    /** Le second éditeur (le scénario y frappe le document XML). */
-    EditorView harnessDuoEditor() {
-        return editorHost.duoEditor();
-    }
-
-    /**
-     * Le serveur de la façade meurt : la liaison se coupe sous lui
-     * sans débrancher la façade (le harnais y reproduit le crash de
-     * l'appareil — la future de correctifs échoue « flux fermé »,
-     * la réponse arrive null).
-     */
-    void harnessKillServer() {
-        editorHost.killServer();
-    }
-
-    /**
-     * La barre d'onglets du harnais : le scénario de la refonte y
-     * choisit ses onglets par programme.
-     *
-     * @return la barre d'onglets, jamais null
-     */
-    TabLayout harnessTabLayout() {
-        return tabLayout;
-    }
-
-    /**
-     * Le drawer du harnais : le scénario de la refonte y ouvre et y
-     * referme le menu.
-     *
-     * @return le panneau à drawer, jamais null
-     */
-    androidx.drawerlayout.widget.DrawerLayout harnessDrawer() {
-        return drawerLayout;
-    }
-
-    /** Le drawer s'ouvre par le harnais (le clic de navigation y mène). */
-    void harnessOpenDrawer() {
-        openCloseDrawer();
-    }
-
-    /**
-     * Le menu coulissant du drawer (le scénario y cherche ses
-     * boutons).
-     *
-     * @return le panneau du menu, jamais null
-     */
-    LinearLayout harnessDrawerMenu() {
-        return drawerMenu;
-    }
-
-    /**
-     * L'HÔTE DE L'ÉDITEUR du harnais (la navigation d'ailleurs y
-     * s'éprouve — phase 3 : les places d'ailleurs, les
-     * remplacements des autres documents).
-     */
-    EditorHost harnessEditorHost() {
-        return editorHost;
-    }
-
-    /**
-     * LA LIGNE DE STATUT du harnais (le point de modification du
-     * document courant s'y lit — « ● » avant enregistré).
-     */
-    String harnessStatusLine() {
-        return ((android.widget.TextView) binding.status).getText()
-                .toString();
-    }
-
-    /**
-     * La feuille basse du harnais : le scénario de la refonte y lit
-     * l'état et le tire.
-     *
-     * @return le comportement de la feuille, jamais null
-     */
-    BottomSheetBehavior<LinearLayout> harnessSheetBehavior() {
-        return sheetBehavior;
     }
 
     /**

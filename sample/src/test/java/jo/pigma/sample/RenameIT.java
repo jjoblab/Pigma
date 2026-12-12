@@ -53,7 +53,7 @@ public final class RenameIT {
     public void renameConfirmsAndUndoesAsOneBlock() throws Exception {
         MainActivity screen = openScreen();
         String original = fileText(screen);
-        boolean posed = screen.harnessEditorHost().navigation()
+        boolean posed = screen.editorHost().navigation()
                 .onExternalEdits(Map.of("file:///demo.xml", List.of(
                         edit(0, 0, 0, 5, "<!--x"),
                         edit(1, 0, 1, 3, "<!--"))));
@@ -70,7 +70,7 @@ public final class RenameIT {
         // [Appliquer] : le fichier réel prend les remplacements — le
         // bouton du dialogue et l'essai passent par la MÊME méthode
         // (le geste du clic n'est pas ce qui s'éprouve, le bloc oui)
-        EditConfirmation.applyLatest(screen, screen.harnessEditorHost());
+        EditConfirmation.applyLatest(screen, screen.editorHost());
         attendreQue(() -> {
             try {
                 return !original.equals(fileText(screen));
@@ -87,7 +87,7 @@ public final class RenameIT {
                 org.robolectric.Shadows.shadowOf(undo)
                         .getTitle().toString());
         // [Annuler tout] : l'instantané d'avant revient — d'un bloc
-        EditConfirmation.undoLatest(screen, screen.harnessEditorHost());
+        EditConfirmation.undoLatest(screen, screen.editorHost());
         attendreQue(() -> {
             try {
                 return original.equals(fileText(screen));
@@ -107,7 +107,7 @@ public final class RenameIT {
     public void refusingTheConfirmationWritesNothing() throws Exception {
         MainActivity screen = openScreen();
         String original = fileText(screen);
-        screen.harnessEditorHost().navigation()
+        screen.editorHost().navigation()
                 .onExternalEdits(Map.of("file:///demo.xml",
                         List.of(edit(0, 0, 0, 5, "<!--x"))));
         AlertDialog confirmation = ShadowAlertDialog.getLatestAlertDialog();

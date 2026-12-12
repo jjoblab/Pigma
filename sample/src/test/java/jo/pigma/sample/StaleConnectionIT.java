@@ -68,11 +68,11 @@ public final class StaleConnectionIT {
         // la poignée de main vit : la façade l'annonce AVANT de la
         // publier (le looper en pause retient la notification en file)
         assertTrue("la poignée de main vit (pré-requis)",
-                await(10_000L, () -> screen.harnessLsp().isConnected()));
+                await(10_000L, () -> screen.editorHost().lsp().isConnected()));
 
         // L'ONGLET D'AUTRE LANGAGE : le débranchement part AVANT que
         // le CONNECTED en file ne se vide
-        screen.harnessSelectTab(1);
+        screen.tabLayout().getTabAt(1).select();
         Button after = findButton(
                 activity.findViewById(android.R.id.content), "LSP");
         assertTrue("la liaison s'est débranchée (pré-requis)",

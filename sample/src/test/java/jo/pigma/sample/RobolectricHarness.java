@@ -74,6 +74,19 @@ public final class RobolectricHarness {
     private int scenarios;
 
     /**
+     * Choisit l'onglet d'indice donné (la BARRE PUBLIQUE de l'écran
+     * — phase 6 : le graphe en est la porte, l'écran ne porte plus
+     * un seul accesseur {@code harness*}).
+     */
+    private void selectTab(Activity activity, int index) {
+        com.google.android.material.tabs.TabLayout.Tab tab =
+                ((MainActivity) activity).tabLayout().getTabAt(index);
+        if (tab != null) {
+            tab.select();
+        }
+    }
+
+    /**
      * L'écran de démonstration se construit : l'activité réelle, la
      * vue de bibliothèque y vit, la connexion du clavier s'y crée.
      */
@@ -299,7 +312,7 @@ public final class RobolectricHarness {
      */
     private void kotlinTab() throws InterruptedException {
         begin("Kotlin : ouverture et remplissage");
-        ((MainActivity) activity).harnessSelectTab(3);
+        selectTab(activity, 3);
         frame();
         idle();
         check("le remplissage de fond attendu",
@@ -312,7 +325,7 @@ public final class RobolectricHarness {
                         && syntax.lineCount() > 0);
         detail(syntax.lexedLineCount() + "/" + syntax.lineCount()
                 + " lignes, " + syntax.tokenCount() + " jetons");
-        ((MainActivity) activity).harnessSelectTab(0);
+        selectTab(activity, 0);
         frame();
         idle();
         editor.awaitBackgroundFill(20_000L);
@@ -1254,7 +1267,7 @@ public final class RobolectricHarness {
                 editor.usageCard().isShown());
         // le document change : l'onglet Kotlin ouvre, le document
         // Java se range avec ses popups
-        ((MainActivity) activity).harnessSelectTab(3);
+        selectTab(activity, 3);
         frame();
         idle();
         check("la carte des usages se range au document perdu",
@@ -1262,7 +1275,7 @@ public final class RobolectricHarness {
         // le retour au document Java (l'onglet revient) : la carte ne
         // RENAÎT pas (le fantôme d'avant vivait — vivante, ancrée au
         // texte d'avant)
-        ((MainActivity) activity).harnessSelectTab(0);
+        selectTab(activity, 0);
         frame();
         idle();
         editor.awaitBackgroundFill(20_000L);
