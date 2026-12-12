@@ -252,89 +252,15 @@ public final class MainActivity extends Activity
         // les plantages d'avant (un force close s'est écrit au
         // journal) s'annoncent à la réouverture : l'utilisateur les
         // voit, les copie, les efface — le diagnostic part avec eux
-        showPendingCrashes();
+        jo.pigma.sample.diagnostics.CrashDialogs.announcePending(this, getFilesDir());
     }
 
     /**
-     * Les plantages non consommés s'affichent : une boîte de
-     * dialogue par plantage du journal (la pile complète, la
-     * section où il est arrivé). L'utilisateur copie le texte au
-     * bouton « Copier les logs » (le presse-papiers le porte, le
-     * diagnostic part avec lui) ou l'efface ; les plantages
-     * affichés sont consommés — la prochaine ouverture ne les
-     * remontre pas.
+     * Les boîtes de plantage vivent à [CrashDialogs] depuis la
+     * phase 1 de la refonte (l'annonce à la réouverture, la
+     * consultation manuelle, la copie) — l'écran n'en tient que
+     * l'appel.
      */
-    private void showPendingCrashes() {
-        java.util.List<String> crashes =
-                CrashJournal.pendingCrashes(getFilesDir());
-        if (crashes.isEmpty()) {
-            return;
-        }
-        for (int i = 0; i < crashes.size(); i++) {
-            String crash = crashes.get(i);
-            String body = crash + "\n(section : "
-                    + sectionOfCrash(crash) + ")";
-            android.app.AlertDialog.Builder dialog =
-                    new android.app.AlertDialog.Builder(this);
-            dialog.setTitle("Plantage " + (i + 1) + " sur "
-                    + crashes.size() + " — copiez-le, il dit la cause");
-            // le message du dialogue : le plantage au complet, la
-            // sélection y reste possible (copier au long-pression)
-            android.widget.TextView crashView = new android.widget.TextView(this);
-            crashView.setTypeface(Typeface.MONOSPACE);
-            crashView.setTextSize(11.0f);
-            crashView.setText(body);
-            crashView.setPadding(dp(12), dp(8), dp(12), dp(8));
-            dialog.setView(crashView);
-            // COPIER LES LOGS : le plantage au complet part au
-            // presse-papiers d'un bouton — l'utilisateur colle la
-            // pile à l'analyse sans sélectionner à la main
-            dialog.setPositiveButton("Copier les logs", (which, whichButton) -> {
-                copyText(body);
-                CrashJournal.clear(getFilesDir());
-            });
-            dialog.setNeutralButton("Garder", (which, whichButton) -> {
-            });
-            dialog.show();
-        }
-    }
-
-    /**
-     * La copie au presse-papiers : le texte y part (le bouton
-     * « Copier les logs » des plantages s'en sert), un toast le
-     * confirme à l'écran.
-     *
-     * @param text le texte à copier, jamais null
-     */
-    private void copyText(String text) {
-        android.content.ClipData clip =
-                android.content.ClipData.newPlainText("pigma-crash", text);
-        android.content.ClipboardManager clipboard =
-                (android.content.ClipboardManager)
-                        getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(clip);
-        }
-        Toast.makeText(this, "logs du plantage copiés (" + text.length()
-                + " caractères) — collez-les à l'analyse",
-                Toast.LENGTH_LONG).show();
-    }
-
-    /**
-     * La section d'un plantage écrit : la ligne « section : … » du
-     * journal s'y lit (le champ va avec la pile).
-     *
-     * @param crash l'entrée du journal
-     * @return la section citée, « ? » si absente
-     */
-    private static String sectionOfCrash(String crash) {
-        for (String line : crash.split("\n")) {
-            if (line.startsWith("section : ")) {
-                return line.substring("section : ".length());
-            }
-        }
-        return "?";
-    }
 
     /**
      * Le choix d'onglet : le document de démonstration correspondant
@@ -549,44 +475,11 @@ public final class MainActivity extends Activity
 
     /**
      * Le journal des crashs se consulte (le tiroir y mène —
-     * [DrawerMenu.Host]) : les plantages capturés s'y relisent à la
-     * demande (la pile au complet, la section où chacun est arrivé)
-     * et s'effacent d'un clic — la consultation manuelle complète
-     * l'annonce automatique à la réouverture.
+     * [DrawerMenu.Host]) : les dialogues vivent à [CrashDialogs].
      */
     @Override
     public void onOpenCrashJournal() {
-        java.util.List<String> crashes =
-                CrashJournal.pendingCrashes(getFilesDir());
-        CrashJournal.setSection("journal des crashs");
-        if (crashes.isEmpty()) {
-            Toast.makeText(this, "aucun plantage au journal — "
-                    + "la section courante est « "
-                    + CrashJournal.currentSection() + " »",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        StringBuilder body = new StringBuilder();
-        for (String crash : crashes) {
-            body.append(crash.trim()).append("\n\n");
-        }
-        android.app.AlertDialog.Builder dialog =
-                new android.app.AlertDialog.Builder(this);
-        dialog.setTitle(crashes.size() + " plantage(s) capturé(s)");
-        android.widget.TextView crashView = new android.widget.TextView(this);
-        crashView.setTypeface(Typeface.MONOSPACE);
-        crashView.setTextSize(11.0f);
-        crashView.setText(body.toString().trim());
-        crashView.setPadding(dp(12), dp(8), dp(12), dp(8));
-        dialog.setView(crashView);
-        dialog.setPositiveButton("Copier les logs", (which, whichButton) ->
-                copyText(body.toString().trim()));
-        dialog.setNeutralButton("Effacer", (which, whichButton) -> {
-            CrashJournal.clear(getFilesDir());
-            Toast.makeText(this, "journal effacé", Toast.LENGTH_SHORT)
-                    .show();
-        });
-        dialog.show();
+        jo.pigma.sample.diagnostics.CrashDialogs.showJournal(this, getFilesDir());
     }
 
     /**
