@@ -348,7 +348,7 @@ public final class EditCommands {
      * @param text  le texte posé, jamais null
      */
     public void applyEdit(int start, int end, CharSequence text) {
-        // LES BORNES SE CALLENT (le terrain du 2026-12-12 : « même quand
+        // LES BORNES SE CALLENT (le terrain : « même quand
         // j'appuie sur delete » — une composition IME résiduelle ou une
         // plage d'analyse périmée pouvait sortir du tampon, getText y
         // levait IndexOutOfBounds et l'atelier mourait) : le clamp est la
@@ -364,7 +364,7 @@ public final class EditCommands {
         int line = host.buffer().lineOfOffset(from);
         int occupiedStart = from;
         int occupiedEnd = Math.min(from + text.length(), host.buffer().length());
-        // LE BATCH D'ANNULATION (chantier 162) : la transaction d'une
+        // LE BATCH D'ANNULATION : la transaction d'une
         // édition directe vit au partage — un batch IME ouvert y
         // groupe ses éditions (la composition entière = UNE unité
         // d'annulation), sinon l'unité du geste seul demeure
@@ -430,7 +430,7 @@ public final class EditCommands {
         // le curseur se calle aussi (un état de course peut le porter
         // au-delà du tampon — le clamp de applyEdit y veillera)
         int caret = Math.min(host.caret(), host.buffer().length());
-        // L'EMOJI ENTIER (chantier 162, la facture IME de la
+        // L'EMOJI ENTIER (la facture IME de la
         // référence : sa machine à états du retour arrière y emporte
         // le CLUSTER) : la suppression d'UNE unité à gauche emporte
         // la paire de substitution entière, ses sélecteurs de

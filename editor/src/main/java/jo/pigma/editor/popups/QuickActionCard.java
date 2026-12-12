@@ -282,7 +282,7 @@ public final class QuickActionCard {
 
     /**
      * Le doigt tombé sur la carte lui appartient : la rangée s'ARME
-     * au DOWN (l'UP la joue — le terrain du 2026-12-12 : « la
+     * au DOWN (l'UP la joue — le terrain : « la
      * sélection est faite sans même que j'ai eu le temps de
      * choisir », l'action à la DESCENTE ne laissait aucune place au
      * choix) ; le reste consomme sans agir. Hors de la carte : faux

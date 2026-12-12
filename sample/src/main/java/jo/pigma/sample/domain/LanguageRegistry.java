@@ -133,7 +133,7 @@ public final class LanguageRegistry {
      * Le LANGAGE d'un nom de fichier (phase 2 : un document externe
      * — un dossier SAF — porte son langage à son extension).
      *
-     * <p>LA FRONTIÈRE (chantier 160) : l'inconnu sert la famille
+     * <p>LA FRONTIÈRE : l'inconnu sert la famille
      * NEUTRE — plus jamais Java par défaut (la coloration absurde
      * du terrain : un « .png » s'ouvrait en Java).</p>
      *
@@ -150,7 +150,7 @@ public final class LanguageRegistry {
      * Le nom d'onglet d'une extension (l'inverse du nom de fichier —
      * les dossiers SAF s'y ouvrent).
      *
-     * <p>LA FRONTIÈRE (chantier 160) : l'inconnu devient « Texte » —
+     * <p>LA FRONTIÈRE : l'inconnu devient « Texte » —
      * la famille neutre, plus jamais « Java » (la coloration absurde
      * du terrain).</p>
      *

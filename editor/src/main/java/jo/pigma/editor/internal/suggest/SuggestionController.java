@@ -312,8 +312,7 @@ public final class SuggestionController {
     /**
      * LE CURSEUR VIT-IL DANS UN APPEL OUVERT ? La PORTE LOCALE de
      * l'aide aux paramètres — la leçon de l'éditeur de référence : le
-     * gate scanne (borné), la question part armée. Le terrain du
-     * 2026-12-12 : « le curseur placé après un « ( » ne montrait
+     * gate scanne (borné), la question part armée. Le terrain : « le curseur placé après un « ( » ne montrait
      * rien » — la carte de signature ne naissait que d'une saisie
      * armée, la parenthèse ouvrante n'armait jamais rien.
      *

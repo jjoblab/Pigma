@@ -2070,8 +2070,8 @@ public final class LspEditor {
 
     /**
      * Pose sur la vue les déclencheurs de complétion ANNONCÉS PAR LE
-     * SERVEUR (les {@code triggerCharacters} de sa déclaration — le
-     * chantier des plans de parité XML/Java de l'atelier : le constat
+     * SERVEUR (les {@code triggerCharacters} de sa déclaration — les
+     * plans de parité XML/Java de l'atelier : le constat
      * « le consommateur ne lit pas les triggerCharacters » y vivait
      * depuis le plan Kotlin §3.3 ; le XML frappe {@code <}, {@code /},
      * {@code :}, {@code =} que la liste en dur ignorait — la carte y
@@ -2082,13 +2082,13 @@ public final class LspEditor {
      * filtre null/vide, jamais une seconde dédup.
      */
     private void poserTriggersAnnonces() {
-        StringBuilder caracteres = new StringBuilder();
+        StringBuilder triggers = new StringBuilder();
         for (String annonce : capabilities.completionTriggers()) {
             if (annonce != null && !annonce.isEmpty()) {
-                caracteres.append(annonce);
+                triggers.append(annonce);
             }
         }
-        view.setSuggestionTriggers(caracteres.length() == 0 ? null : caracteres.toString());
+        view.setSuggestionTriggers(triggers.length() == 0 ? null : triggers.toString());
     }
 
     /**
@@ -3248,7 +3248,7 @@ public final class LspEditor {
             // en vol, le serveur VIVANT les repose (un didChange par
             // frappe amortie ne les retire jamais — sinon la carte
             // XML perdrait < / : = au premier envoi, le contre-sens
-            // exact du chantier)
+            // exact de l'intention)
             poserTriggersAnnonces();
             // le surlignage se range à la frappe (le tampon), la demande
             // amortie en repose des fraîches : le didChange part avant

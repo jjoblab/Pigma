@@ -625,7 +625,7 @@ public final class Languages {
      * sert le C avant le C++, « mjs » le JavaScript avant que « mts »
      * ne serve le TypeScript.
      *
-     * <p>LA FRONTIÈRE (chantier 160, le terrain du jour trois : «
+     * <p>LA FRONTIÈRE (le terrain : «
      * l'ouverture d'un type de fichier non supporté crashe ») : une
      * extension inconnue sert la famille NEUTRE ({@link #PLAIN}),
      * JAMAIS {@code null} — la recette de la référence (sora-editor :

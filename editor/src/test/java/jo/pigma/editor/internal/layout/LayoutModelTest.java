@@ -260,7 +260,7 @@ public class LayoutModelTest {
         assertEquals(1, flat.rowsOf(0));
     }
 
-    /** LA GÉOMÉTRIE MÉMOÏSÉE (chantier 161) : les bornes répétées
+    /** LA GÉOMÉTRIE MÉMOÏSÉE : les bornes répétées
      * répondent IDENTIQUEMENT — le défilement ne paie plus le
      * balayage du document à chaque trame ; les MESURES changent
      * (le zoom) : la géométrie meurt, la borne suit. */
@@ -290,7 +290,7 @@ public class LayoutModelTest {
         assertEquals(maxY, model.maxScrollY(), 0.0f);
     }
 
-    /** LE REPLI BINAIRE sous coupe (chantier 161) : la ligne d'un
+    /** LE REPLI BINAIRE sous coupe : la ligne d'un
      * indice visuel se cherche en O(log n) — le verdict y est
      * EXACTEMENT celui de la boucle d'origine, cachées comprises. */
     @Test
@@ -319,7 +319,7 @@ public class LayoutModelTest {
         assertEquals(0, model.lineOfVisibleIndex(-1));
     }
 
-    /** LE REPLI BINAIRE avec une CACHÉE sous coupe (chantier 161) :
+    /** LE REPLI BINAIRE avec une CACHÉE sous coupe :
      * une cachée ne compte pas — l'indice de sa visible suivante y
      * tombe, jamais le milieu d'une cachée. */
     @Test

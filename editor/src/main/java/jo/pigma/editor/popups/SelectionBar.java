@@ -360,7 +360,7 @@ public final class SelectionBar {
 
     /**
      * Le doigt tombé sur la barre lui appartient : la pastille
-     * s'ARME au DOWN (l'UP la joue — le terrain du 2026-12-12 : « la
+     * s'ARME au DOWN (l'UP la joue — le terrain : « la
      * sélection est faite sans même que j'ai eu le temps de choisir
      * », l'action à la DESCENTE ne laissait AUCUNE place au choix).
      * Hors de la barre : faux — le geste poursuit sa vie vers
