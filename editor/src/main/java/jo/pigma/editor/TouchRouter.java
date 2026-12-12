@@ -759,11 +759,11 @@ final class TouchRouter {
                             > 2 * Math.abs(event.getY() - view.touch.startY())) {
                 float dx = event.getX() - view.touch.startX();
                 if (dx > view.dp(96)) {
-                    view.acceptGhostText();
+                    view.completionEngine().acceptGhostText();
                 } else if (dx > 0) {
-                    view.acceptGhostWord();
+                    view.completionEngine().acceptGhostWord();
                 } else {
-                    view.rejectGhostText();
+                    view.completionEngine().rejectGhostText();
                 }
                 view.ghostGesturePlayed = true;
                 view.touch.settle();

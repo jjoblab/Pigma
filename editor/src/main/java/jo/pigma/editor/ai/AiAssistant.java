@@ -149,7 +149,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         view.serverMenus().setAssistantProvider(this);
         view.serverMenus().setInfoCancelAction(this::cancelFlight);
         view.analysisBridge().setAnalysisListener(this::analysisSettled);
-        view.setGhostListener(this);
+        view.completionEngine().setGhostListener(this);
         refreshEditAction();
     }
 
@@ -166,12 +166,12 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         view.serverMenus().setAssistantProvider(null);
         view.serverMenus().setInfoCancelAction(null);
         view.analysisBridge().setAnalysisListener(null);
-        view.setGhostListener(null);
-        view.setGhostTextEnabled(false);
+        view.completionEngine().setGhostListener(null);
+        view.completionEngine().setGhostTextEnabled(false);
         view.serverMenus().armInfoCancel(null);
         view.serverMenus().dismissAiEditPopup();
         view.serverMenus().dismissAiDiffPopup();
-        view.dismissGhost();
+        view.completionEngine().dismissGhost();
         proposal = null;
         lastAsk = null;
         newErrorCheck = null;
@@ -227,7 +227,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
      */
     public void setInlineCompletionEnabled(boolean enabled) {
         inlineEnabled = enabled;
-        view.setGhostTextEnabled(enabled);
+        view.completionEngine().setGhostTextEnabled(enabled);
     }
 
     /**
@@ -237,7 +237,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
      * @param millis la temporisation, en millisecondes
      */
     public void setGhostTimeoutMs(long millis) {
-        view.setGhostTimeoutMs(millis);
+        view.completionEngine().setGhostTimeoutMs(millis);
     }
 
     /**
@@ -254,15 +254,15 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 && capabilities.accepts(AiTask.EDIT_SELECTION)
                 && context.allowed(documentName, languageId);
         if (wanted && posedEditLabel == null) {
-            view.addSelectionAction(label, this::openEditBar);
+            view.completionEngine().addSelectionAction(label, this::openEditBar);
             posedEditLabel = label;
         } else if (!wanted && posedEditLabel != null) {
-            view.removeSelectionAction(posedEditLabel);
+            view.completionEngine().removeSelectionAction(posedEditLabel);
             posedEditLabel = null;
         } else if (wanted && !label.equals(posedEditLabel)) {
             // les chaînes ont bougé : la pastille les suit
-            view.removeSelectionAction(posedEditLabel);
-            view.addSelectionAction(label, this::openEditBar);
+            view.completionEngine().removeSelectionAction(posedEditLabel);
+            view.completionEngine().addSelectionAction(label, this::openEditBar);
             posedEditLabel = label;
         }
     }
@@ -813,9 +813,9 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 liveGhost = null;
                 if (result instanceof AiResult.Insertion insert
                         && insert.offset() == offset) {
-                    view.showGhostText(insert.text(), revision, offset);
+                    view.completionEngine().showGhostText(insert.text(), revision, offset);
                 } else {
-                    view.dismissGhost();
+                    view.completionEngine().dismissGhost();
                 }
             });
         }
@@ -828,7 +828,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                 }
                 ghostFlying = null;
                 liveGhost = null;
-                view.dismissGhost();
+                view.completionEngine().dismissGhost();
             });
         }
     }
@@ -1002,7 +1002,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
                         // pose — la déclaration qui enserre le curseur
                         // du départ (la plus interne : la méthode devant
                         // sa classe), le commentaire se pose à sa ligne
-                        int declLine = view.declarationLineAt(anchorLine);
+                        int declLine = view.completionEngine().declarationLineAt(anchorLine);
                         at = view.getBuffer().getLineStart(
                                 Math.min(declLine,
                                         view.getBuffer().getLineCount() - 1));

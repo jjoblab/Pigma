@@ -137,8 +137,8 @@ public final class PopupTouchIT {
         idle();
         frame();
         idle();
-        boolean completionShown = editor.completionCard() != null
-                && editor.completionCard().isShown();
+        boolean completionShown = editor.completionEngine().completionCard() != null
+                && editor.completionEngine().completionCard().isShown();
         System.out.println("complétion vivante avant la recherche : "
                 + completionShown);
         editor.serverMenus().toggleSearchPopup();
@@ -146,11 +146,11 @@ public final class PopupTouchIT {
         idle();
         frame();
         System.out.println("complétion vivante après l'ouverture de la recherche : "
-                + (editor.completionCard() != null
-                        && editor.completionCard().isShown()));
+                + (editor.completionEngine().completionCard() != null
+                        && editor.completionEngine().completionCard().isShown()));
         assertTrue("la complétion se range à l'ouverture de la recherche",
-                editor.completionCard() == null
-                        || !editor.completionCard().isShown());
+                editor.completionEngine().completionCard() == null
+                        || !editor.completionEngine().completionCard().isShown());
         connection.commitText("ne", 1);
         idle();
         frame();

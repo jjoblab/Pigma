@@ -624,6 +624,19 @@ public final class EditorView extends View {
     /** AnalysisBridge : le satellite du paquet. */
     final AnalysisBridge analysisBridge = new AnalysisBridge(this);
 
+    /** CompletionEngine : le satellite du paquet. */
+    final CompletionEngine completionEngine = new CompletionEngine(this);
+
+    /** L'accesseur du satellite (contract public). */
+    public CompletionEngine completionEngine() {
+        return completionEngine;
+    }
+
+    /** Le délai du fantôme (la façade du contrat externe). */
+    public void setGhostTimeoutMs(long timeoutMs) {
+        completionEngine.setGhostTimeoutMs(timeoutMs);
+    }
+
     /** L'accesseur du satellite (contract public). */
     public AnalysisBridge analysisBridge() {
         return analysisBridge;
@@ -715,12 +728,12 @@ public final class EditorView extends View {
 
     /** Le fantôme vit-il à l'œil de l'hôte ? (désactivé par défaut —
      * l'hôte l'arme quand son moteur déclare la tâche). */
-    private boolean ghostEnabled;
+    boolean ghostEnabled;
 
     /** L'écouteur des suggestions du fantôme (l'assistant y branche
      * son moteur — null : personne n'écoute, le fantôme ne naît
      * pas). */
-    private GhostListener ghostListener;
+    GhostListener ghostListener;
 
     /** La révision d'ancrage du fantôme (un texte qui bouge le masque). */
     int ghostRevision = -1;
@@ -730,7 +743,7 @@ public final class EditorView extends View {
 
     /** La pose d'un mot du fantôme vit (sa propre frappe ne
      * re-déclenche pas l'attente). */
-    private boolean ghostApplying;
+    boolean ghostApplying;
 
     /** Le geste du fantôme se joue UNE fois par contact. */
     boolean ghostGesturePlayed;
@@ -740,7 +753,7 @@ public final class EditorView extends View {
 
     /** L'échéance de l'attente du fantôme (la temporisation de la frappe
      * la porte — la trame ne paie rien tant qu'elle ne court pas). */
-    private final Runnable ghostTimeout = this::ghostTimeoutFired;
+    final Runnable ghostTimeout = completionEngine::ghostTimeoutFired;
 
     /** Les bâtisseurs de la passe d'analyse en cours (par tranches postées). */
     SymbolIndex.Builder indexBuilder;
@@ -1020,7 +1033,7 @@ public final class EditorView extends View {
     int quickActionsCaret = -1;
 
     /** Les actions de l'hôte sur la barre de sélection (posées par l'app). */
-    private final List<SelectionBar.HostAction> hostSelectionActions =
+    final List<SelectionBar.HostAction> hostSelectionActions =
             new ArrayList<>();
 
     /**
@@ -1218,32 +1231,16 @@ public final class EditorView extends View {
     static final int COMPLETION_ORIGIN_TAP = 1;
 
     /** L'origine « la demande » (la carte vit quinze secondes). */
-    private static final int COMPLETION_ORIGIN_MANUAL = 2;
-
-    /**
-     * La durée d'inactivité de l'origine courante (ms) : le STYLE
-     * la porte (C3 du prompt — l'hôte peut la régler au bâtisseur),
-     * le toucher vit court (le temps de lire), la frappe vit moyen,
-     * la demande vit long.
-     */
-    private long completionIdleMs() {
-        if (completionOrigin == COMPLETION_ORIGIN_TAP) {
-            return popupStyle.completionTapIdleMs();
-        }
-        if (completionOrigin == COMPLETION_ORIGIN_MANUAL) {
-            return popupStyle.completionManualIdleMs();
-        }
-        return popupStyle.completionIdleMs();
-    }
+    static final int COMPLETION_ORIGIN_MANUAL = 2;
 
     /** La dernière activité de la carte (ms, horloge de disponibilité). */
-    private long completionLastActivity;
+    long completionLastActivity;
 
     /** La fermeture par inactivité (déposée puis retirée à chaque activité). */
-    private final Runnable completionIdleClose = this::closeCompletionIfIdle;
+    final Runnable completionIdleClose = completionEngine::closeCompletionIfIdle;
 
     /** Vrai : le tap dans un mot y ouvre la complétion (§9, activé). */
-    private boolean tapCompletionEnabled = true;
+    boolean tapCompletionEnabled = true;
 
     /** La paire d'appariement du curseur (L2), null si rien n'adjace. */
     StructureDocument.BracketPair bracketPair;
@@ -1335,7 +1332,7 @@ public final class EditorView extends View {
      * (la saisie, le tap, la réponse du serveur) restent directs.
      */
     private final SelectionState.Listener selectionSuggestListener =
-            (caret, anchor) -> post(() -> updateSuggestions(false));
+            (caret, anchor) -> post(() -> completionEngine.updateSuggestions(false));
 
     /**
      * L'écouteur du rapport au clavier : la borne qui
@@ -1390,7 +1387,7 @@ public final class EditorView extends View {
             // propre pose (un mot accepté) ne re-déclenche pas
             // l'attente
             if (!ghostApplying) {
-                ghostTyped();
+                completionEngine.ghostTyped();
             }
             // le remplissage n'est PAS relancé ici : la salve du fond ne
             // doit pas chevaucher le dessin qui suit l'édition —
@@ -1409,7 +1406,7 @@ public final class EditorView extends View {
             // pose du curseur) : le re-filtrage part APRÈS LE GESTE (un
             // post — l'état final seul y parle, comme la trame d'avant
             // ne lisait que lui)
-            post(() -> updateSuggestions(false));
+            post(() -> completionEngine.updateSuggestions(false));
             invalidate();
         }
     };
@@ -2643,7 +2640,7 @@ public final class EditorView extends View {
     void resetTransientUi() {
         clearComposing();
         touch.releaseHandle();
-        dismissGhost();
+        completionEngine.dismissGhost();
         removeCallbacks(completionIdleClose);
         // la pastille de diagnostic vit sa durée : le changement de
         // document la range d'office (sa ligne parlait de l'ancien
@@ -3478,25 +3475,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * Le décalage du SYMBOLE au curseur — la position que le protocole
-     * veut pour questionner un symbole. Le long-clic sélectionne le mot
-     * et place le curseur à sa FIN : une position hors du jeton
-     * ([début, fin)) fait répondre « aucune définition » au serveur
-     * (le terrain du goto mort : chaque requête partait d'un décalage
-     * qui ne portait plus le symbole). Le DÉBUT du mot y part donc —
-     * le milieu du mot au curseur, le début quand le curseur ferme le
-     * mot, le curseur tel quel quand il ne porte pas de mot.
-     *
-     * @return le décalage du symbole au curseur
-     */
-    public int symbolOffsetAtCaret() {
-        int caret = Math.min(selection.caret(), buffer.length());
-        int line = buffer.lineOfOffset(caret);
-        int lineStart = buffer.getLineStart(line);
-        return caretViewport.wordBoundsStart(caret, lineStart);
-    }
-
-    /**
      * Les popups de la vue s'instruisent auprès du gestionnaire —
      * UNE SEULE FOIS à la naissance, leur fermeture et leur vie y
      * demeurent. La famille FLOTTANTE (l'info, les usages, le
@@ -3627,31 +3605,6 @@ public final class EditorView extends View {
         void answer(String documentation, boolean markdown);
     }
 
-    /**
-     * Branche un fournisseur de complétion (null débranche : l'index
-     * local reprend le bandeau).
-     *
-     * @param provider le fournisseur, ou null
-     */
-    public void setSuggestionProvider(SuggestionProvider provider) {
-        suggestionProvider = provider;
-    }
-
-    /**
-     * Pose les déclencheurs de complétion ANNONCÉS PAR LE SERVEUR (le plan
-     * de parité XML/Java de l'atelier : le constat
-     * « le consommateur ne lit pas les triggerCharacters » y vivait
-     * depuis le plan Kotlin §3.3). La liste remplace le repli natif
-     * pour la naissance sans mot (le préfixe vide après le caractère) ;
-     * null ou vide détache : le repli {@code .@} reprend.
-     *
-     * @param triggers les déclencheurs annoncés, ou null
-     */
-    public void setSuggestionTriggers(String triggers) {
-        this.suggestionTriggersAnnonces =
-                triggers == null || triggers.isEmpty() ? null : triggers;
-    }
-
     SuggestionProvider suggestionProvider;
 
     /** Les cibles de navigation du code que le serveur de langage sait résoudre. */
@@ -3691,20 +3644,11 @@ public final class EditorView extends View {
     CodeNavigator codeNavigator;
 
     /**
-     * Branche le navigateur du code (null : le menu n'offre rien de plus).
-     *
-     * @param navigator le navigateur, ou null
-     */
-    public void setCodeNavigator(CodeNavigator navigator) {
-        codeNavigator = navigator;
-    }
-
-    /**
      * Les caractères qui font naître la complétion sans mot tapé (membre,
      * paquet, portée, annotation — le « @ » y ouvre l'ensemble des
      * annotations, le déclencheur @ du plan de l'atelier).
      */
-    private static final String SUGGESTION_TRIGGERS = ".@";
+    static final String SUGGESTION_TRIGGERS = ".@";
 
     /**
      * Les déclencheurs ANNONCÉS PAR LE SERVEUR (la façade y pose les
@@ -3716,7 +3660,7 @@ public final class EditorView extends View {
      * une vue sans serveur garde ses déclencheurs natifs, la carte ne
      * meurt pas au premier détachement.
      */
-    private volatile String suggestionTriggersAnnonces;
+    volatile String suggestionTriggersAnnonces;
 
     /**
      * Le GARDIEN DE L'ACCEPTATION d'un candidat : la façade du serveur
@@ -3731,37 +3675,7 @@ public final class EditorView extends View {
         boolean accept(CompletionCard.Entry entry);
     }
 
-    private CompletionAcceptHandler completionAcceptHandler;
-
-    /**
-     * Branche le gardien de l'acceptation (null : l'insertion par défaut).
-     *
-     * @param handler le gardien, ou null
-     */
-    public void setCompletionAcceptHandler(CompletionAcceptHandler handler) {
-        completionAcceptHandler = handler;
-    }
-
-    /**
-     * Le candidat choisi passe d'abord au gardien.
-     *
-     * @param entry le candidat
-     * @return vrai quand le gardien l'a posé
-     */
-    public boolean acceptCompletion(CompletionCard.Entry entry) {
-        return completionAcceptHandler != null
-                && completionAcceptHandler.accept(entry);
-    }
-
-    /**
-     * Branche le résolveur de documentation (null débranche : le
-     * panneau vit de la documentation PORTÉE seule).
-     *
-     * @param resolver le résolveur, ou null
-     */
-    public void setCompletionDocResolver(CompletionDocResolver resolver) {
-        completionDocResolver = resolver;
-    }
+    CompletionAcceptHandler completionAcceptHandler;
 
     CompletionDocResolver completionDocResolver;
 
@@ -3782,45 +3696,10 @@ public final class EditorView extends View {
          * @param caretOffset le décalage du curseur dans le tampon
          * @return l'aide complète, null pour ranger la carte
          */
-        SignatureHelp signatureAt(int caretOffset);
+        CompletionEngine.SignatureHelp signatureAt(int caretOffset);
     }
 
-    /**
-     * L'aide aux paramètres montrée : les surcharges du serveur (une
-     * LIGNE de signature chacune, la documentation de CHAQUE
-     * paramètre — celle du paramètre actif se montre), l'index de la
-     * signature active et du paramètre actif.
-     */
-    public record SignatureHelp(List<Overload> signatures,
-            int activeSignature, int activeParameter) {
-
-        /**
-         * Une surcharge : sa ligne de signature et les documentations
-         * de ses paramètres.
-         *
-         * @param label          la ligne de la signature
-         * @param parameterDocs  la documentation de chaque paramètre
-         */
-        public record Overload(String label, List<String> parameterDocs) {
-        }
-    }
-
-    /**
-     * Branche un fournisseur d'aide aux paramètres (null débranche :
-     * l'index local reprend la carte).
-     *
-     * @param provider le fournisseur, ou null
-     */
-    public void setSignatureProvider(SignatureProvider provider) {
-        signatureProvider = provider;
-    }
-
-    private SignatureProvider signatureProvider;
-
-    /** La carte de signature (le harnais la lit). */
-    public SignatureCard signatureCard() {
-        return signatureCard;
-    }
+    SignatureProvider signatureProvider;
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -4128,8 +4007,8 @@ public final class EditorView extends View {
         // [refreshSuggestions] — les autres dérivés suivront, un à la
         // fois, éprouve à l'appui)
         analysisBridge.refreshAnalysis();
-        updateSignature();
-        updateSelectionBar();
+        completionEngine.updateSignature();
+        completionEngine.updateSelectionBar();
         serverMenus.updateQuickActions();
         layers.drawDiagnostics(canvas, first, last, count);
         cardsDrawer.drawDiagnosticBadge(canvas);
@@ -4587,42 +4466,6 @@ public final class EditorView extends View {
         caretViewport.caretTo(offset);
     }
 
-    /** Insère le candidat de complétion (le préfixe tapé se remplace). */
-    public void insertCompletion(String candidate) {
-        editCommands.insertCompletion(candidate);
-        consumeCompletionCard();
-    }
-
-    /** Insère le candidat sur sa plage (le remplacement du protocole prime). */
-    public void insertCompletion(String candidate, int start, int end) {
-        editCommands.insertCompletion(candidate, start, end);
-        consumeCompletionCard();
-    }
-
-    /**
-     * L'ACCEPTATION CONSOMME LA CARTE (la migration événementielle — P0-4) : la trame
-     * d'avant la re-fusionnait au préfixe d'après (vide — elle y
-     * mourait) ; sans trame, l'acceptation la ferme ELLE-MÊME (une
-     * carte morte qui flotte mange les gestes — le retour du harnais
-     * : le tap de la gouttière ne passait plus). L'ARMEMENT reste —
-     * la carte de SIGNATURE le partage (T1 : une vraie saisie y ouvre
-     * aussi, la frappe d'avant vaut encore).
-     */
-    public void consumeCompletionCard() {
-        completionCard.set(List.of(), "");
-        suggestionWordStart = -1;
-    }
-
-    /**
-     * LA NAVIGATION DE LA CARTE EST UN ÉVÉNEMENT (la migration événementielle) : le
-     * candidat CHOISI y bouge — sa documentation se demande à SA
-     * survenue (le résolveur du protocole), sans attendre la fusion
-     * d'une trame.
-     */
-    public void cardChosenDocumentation() {
-        askChosenDocumentation();
-    }
-
     /** Pose un texte au curseur (la sélection vivante se remplace). */
     public void insertAtCaret(String text) {
         editCommands.insertAtCaret(text);
@@ -4748,53 +4591,6 @@ public final class EditorView extends View {
      * leçon du double-tap) ni sur une sélection vivante (le mot n'y
      * se tape pas).
      */
-    /**
-     * La carte de complétion se range si son inactivité a expiré
-     * (§9 du rapport) : la durée porte l'origine de la carte — le
-     * TOUCHER vit trois et demie secondes, la FRAPPE huit, la
-     * DEMANDE quinze. Toute interaction avec la carte (le choix, la
-     * navigation de la liste) réveille la minuterie ; la frappe la
-     * réarme d'office.
-     */
-    private void closeCompletionIfIdle() {
-        if (!completionCard.isShown()) {
-            return;
-        }
-        long idle = completionIdleMs();
-        if (android.os.SystemClock.uptimeMillis() - completionLastActivity >= idle) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            // l'inactivité DÉSARME : la trame suivante ne ferait que
-            // re-naître la carte au même endroit (le caret n'a pas
-            // bougé) — la fermeture doit tenir
-            suggestionsArmed = false;
-            invalidate();
-        }
-    }
-
-    /**
-     * La minuterie d'inactivité se réveille : l'interaction courante
-     * (le choix, la navigation, la frappe) repousse l'échéance — la
-     * carte ne se range jamais sous le doigt qui la lit.
-     */
-    private void wakeCompletionIdle() {
-        completionLastActivity = android.os.SystemClock.uptimeMillis();
-        removeCallbacks(completionIdleClose);
-        if (completionCard.isShown()) {
-            postDelayed(completionIdleClose, completionIdleMs());
-        }
-    }
-
-    /**
-     * Le tap ouvre-t-il la carte de complétion dans un mot (§9) :
-     * l'hôte peut l'éteindre — la carte ne naîtrait plus que de la
-     * frappe et de la demande.
-     *
-     * @param enabled vrai : le tap dans un mot ouvre la carte
-     */
-    public void setTapCompletionEnabled(boolean enabled) {
-        tapCompletionEnabled = enabled;
-    }
 
     /**
      * Le tap ouvre-t-il la carte de complétion.
@@ -4803,245 +4599,6 @@ public final class EditorView extends View {
      */
     public boolean isTapCompletionEnabled() {
         return tapCompletionEnabled;
-    }
-
-    /**
-     * La complétion se demande à la main (Ctrl+Espace, le geste de
-     * l'hôte) : la carte y naît à l'origine MANUAL — elle vivra
-     * jusqu'au choix ou à la demande contraire, l'inactivité y est
-     * longue.
-     */
-    public void requestCompletion() {
-        completionOrigin = COMPLETION_ORIGIN_MANUAL;
-        suggestionsArmed = true;
-        updateSuggestions();
-        if (completionCard.isShown()) {
-            wakeCompletionIdle();
-        }
-    }
-
-    /**
-     * L'ARRIVÉE D'UNE RÉPONSE DU SERVEUR EST UN ÉVÉNEMENT (la migration événementielle
-     * — P0-4 : la complétion ne vit plus dans la trame de dessin) : la
-     * façade du serveur de langage l'appelle quand sa réponse atterrit
-     * — les candidats neufs remplissent la carte SANS attendre une
-     * trame de dessin.
-     */
-    public void refreshSuggestions() {
-        updateSuggestions();
-    }
-
-    void updateSuggestions() {
-        updateSuggestions(true);
-    }
-
-    /**
-     * La VARIANTE SILENCIEUSE des événements différés : le
-     * re-filtrage d'un geste terminé (un post — la sélection d'un
-     * mot vit PLUSIEURS poses) ne RÉVEILLE PAS l'inactivité — ce
-     * n'est pas une interaction de l'utilisateur, c'est le rattrapage
-     * de son geste (le réveiller repousserait la fermeture à chaque
-     * pompage du looper, la carte ne mourrait jamais).
-     *
-     * @param wakeIdle vrai : le re-filtrage réveille l'inactivité
-     * (les événements DIRECTS — la saisie, le tap, la réponse du
-     * serveur) ; faux : silencieux (les posts de rattrapage)
-     */
-    private void updateSuggestions(boolean wakeIdle) {
-        if (touch.isHandleDragging() || touch.isTextDragging()) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            return;
-        }
-        // UNE RÉPONSE EN VOL : la carte d'attente de l'assistant tient
-        // la place au caret — la complétion n'y re-naît pas dessus
-        // (le retour du terrain : la bande ouverte vivait SOUS la
-        // carte d'attente et mangeait son doigt)
-        if (infoPopup.cancelArmed()) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            return;
-        }
-        // UNE BARRE À CHAMP VIT ? — la complétion se range et n'y
-        // RE-NAÎT PAS (le retour du terrain : « pendant que je tape dans
-        // le popup recherche, le popup complétion intercepte aussi ce
-        // j'écris ») : la frappe va au CHAMP délégué, le tampon ne
-        // bouge pas, mais la carte qui re-naîtrait couvrirait la barre
-        // et prendrait le doigt — le clavier délégué lui interdit la
-        // re-naissance tant que la barre vit
-        if (serverMenus.openCard() != null) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            return;
-        }
-        // LA COMPOSITION N'EST PAS UNE SÉLECTION (la leçon de la
-        // référence : la lookup vit PENDANT la frappe — le clavier
-        // logiciel compose le mot, la zone de composition n'est pas
-        // une ancre de sélection) : la carte survit à la composition,
-        // elle se re-filtre au préfixe qui croît. Une sélection VIVANTE
-        // (le doigt a borné une étendue) range la carte seule.
-        if (hasSelection()) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            return;
-        }
-        // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport) : la
-        // carte VIVANTE se re-filtre à la trame (le préfixe croît ou
-        // raccourcit), mais une carte MORTE ne s'ouvre que si le
-        // clavier a frappé — un curseur restauré au bout d'un mot
-        // (changement d'onglet, restauration d'état) n'ouvre plus
-        // rien et n'interroge plus le serveur
-        if (!completionCard.isShown() && !suggestionsArmed) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            return;
-        }
-        int caret = Math.min(selection.caret(), buffer.length());
-        int wordStart = caretViewport.wordStartAt(caret);
-        // LE DÉCLENCHEUR « . » (le défaut du terrain : après un point,
-        // aucun mot n'est tapé — la complétion des membres et des
-        // paquets d'un import ne naissait jamais) : le serveur est
-        // questionné au curseur, le préfixe vide
-        String triggers = suggestionTriggersAnnonces != null
-                ? suggestionTriggersAnnonces : SUGGESTION_TRIGGERS;
-        if (wordStart < 0 && caret > 0 && suggestionProvider != null
-                && triggers.indexOf(buffer.charAt(caret - 1)) >= 0) {
-            wordStart = caret;
-        }
-        if (wordStart < 0) {
-            completionCard.set(List.of(), "");
-            suggestionWordStart = -1;
-            return;
-        }
-        suggestionWordStart = wordStart;
-        // LA CARTE NE MEURT JAMAIS À LA FRAPPE (la leçon de l'éditeur de référence :
-        // onContentChange INSERT y demande la complétion TANT QUE la
-        // frappe reste sur SA LIGNE — la carte ouverte reste ouverte,
-        // le préfixe croît, elle se re-filtre) : la fusion des
-        // candidats (les locaux, ceux du serveur, la documentation)
-        // vit dans le contrôleur des suggestions
-        suggestionController.mergeSuggestions(caret, wordStart);
-        // LA NAISSANCE RÉVEILLE LA MINUTERIE (§9) : le tap arme,
-        // la carte naît à la trame — la minuterie ne pouvait pas se
-        // poser avant (la carte n'existait pas encore) ; elle se
-        // pose ici, à chaque naissance, l'origine porte la durée —
-        // SAUF pour le rattrapage silencieux (un geste différé
-        // n'est pas une interaction)
-        if (completionCard.isShown() && wakeIdle) {
-            wakeCompletionIdle();
-        }
-    }
-
-    /**
-     * La documentation du candidat CHOISI se demande : la
-     * documentation PORTÉE par l'entrée s'y montre d'elle-même (le
-     * panneau la porte) ; celle qui manque part au RÉSOLVEUR (le
-     * {@code completionItem/resolve} du protocole — le serveur y
-     * répond, le fil d'interface n'attend JAMAIS : la réponse rend
-     * sur le fil de la vue et remplit l'entrée, la trame suivante la
-     * porte). Sans résolveur, la documentation manquante reste vide
-     * (le panneau se range — la carte ne meurt pas d'un panneau
-     * absent).
-     */
-    void askChosenDocumentation() {
-        suggestionController.askChosenDocumentation();
-    }
-
-    /**
-     * L'aide aux paramètres du curseur : le fournisseur de l'hôte
-     * répond le premier (un serveur de langage par exemple), l'index
-     * local des symboles porte sinon la carte — une position hors
-     * appel, ou un nom sans déclaration, la range.
-     */
-    private void updateSignature() {
-        // la barre de sélection tient l'espace au-dessus de la ligne :
-        // tant qu'une sélection vit, la carte de signature y cède (la
-        // frappe la ramène — elle remplace la sélection)
-        if (selectionBarAlive()) {
-            signatureCard.set(List.of(), 0, 0);
-            return;
-        }
-        // LA COMPLÉTION TIENT LA LIGNE (le terrain du terrain : « quand
-        // on tape le poppups ne se marche dessus surtout aide signature
-        // et complétion ») : la carte de complétion vivante EST au caret —
-        // la signature s'y retire (la leçon de la référence : sa lookup
-        // occupe le caret seule, la signature revient à l'acceptation — le
-        // caret y retombe entre les parenthèses, l'appel y vit)
-        if (completionCard.isShown()) {
-            signatureCard.set(List.of(), 0, 0);
-            return;
-        }
-        // une réponse en vol tient la place pareillement (la carte
-        // d'attente de l'assistant vit au caret)
-        if (infoPopup.cancelArmed()) {
-            signatureCard.set(List.of(), 0, 0);
-            return;
-        }
-        int caret = Math.min(selection.caret(), buffer.length());
-        // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport)… OU UN
-        // APPEL VIVANT : le terrain du terrain — « le curseur
-        // placé après un « ( » ne montrait rien » — la PORTE LOCALE
-        // de l'éditeur de référence (le gate scanne, la question part
-        // armée) remplace l'exigence de saisie : la carte naît dès que
-        // le curseur vit dans un appel ouvert (l'ouvrante non fermée
-        // à profondeur nulle), la frappe d'un argument la suit de
-        // trame en trame ; la carte VIVANTE se suit toujours (le
-        // paramètre croît ou change)
-        if (!signatureCard.isShown() && !suggestionsArmed
-                && !suggestionController.caretInsideCall(caret)) {
-            signatureCard.set(List.of(), 0, 0);
-            return;
-        }
-        SignatureHelp help = signatureProvider != null
-                ? signatureProvider.signatureAt(caret)
-                : suggestionController.localSignatureAt(caret);
-        signatureCard.set(help == null ? List.of() : overloadsOf(help),
-                help == null ? 0 : help.activeSignature(),
-                help == null ? 0 : help.activeParameter());
-    }
-
-    /** Les surcharges de l'aide montrée — la carte y pose sa liste. */
-    private List<SignatureCard.Overload> overloadsOf(SignatureHelp help) {
-        List<SignatureCard.Overload> overloads = new ArrayList<>();
-        for (SignatureHelp.Overload signature : help.signatures()) {
-            overloads.add(new SignatureCard.Overload(signature.label(),
-                    signature.parameterDocs()));
-        }
-        return overloads;
-    }
-
-    /**
-     * La barre de sélection (le harnais la lit) : les actions de la
-     * sélection en pastilles.
-     *
-     * @return la barre de sélection
-     */
-    public SelectionBar selectionBar() {
-        return selectionBar;
-    }
-
-    /**
-     * LA LIGNE DE LA DÉCLARATION qui enserre une ligne (B5 — le
-     * commentaire de documentation se pose AU-DESSUS d'elle) : la
-     * dernière déclaration déclarée à cette ligne ou avant (la plus
-     * interne gagne — la méthode devant sa classe) ; la ligne seule
-     * sans déclaration connue (l'index doit avoir rattrapé la
-     * révision).
-     *
-     * @param line l'indice de la ligne (celle du curseur d'ordinaire)
-     * @return l'indice de la ligne de la déclaration englobante
-     */
-    public int declarationLineAt(int line) {
-        if (symbolIndex == null) {
-            return line;
-        }
-        int best = -1;
-        for (SymbolIndex.Symbol symbol : symbolIndex.symbols()) {
-            if (symbol.line() <= line && symbol.line() > best) {
-                best = symbol.line();
-            }
-        }
-        return best >= 0 ? best : line;
     }
 
     /**
@@ -5056,81 +4613,6 @@ public final class EditorView extends View {
 
     /** La longueur au-delà de laquelle une sélection n'est plus « un mot » pour la documentation. */
     static final int INFO_SELECTION_MAX = 80;
-
-    /**
-     * La barre de sélection vit-elle à cette trame ? Une sélection
-     * vivante, tenue par aucun geste (la poignée traînée, le traîné
-     * ou le défilement la tiennent) — la barre se pose au-dessus
-     * d'elle, les pastilles vives (la pastille Coller naît du
-     * presse-papiers).
-     */
-    private boolean selectionBarAlive() {
-        return hasSelection() && !touch.isHandleDragging()
-                && !touch.isTextDragging() && !touch.isDragging();
-    }
-
-    private void updateSelectionBar() {
-        if (!selectionBarAlive()) {
-            // la sélection est morte : SA famille se range au
-            // gestionnaire (la barre, le débordement, l'historique)
-            popups.dismissSelection();
-            clipboardProbeFrame = -1;
-            return;
-        }
-        // LE DÉBORDEMENT TIENT LA PLACE (le terrain du terrain : « le
-        // popups toolbar de sélection gone quand débordement est
-        // affiché ») : la carte ouverte EST l'extension de la barre — la
-        // barre se retire tant qu'elle vit (le tap sur la carte referme
-        // et la barre revient, la leçon de la référence : son menu ouvert
-        // remplace la barre, jamais les deux sur la même sélection)
-        if (overflowCard.isShown()) {
-            selectionBar.hide();
-            return;
-        }
-        selectionBar.show(serverMenus.clipboardHasText(), hostSelectionActions);
-    }
-
-    /**
-     * L'hôte pose SA pastille sur la barre de sélection : l'action vit
-     * en pastille tant que la pilule tient au budget, le trop se
-     * replie à la carte de débordement (l'étage « Hôte »).
-     *
-     * @param label  le libellé de la pastille, jamais vide
-     * @param action ce qu'elle fait, jamais null
-     */
-    public void addSelectionAction(String label, Runnable action) {
-        if (label == null || label.isEmpty() || action == null) {
-            return;
-        }
-        hostSelectionActions.add(new SelectionBar.HostAction(label, action));
-        invalidate();
-    }
-
-    /**
-     * ÔTE UNE pastille de l'hôte (l'assistant y retire sa proposition
-     * quand son moteur ne déclare plus la tâche — la pastille morte
-     * ne se montre pas).
-     *
-     * @param label le libellé de la pastille ôtée
-     */
-    public void removeSelectionAction(String label) {
-        if (label == null) {
-            return;
-        }
-        for (int at = 0; at < hostSelectionActions.size(); at++) {
-            if (label.equals(hostSelectionActions.get(at).label())) {
-                hostSelectionActions.remove(at);
-                invalidate();
-                return;
-            }
-        }
-    }
-
-    /** Range les pastilles de l'hôte (l'application les retire). */
-    public void clearSelectionActions() {
-        hostSelectionActions.clear();
-        invalidate();
-    }
 
     /**
      * LE FOURNISSEUR D'USAGES de l'hôte (R-C du rapport des popups) :
@@ -5215,21 +4697,6 @@ public final class EditorView extends View {
 
     // LE TEXTE FANTÔME (B4) — la complétion en ligne
 
-    /**
-     * LE FANTÔME S'ARME (B4) : désactivé par défaut — l'hôte l'arme
-     * quand son moteur déclare INLINE_COMPLETION (la façade de
-     * l'assistant y veille). Sans lui, aucune proposition ne naît :
-     * la frappe ne déclenche rien.
-     *
-     * @param enabled le fantôme vit-il à l'œil de l'hôte ?
-     */
-    public void setGhostTextEnabled(boolean enabled) {
-        ghostEnabled = enabled;
-        if (!enabled) {
-            dismissGhost();
-        }
-    }
-
     /** Le fantôme vit-il à l'œil de l'hôte ? (désactivé par défaut). */
     public boolean isGhostTextEnabled() {
         return ghostEnabled;
@@ -5240,222 +4707,10 @@ public final class EditorView extends View {
     boolean assistantAnnounced;
 
     /**
-     * La temporisation du fantôme (le plan B4 la veut entre 300 et
-     * 500 ms — l'hôte la règle à sa main : la frappe déclenche la
-     * question après elle).
-     *
-     * @param millis la temporisation, en millisecondes
-     */
-    public void setGhostTimeoutMs(long millis) {
-        ghost.setTimeoutMs(millis);
-    }
-
-    /**
-     * Branche l'écouteur des suggestions (l'assistant y branche son
-     * moteur — null : personne n'écoute, le fantôme ne naît pas).
-     *
-     * @param listener l'écouteur, ou null
-     */
-    public void setGhostListener(GhostListener listener) {
-        ghostListener = listener;
-    }
-
-    /**
-     * LA RÉPONSE DU FANTÔME : la proposition arrive — elle ne vit
-     * QUE si le texte n'a pas bougé (la machine l'éprouve à la
-     * révision et à la position du départ) ; la proposition qui
-     * vit s'ANNONCE (le service qui parle dit « suggestion
-     * disponible ») et la trame suivante la peint au caret.
-     *
-     * @param proposed la proposition (le texte à deviner au caret)
-     * @param revision la révision du tampon au départ
-     * @param offset   la position du curseur au départ
-     * @return vrai quand le fantôme vit
-     */
-    public boolean showGhostText(String proposed, int revision, int offset) {
-        if (!ghost.answered(proposed, revision, offset)) {
-            return false;
-        }
-        ghostText = proposed;
-        ghostRevision = revision;
-        ghostOffset = offset;
-        announceForAccessibility(popupStrings.aiGhostReady());
-        invalidate();
-        return true;
-    }
-
-    /** Le fantôme se range (la réponse muette, la panne, le
-     * débranchement — le vol vivant se coupe). */
-    public void dismissGhost() {
-        if (ghost.masked() && ghostListener != null) {
-            ghostListener.ghostCancel();
-        }
-        ghostText = "";
-        invalidate();
-    }
-
-    /** Le texte du fantôme affiché (vide : aucun — le harnais le lit). */
-    public String ghostText() {
-        return ghost.isShown() ? ghostText : "";
-    }
-
-    /** La phase du fantôme (le harnais la lit). */
-    public GhostTextState.Phase ghostPhase() {
-        return ghost.phase();
-    }
-
-    /**
-     * TOUT ACCEPTER (la touche TAB) : la proposition entière se pose
-     * au caret par UNE unité d'annulation — jamais écrite au tampon
-     * avant l'acceptation.
-     *
-     * @return vrai quand une proposition vivait
-     */
-    public boolean acceptGhostText() {
-        String all = ghost.takeAll();
-        if (all.isEmpty()) {
-            return false;
-        }
-        poseGhost(all);
-        return true;
-    }
-
-    /**
-     * LE MOT SUIVANT (le balayage court à droite) : le premier mot
-     * de la proposition se pose (son espace suit), le RESTE demeure
-     * au caret — chaque mot SA transaction.
-     *
-     * @return vrai quand un mot se posa
-     */
-    public boolean acceptGhostWord() {
-        String word = ghost.takeWord();
-        if (word.isEmpty()) {
-            return false;
-        }
-        poseGhost(word);
-        return true;
-    }
-
-    /** Le fantôme se rejette (le balayage à gauche — la proposition
-     * meurt, le tampon n'a jamais bougé). */
-    public void rejectGhostText() {
-        ghost.masked();
-        ghostText = "";
-        invalidate();
-    }
-
-    /**
-     * La pose d'une part du fantôme : UNE unité d'annulation, le
-     * reste (s'il vit) se ré-ancre à la position neuve — sa propre
-     * frappe ne re-déclenche pas l'attente (le fantôme garde son
-     * mot posé).
-     *
-     * @param part la part posée (un mot ou tout)
-     */
-    private void poseGhost(String part) {
-        int at = Math.min(ghostOffset < 0 ? selection.caret() : ghostOffset,
-                buffer.length());
-        ghostApplying = true;
-        try {
-            editCommands.applyEdit(at, at, part);
-        } finally {
-            ghostApplying = false;
-        }
-        // le reste se ré-ancre : la position avance de la part posée,
-        // la révision dit le texte neuf
-        ghostOffset = Math.min(at + part.length(), buffer.length());
-        ghostRevision = buffer.getRevision();
-        ghostText = ghost.text();
-        invalidate();
-    }
-
-    /**
-     * LA FRAPPE ARME L'ATTENTE : le vol vivant se coupe (une seule
-     * demande en vol — la frappe suivante l'emporte), la
-     * temporisation se (ré)arme, son échéance part à la file.
-     */
-    private void ghostTyped() {
-        if (!ghostEnabled) {
-            return;
-        }
-        if (ghost.typed() && ghostListener != null) {
-            ghostListener.ghostCancel();
-        }
-        removeCallbacks(ghostTimeout);
-        postDelayed(ghostTimeout, ghost.timeoutMs());
-    }
-
-    /**
-     * L'ATTENTE A ÉCHU : la demande part SI le fantôme vit à l'œil
-     * de l'hôte et que rien ne le masque — l'écouteur qui décline
-     * range le fantôme (un moteur muet n'interroge pas).
-     */
-    private void ghostTimeoutFired() {
-        if (!ghost.timeoutReached()) {
-            // l'échéance court encore (la file l'a jouée avant l'horloge) :
-            // elle se repose pour son reste
-            postDelayed(ghostTimeout, Math.max(1L, ghost.remainingMs()));
-            return;
-        }
-        if (ghostListener == null || !ghostEnabled || ghostMaskedNow()) {
-            ghost.masked();
-            return;
-        }
-        int caret = Math.min(selection.caret(), buffer.length());
-        ghost.flew(buffer.getRevision(), caret);
-        if (!ghostListener.ghostSuggest(caret, buffer.getRevision())) {
-            ghost.masked();
-        }
-    }
-
-    /**
-     * Le MASQUAGE OBLIGATOIRE (le plan B4) : la carte de complétion
-     * ouverte, la composition IME en cours, une sélection vivante,
-     * la ligne repliée, l'éditeur figé — le fantôme ne se montre
-     * jamais dans ces états.
-     *
-     * @return vrai quand le fantôme se masque
-     */
-    boolean ghostMaskedNow() {
-        if (!isEnabled()) {
-            return true;
-        }
-        if (hasSelection() || composingStart >= 0) {
-            return true;
-        }
-        if (completionCard != null && completionCard.isShown()) {
-            return true;
-        }
-        int line = buffer.lineOfOffset(
-                Math.min(selection.caret(), buffer.length()));
-        return isHidden(line);
-    }
-
-    /**
      * Les soulignés de diagnostic de la fenêtre visible : un trait rouge
      * sous chaque signe mésapparié — uniquement quand la passe est à la
      * révision courante (un souligné périmé serait mal placé).
      */
-
-    /**
-     * Les candidats courants de la carte (le harnais les vérifie, l'hôte
-     * peut les afficher ailleurs).
-     *
-     * @return les candidats du mot courant, jamais {@code null}
-     */
-    public List<String> suggestions() {
-        return completionCard.words();
-    }
-
-    /**
-     * La carte de complétion (null si jamais montrée — la carte naît à
-     * la construction, le harnais la lit).
-     *
-     * @return la carte de complétion au caret
-     */
-    public CompletionCard completionCard() {
-        return completionCard;
-    }
 
     /**
      * La composition IME vit-elle au caret ? L'hôte la distingue du
@@ -5473,43 +4728,13 @@ public final class EditorView extends View {
     String blameUncommittedWord = "non déposé";
 
     /** « Avant » — l'en-tête d'un étirement qui avait des lignes. */
-    private String revertBeforeWord = "Avant";
+    String revertBeforeWord = "Avant";
 
     /** « Ajouté » — l'en-tête d'un ajout pur (l'avant est vide). */
-    private String revertAddedWord = "Ajouté";
+    String revertAddedWord = "Ajouté";
 
     /** « Restaurer » — la pastille du retour. */
-    private String revertRestoreWord = "Restaurer";
-
-    /**
-     * LES MOTS PROPRES DE LA VUE se posent par l'hôte (sa
-     * localisation — la demande du filet : le « non déposé » du
-     * blame en ligne et les trois mots de la carte de retour). Un
-     * mot null garde le sien (le français actuel).
-     *
-     * @param blameUncommitted « non déposé » (le blame en ligne)
-     * @param revertBefore     « Avant » (l'en-tête de l'avant)
-     * @param revertAdded      « Ajouté » (l'en-tête de l'ajout pur)
-     * @param revertRestore    « Restaurer » (la pastille du retour)
-     */
-    public void setOwnWords(String blameUncommitted, String revertBefore,
-            String revertAdded, String revertRestore) {
-        if (blameUncommitted != null) {
-            blameUncommittedWord = blameUncommitted;
-        }
-        if (revertBefore != null) {
-            revertBeforeWord = revertBefore;
-        }
-        if (revertAdded != null) {
-            revertAddedWord = revertAdded;
-        }
-        if (revertRestore != null) {
-            revertRestoreWord = revertRestore;
-        }
-        revertCard.setStrings(revertBeforeWord, revertAddedWord,
-                revertRestoreWord);
-        invalidate();
-    }
+    String revertRestoreWord = "Restaurer";
 
     // ------------------------------------------------------------ interne
 
@@ -5583,11 +4808,11 @@ public final class EditorView extends View {
         selection.setAnchor(-1);
         if (tapOpensCompletion) {
             completionOrigin = COMPLETION_ORIGIN_TAP;
-            wakeCompletionIdle();
+            completionEngine.wakeCompletionIdle();
             // l'origine du TOUCHER porte sa durée : la minuterie se
             // pose APRÈS la pose du curseur (les événements de la
             // pose ont re-filtré à l'origine d'avant)
-            updateSuggestions();
+            completionEngine.updateSuggestions();
         }
         invalidate();
     }

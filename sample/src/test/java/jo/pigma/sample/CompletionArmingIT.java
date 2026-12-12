@@ -90,7 +90,7 @@ public final class CompletionArmingIT {
     public void restoredCaretDoesNotReopenCompletion() {
         editor.setLanguage(Languages.JAVA, textA());
         editor.awaitBackgroundFill(20_000L);
-        editor.setSuggestionProvider((SuggestionProvider) (prefix, line, column) -> {
+        editor.completionEngine().setSuggestionProvider((SuggestionProvider) (prefix, line, column) -> {
             askedPrefixes.add(prefix);
             return List.of();
         });
@@ -121,7 +121,7 @@ public final class CompletionArmingIT {
     public void tapInWordDoesNotAskCompletion() {
         editor.setLanguage(Languages.JAVA, textA());
         editor.awaitBackgroundFill(20_000L);
-        editor.setSuggestionProvider((SuggestionProvider) (prefix, line, column) -> {
+        editor.completionEngine().setSuggestionProvider((SuggestionProvider) (prefix, line, column) -> {
             askedPrefixes.add(prefix);
             return List.of();
         });
@@ -158,7 +158,7 @@ public final class CompletionArmingIT {
         // L'HÔTE PEUT L'ÉTEINDRE : sans le tap-complétion, le tap
         // désarme à nouveau — aucune demande ne repart
         askedPrefixes.clear();
-        editor.setTapCompletionEnabled(false);
+        editor.completionEngine().setTapCompletionEnabled(false);
         editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
                 android.view.MotionEvent.ACTION_DOWN, midX, y, 0));
         editor.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now,
@@ -166,7 +166,7 @@ public final class CompletionArmingIT {
         frame();
         assertTrue("le tap éteint n'interroge pas la complétion",
                 askedPrefixes.isEmpty());
-        editor.setTapCompletionEnabled(true);
+        editor.completionEngine().setTapCompletionEnabled(true);
     }
 
     /**
@@ -180,7 +180,7 @@ public final class CompletionArmingIT {
     public void tapCompletionClosesWhenIdle() {
         editor.setLanguage(Languages.JAVA, textA());
         editor.awaitBackgroundFill(20_000L);
-        editor.setSuggestionProvider((SuggestionProvider) (prefix, line, column) ->
+        editor.completionEngine().setSuggestionProvider((SuggestionProvider) (prefix, line, column) ->
                 List.of(new CompletionCard.Entry("totalCompte", "la variable d'essai",
                         CompletionCard.KIND_FIELD, false, "", false, "", -1, -1)));
         // le tap au MILIEU de « totalCounter » ouvre la carte (l'origine
@@ -196,7 +196,7 @@ public final class CompletionArmingIT {
                 android.view.MotionEvent.ACTION_UP, midX, y, 0));
         frame();
         assertTrue("la carte vit au tap dans le mot",
-                editor.completionCard().isShown());
+                editor.completionEngine().completionCard().isShown());
         // LE TEMPS PASSE au-delà de l'inactivité du TOUCHER (3,5 s) :
         // le sommeil de l'horloge de Robolectric avance l'uptime ET
         // exécute les postDelayed — la minuterie tire, la carte se
@@ -208,7 +208,7 @@ public final class CompletionArmingIT {
                 android.os.Looper.getMainLooper()).idle();
         frame();
         assertFalse("la carte née du toucher se range à son inactivité",
-                editor.completionCard().isShown());
+                editor.completionEngine().completionCard().isShown());
     }
 
     private static EditorView findEditor(android.view.View view) {

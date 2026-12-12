@@ -445,9 +445,9 @@ public final class AiAssistantIT {
         frame();
         idle();
         assertTrue("la barre de sélection vit",
-                editor.selectionBar().isShown());
+                editor.completionEngine().selectionBar().isShown());
         assertFalse("le moteur muet ne pose pas la pastille",
-                editor.selectionBar().hasChip("Modifier avec l'IA…"));
+                editor.completionEngine().selectionBar().hasChip("Modifier avec l'IA…"));
         // le moteur qui DÉCLARE la tâche pose la pastille
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.EDIT_SELECTION), false);
@@ -455,10 +455,10 @@ public final class AiAssistantIT {
         frame();
         idle();
         assertTrue("la pastille vit aux capacités déclarées",
-                editor.selectionBar().hasChip("Modifier avec l'IA…"));
+                editor.completionEngine().selectionBar().hasChip("Modifier avec l'IA…"));
         // LE TAP RÉEL sur la pastille ouvre la barre d'instruction
-        tap(editor.selectionBar().chipCenterX("Modifier avec l'IA…"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Modifier avec l'IA…"),
+                editor.completionEngine().selectionBar().centerY());
         idle();
         assertTrue("la barre d'instruction vit",
                 editor.serverMenus().aiEditBar() != null && editor.serverMenus().aiEditBar().isShown());
@@ -469,7 +469,7 @@ public final class AiAssistantIT {
         frame();
         idle();
         assertFalse("la pastille meurt aux capacités retirées",
-                editor.selectionBar().hasChip("Modifier avec l'IA…"));
+                editor.completionEngine().selectionBar().hasChip("Modifier avec l'IA…"));
         // la politique refusée ôte la pastille aussi
         backend.capabilities = new AiCapabilities(
                 java.util.Set.of(AiTask.EDIT_SELECTION), false);
@@ -480,13 +480,13 @@ public final class AiAssistantIT {
         frame();
         idle();
         assertFalse("le document refusé ne porte pas la pastille",
-                editor.selectionBar().hasChip("Modifier avec l'IA…"));
+                editor.completionEngine().selectionBar().hasChip("Modifier avec l'IA…"));
         refused.detach();
         assistant.refreshEditAction();
         frame();
         idle();
         assertTrue("la pastille revient au document autorisé",
-                editor.selectionBar().hasChip("Modifier avec l'IA…"));
+                editor.completionEngine().selectionBar().hasChip("Modifier avec l'IA…"));
     }
 
     /**
@@ -508,8 +508,8 @@ public final class AiAssistantIT {
         frame();
         idle();
         // LE TAP RÉEL ouvre la barre
-        tap(editor.selectionBar().chipCenterX("Modifier avec l'IA…"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Modifier avec l'IA…"),
+                editor.completionEngine().selectionBar().centerY());
         idle();
         assertTrue("la barre d'instruction vit",
                 editor.serverMenus().aiEditBar() != null && editor.serverMenus().aiEditBar().isShown());
@@ -559,8 +559,8 @@ public final class AiAssistantIT {
         assistant.refreshEditAction();
         frame();
         idle();
-        tap(editor.selectionBar().chipCenterX("Modifier avec l'IA…"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Modifier avec l'IA…"),
+                editor.completionEngine().selectionBar().centerY());
         idle();
         android.view.inputmethod.InputConnection connection =
                 editor.onCreateInputConnection(
@@ -589,8 +589,8 @@ public final class AiAssistantIT {
                 new android.view.inputmethod.EditorInfo());
         // rouvrir par la pastille (la carte se range au rejet)
         backend.pending.set(null);
-        tap(editor.selectionBar().chipCenterX("Modifier avec l'IA…"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Modifier avec l'IA…"),
+                editor.completionEngine().selectionBar().centerY());
         idle();
         assertTrue("la barre rouverte vit",
                 editor.serverMenus().aiEditBar() != null && editor.serverMenus().aiEditBar().isShown());
@@ -640,8 +640,8 @@ public final class AiAssistantIT {
         assistant.refreshEditAction();
         frame();
         idle();
-        tap(editor.selectionBar().chipCenterX("Modifier avec l'IA…"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Modifier avec l'IA…"),
+                editor.completionEngine().selectionBar().centerY());
         idle();
         android.view.inputmethod.InputConnection connection =
                 editor.onCreateInputConnection(

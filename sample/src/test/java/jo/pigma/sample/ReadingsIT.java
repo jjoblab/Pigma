@@ -185,7 +185,7 @@ public final class ReadingsIT {
         // raconte la référence — la ligne AJOUTÉE porte le mot propre
         editor.setChangeBase(editor.getBuffer().toString());
         editor.setBlameProvider(line -> "la référence");
-        editor.setOwnWords("UNCOMMITTED", null, null, null);
+        editor.completionEngine().setOwnWords("UNCOMMITTED", null, null, null);
         // une ligne ajoutée : le caret y repose (le repos seul montre
         // le récit)
         int at = editor.getBuffer().getLineEnd(2);

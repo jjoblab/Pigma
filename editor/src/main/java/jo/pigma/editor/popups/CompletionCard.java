@@ -522,7 +522,7 @@ public final class CompletionCard {
         // (la migration événementielle — P0-4 : plus de trame qui re-fusionne pour le
         // demander)
         if (editor != null) {
-            editor.cardChosenDocumentation();
+            editor.completionEngine().cardChosenDocumentation();
         }
         return true;
     }
@@ -1366,16 +1366,16 @@ public final class CompletionCard {
         if (editor == null) {
             return;
         }
-        if (editor.acceptCompletion(entry)) {
+        if (editor.completionEngine().acceptCompletion(entry)) {
             // le gardien a posé le remplacement lui-même : la carte
             // se consomme là aussi (la migration événementielle — une carte morte qui
             // flotte mange les gestes)
-            editor.consumeCompletionCard();
+            editor.completionEngine().consumeCompletionCard();
             return;
         }
         String text = !entry.insertText().isEmpty() ? entry.insertText()
                 : entry.name();
-        editor.insertCompletion(text, entry.insertStart(), entry.insertEnd());
+        editor.completionEngine().insertCompletion(text, entry.insertStart(), entry.insertEnd());
     }
 
     /** Le rectangle, le chemin et les rayons de la rangée à coins arrondis (réutilisés, jamais alloués à la trame). */

@@ -102,7 +102,7 @@ public final class TabTransientIT {
     public void switchAwayClosesTheCardAndAsksNothing() {
         editor.setLanguage(Languages.JAVA, textA());
         editor.awaitBackgroundFill(20_000L);
-        editor.setSuggestionProvider((SuggestionProvider) (prefix, line, column) -> {
+        editor.completionEngine().setSuggestionProvider((SuggestionProvider) (prefix, line, column) -> {
             askedPrefixes.add(prefix);
             return List.of();
         });
@@ -120,7 +120,7 @@ public final class TabTransientIT {
         EditorView.DocumentState stateA = editor.saveState();
         editor.setLanguage(Languages.JAVA, textB());
         frame();
-        assertTrue("aucune carte dans B", !editor.completionCard().isShown());
+        assertTrue("aucune carte dans B", !editor.completionEngine().completionCard().isShown());
         // LE RETOUR À A : le caret revient au bout du mot tapé —
         // AUCUNE requête ne repart (le drapeau de frappe est mort
         // avec le document d'avant)
@@ -129,7 +129,7 @@ public final class TabTransientIT {
         idle();
         frame();
         assertTrue("aucune carte au retour à A",
-                !editor.completionCard().isShown());
+                !editor.completionEngine().completionCard().isShown());
         assertTrue("aucune requête au caret restauré en fin de mot",
                 askedPrefixes.isEmpty());
         assertEquals("le caret rendu", stateA.caret(), editor.selectionEnd());
@@ -189,7 +189,7 @@ public final class TabTransientIT {
         assertEquals("l'annulation demeure", historyBefore,
                 editor.getUndoStack().canUndo());
         assertTrue("les popups se rangent (l'état transitoire)",
-                !editor.completionCard().isShown());
+                !editor.completionEngine().completionCard().isShown());
     }
 
     /**
@@ -216,7 +216,7 @@ public final class TabTransientIT {
         idle();
         frame();
         assertTrue("la carte vit au tap (pré-requis)",
-                editor.completionCard().isShown());
+                editor.completionEngine().completionCard().isShown());
         // LE CHANGEMENT DE DOCUMENT tue la minuterie
         editor.setLanguage(Languages.JAVA, textB());
         // L'HORLOGE AVANCE au-delà de toute échéance : aucun rappel
@@ -225,7 +225,7 @@ public final class TabTransientIT {
         idle();
         frame();
         assertTrue("la carte demeure rangée après le changement",
-                !editor.completionCard().isShown());
+                !editor.completionEngine().completionCard().isShown());
     }
 
     private static EditorView findEditor(View view) {

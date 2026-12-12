@@ -7,7 +7,7 @@ import jo.pigma.analysis.SymbolIndex;
 import jo.pigma.core.TextBuffer;
 import jo.pigma.editor.EditorView.CompletionDocAnswer;
 import jo.pigma.editor.EditorView.CompletionDocResolver;
-import jo.pigma.editor.EditorView.SignatureHelp;
+import jo.pigma.editor.CompletionEngine.SignatureHelp;
 import jo.pigma.editor.EditorView.SuggestionProvider;
 import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.syntax.LanguageKeywords;

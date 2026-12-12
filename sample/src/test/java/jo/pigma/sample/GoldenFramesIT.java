@@ -129,7 +129,7 @@ public final class GoldenFramesIT {
     public void goldenCompletionOpen() {
         editor.setLanguage(Languages.JAVA, demoText());
         editor.awaitBackgroundFill(20_000L);
-        editor.requestCompletion();
+        editor.completionEngine().requestCompletion();
         frame();
         verifie("completion-ouverte");
     }

@@ -177,7 +177,7 @@ public final class DemoAiIT {
         passTimeout();
         drain();
         assertEquals("la proposition de démonstration se devine",
-                " // complété par la démo", editor.ghostText());
+                " // complété par la démo", editor.completionEngine().ghostText());
         assertEquals("rien ne s'écrit au tampon sans acceptation", length,
                 editor.getBuffer().length());
         assertTrue("le TAB pose la proposition",

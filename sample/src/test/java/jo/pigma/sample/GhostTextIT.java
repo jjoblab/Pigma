@@ -105,7 +105,7 @@ public final class GhostTextIT {
         connection.commitText(" 1", 1);
         passTimeout();
         assertEquals("désactivé par défaut : rien ne part",
-                GhostTextState.Phase.INACTIVE, editor.ghostPhase());
+                GhostTextState.Phase.INACTIVE, editor.completionEngine().ghostPhase());
         // L'ARME POSÉE : la frappe déclenche la question
         assistant.setInlineCompletionEnabled(true);
         connection.commitText(" +", 1);
@@ -123,7 +123,7 @@ public final class GhostTextIT {
                 new AiResult.Insertion(after, " total;"));
         idle();
         assertEquals("le fantôme affiche sa proposition", " total;",
-                editor.ghostText());
+                editor.completionEngine().ghostText());
         assertEquals("rien ne s'écrit au tampon", lengthBefore,
                 editor.getBuffer().length());
     }
@@ -153,7 +153,7 @@ public final class GhostTextIT {
         backend.pending.get().onComplete(
                 new AiResult.Insertion(after, " total;"));
         idle();
-        assertFalse("le fantôme vit", editor.ghostText().isEmpty());
+        assertFalse("le fantôme vit", editor.completionEngine().ghostText().isEmpty());
         // LE TAB accepte TOUT
         assertTrue("le tab accepte la proposition",
                 connection.sendKeyEvent(new KeyEvent(
@@ -162,7 +162,7 @@ public final class GhostTextIT {
         assertEquals("la proposition entière se pose",
                 base.replace("return\n", "return 1 total;\n"),
                 editor.getBuffer().toString());
-        assertEquals("le fantôme meurt", "", editor.ghostText());
+        assertEquals("le fantôme meurt", "", editor.completionEngine().ghostText());
         editor.undo();
         assertEquals("la pose vaut UNE unité d'annulation",
                 base.replace("return\n", "return 1\n"),
@@ -196,20 +196,20 @@ public final class GhostTextIT {
                 new AiResult.Insertion(after, " total; // fini"));
         idle();
         frame();
-        assertFalse("le fantôme vit", editor.ghostText().isEmpty());
+        assertFalse("le fantôme vit", editor.completionEngine().ghostText().isEmpty());
         // LE BALAYAGE COURT à droite : LE MOT suivant
         swipe(500, 900, 560, 905);
         idle();
         assertTrue("le premier mot se posa", editor.getBuffer().toString()
                 .contains("return 1 total;"));
         assertEquals("le reste demeure au caret", "// fini",
-                editor.ghostText());
+                editor.completionEngine().ghostText());
         // LE BALAYAGE AMPLE à droite : TOUT
         swipe(500, 900, 760, 905);
         idle();
         assertTrue("le reste se posa", editor.getBuffer().toString()
                 .contains("return 1 total; // fini"));
-        assertEquals("le fantôme épuisé meurt", "", editor.ghostText());
+        assertEquals("le fantôme épuisé meurt", "", editor.completionEngine().ghostText());
         // LE BALAYAGE À GAUCHE : REJET (le tampon n'a jamais bougé)
         connection.commitText(" x", 1);
         passTimeout();
@@ -219,13 +219,13 @@ public final class GhostTextIT {
                 new AiResult.Insertion(before, " perdu"));
         idle();
         frame();
-        assertFalse("le fantôme revit", editor.ghostText().isEmpty());
+        assertFalse("le fantôme revit", editor.completionEngine().ghostText().isEmpty());
         int lengthAtReject = editor.getBuffer().length();
         swipe(500, 900, 400, 905);
         idle();
         assertEquals("le rejet ne touche pas le tampon", lengthAtReject,
                 editor.getBuffer().length());
-        assertEquals("le fantôme rejeté meurt", "", editor.ghostText());
+        assertEquals("le fantôme rejeté meurt", "", editor.completionEngine().ghostText());
     }
 
     /**
@@ -255,12 +255,12 @@ public final class GhostTextIT {
                 new AiResult.Insertion(after, " total;"));
         idle();
         frame();
-        assertFalse("le fantôme vit", editor.ghostText().isEmpty());
+        assertFalse("le fantôme vit", editor.completionEngine().ghostText().isEmpty());
         // LA FRAPPE reprend tout : le fantôme meurt (l'attente se réarme)
         connection.commitText(" 2", 1);
         idle();
         assertEquals("le fantôme meurt à la frappe", "",
-                editor.ghostText());
+                editor.completionEngine().ghostText());
         passTimeout();
         backend.pending.get().onComplete(
                 new AiResult.Insertion(Math.min(editor.caretOffset(),
@@ -268,14 +268,14 @@ public final class GhostTextIT {
         idle();
         frame();
         assertFalse("le fantôme revit après l'attente",
-                editor.ghostText().isEmpty());
+                editor.completionEngine().ghostText().isEmpty());
         // LA SÉLECTION vivante le masque (la trame l'éprouve)
         int start = editor.getBuffer().toString().indexOf("return");
         editor.setSelection(start, start + 6);
         idle();
         frame();
         assertEquals("la sélection masque le fantôme", "",
-                editor.ghostText());
+                editor.completionEngine().ghostText());
         // LA COMPOSITION IME masque même la QUESTION : rien ne part (le
         // dernier vol demeure le dernier — aucun vol neuf ne naît)
         Object lastFlight = backend.pending.get();
@@ -315,7 +315,7 @@ public final class GhostTextIT {
                 new AiResult.Insertion(caret + 5, " menteur"));
         idle();
         assertEquals("la réponse infidèle ne s'affiche pas", "",
-                editor.ghostText());
+                editor.completionEngine().ghostText());
     }
 
     /** La temporisation passe (le temps réel avance pour l'horloge de

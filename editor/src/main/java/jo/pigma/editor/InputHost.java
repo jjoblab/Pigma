@@ -68,12 +68,12 @@ final class InputHost implements InputBridge.Host {
 
     @Override
     public void askChosenDocumentation() {
-        view.askChosenDocumentation();
+        view.completionEngine().askChosenDocumentation();
     }
 
     @Override
     public boolean acceptGhostText() {
-        return view.acceptGhostText();
+        return view.completionEngine().acceptGhostText();
     }
 
     @Override
@@ -151,6 +151,6 @@ final class InputHost implements InputBridge.Host {
         // ÉVÉNEMENT — la carte s'y re-filtre à SA survenue (la
         // mutation a PRÉCÉDÉ l'armement : ses événements ont
         // re-filtré DÉSARMÉS, la re-naissance armée se fait ici)
-        view.updateSuggestions();
+        view.completionEngine().updateSuggestions();
     }
 }

@@ -8,7 +8,7 @@ import jo.pigma.editor.internal.suggest.SuggestionController;
 import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.syntax.LanguageSyntax;
 
-/** L'hôte du contrôleur des view.suggestions(la vue y dit son état). */
+/** L'hôte du contrôleur des view.completionEngine().suggestions(la vue y dit son état). */
 final class SuggestionsHost
         implements SuggestionController.Host {
 

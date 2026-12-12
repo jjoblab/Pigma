@@ -281,7 +281,7 @@ public final class OpenHarness {
         connection.commitText(" thr", 1);
         View.harnessDrain(1000L);
         frame();
-        java.util.List<String> suggestions = editor.suggestions();
+        java.util.List<String> suggestions = editor.completionEngine().suggestions();
         detail("candidats : " + suggestions);
         check("le mot-clé throw y vit sans serveur",
                 suggestions.contains("throw"));
@@ -312,7 +312,7 @@ public final class OpenHarness {
         View.harnessDrain(1000L);
         frame();
         check("le mot-clé local du Lua y vit sans serveur",
-                editor.suggestions().contains("local"));
+                editor.completionEngine().suggestions().contains("local"));
         click("Annuler");
         click("Annuler");
         click("Annuler");
@@ -330,7 +330,7 @@ public final class OpenHarness {
         frame();
         View.harnessDrain(1_000L);
         check("le bandeau se vide au retour (aucun candidat)",
-                editor.suggestions().isEmpty());
+                editor.completionEngine().suggestions().isEmpty());
         frame();
     }
 
@@ -1266,7 +1266,7 @@ public final class OpenHarness {
         connection.commitText(" cl", 1);
         View.harnessDrain(1_200L);
         frame();
-        java.util.List<String> first = editor.suggestions();
+        java.util.List<String> first = editor.completionEngine().suggestions();
         check("la carte naît au préfixe (cl sans serveur)",
                 !first.isEmpty());
         // la frappe CONTINUE : la carte reste vivante, re-filtrée
@@ -1274,24 +1274,24 @@ public final class OpenHarness {
         View.harnessDrain(1_200L);
         frame();
         check("la carte SURVIT à la frappe suivante (le bug du référence)",
-                editor.completionCard().isShown()
-                        && editor.completionCard().prefix().equals("cla"));
+                editor.completionEngine().completionCard().isShown()
+                        && editor.completionEngine().completionCard().prefix().equals("cla"));
         // LE FANTÔME : après l'animation d'ouverture (le drain l'a
         // dépassée), la carte doit rester PLEINEMENT opaque — le bug
         // de l'alpha au repos la peignait éteinte 110 ms après sa
         // naissance, vivante au doigt mais invisible (le signalement
         // du terrain)
-        detail("alpha peint : " + editor.completionCard().paintedAlpha()
-                + " anim=" + editor.completionCard().isAnimating());
+        detail("alpha peint : " + editor.completionEngine().completionCard().paintedAlpha()
+                + " anim=" + editor.completionEngine().completionCard().isAnimating());
         check("la carte reste OPAQUE après l'ouverture (le popup fantôme)",
-                editor.completionCard().isShown()
-                        && editor.completionCard().paintedAlpha() > 0.99f);
+                editor.completionEngine().completionCard().isShown()
+                        && editor.completionEngine().completionCard().paintedAlpha() > 0.99f);
         // une frappe de plus : la carte vit toujours
         connection.commitText("s", 1);
         View.harnessDrain(1_200L);
         frame();
         check("la carte vit à la troisième frappe",
-                editor.completionCard().isShown());
+                editor.completionEngine().completionCard().isShown());
         for (int undo = 0; undo < 3
                 && !editor.getBuffer().toString().equals(original); undo++) {
             click("Annuler");
@@ -1505,7 +1505,7 @@ public final class OpenHarness {
         frame();
         connection.commitText("ta", 1);
         frame();
-        CompletionCard card = editor.completionCard();
+        CompletionCard card = editor.completionEngine().completionCard();
         check("la carte vit au préfixe tapé (deux caractères)", card.isShown());
         check("le préfixe se porte", card.prefix().equals("ta"));
         check("les candidats poursuivent le préfixe",
@@ -1638,7 +1638,7 @@ public final class OpenHarness {
         // personne) : un fournisseur qui rend UN candidat, la carte
         // porte le mot-clé DU LANGAGE avec lui (« pri » rend private
         // du lexique Java même si le serveur ne dit que son mot)
-        editor.setSuggestionProvider((prefix, line, column) ->
+        editor.completionEngine().setSuggestionProvider((prefix, line, column) ->
                 java.util.List.of(new CompletionCard.Entry("prime", "",
                         CompletionCard.KIND_UNKNOWN)));
         try {
@@ -1673,7 +1673,7 @@ public final class OpenHarness {
             check("private se propose au préfixe pri (la fusion)",
                     card.words().contains("private"));
         } finally {
-            editor.setSuggestionProvider(null);
+            editor.completionEngine().setSuggestionProvider(null);
         }
         for (int undo = 0; undo < 4
                 && !editor.getBuffer().toString().equals(grosOriginal); undo++) {
@@ -1725,7 +1725,7 @@ public final class OpenHarness {
         begin("signature : l'aide aux paramètres au curseur");
         openLanguage("Java", 10_000L);
         String original = editor.getBuffer().toString();
-        SignatureCard card = editor.signatureCard();
+        SignatureCard card = editor.completionEngine().signatureCard();
         // le curseur DANS les paramètres de la déclaration : la
         // signature s'y montre — T1 : la carte ne naît que d'une
         // VRAIE saisie, le scénario en fait une (une virgule au
@@ -1798,7 +1798,7 @@ public final class OpenHarness {
         frame();
         // la documentation s'ouvre par le « i » de la barre de
         // sélection (le double-tap ne fait que sélectionner)
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         check("le titre porte le mot questionné",
                 "total".equals(editor.serverMenus().infoPopupTitle()));
@@ -1809,7 +1809,7 @@ public final class OpenHarness {
         // un mot ordinaire : le corps dit lui-même
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         check("un mot ordinaire garde son titre et se dit lui-même",
                 "graine".equals(editor.serverMenus().infoPopupTitle())
@@ -1836,37 +1836,37 @@ public final class OpenHarness {
         doubleTapOfWord("graine");
         frame();
         check("la barre naît de la sélection",
-                editor.selectionBar().isShown());
+                editor.completionEngine().selectionBar().isShown());
         check("sans presse-papiers, la pastille Coller ne vit pas",
-                !editor.selectionBar().hasChip("Coller"));
+                !editor.completionEngine().selectionBar().hasChip("Coller"));
         check("les pastilles Copier et Tout sélectionner vivent",
-                editor.selectionBar().hasChip("Copier")
-                        && editor.selectionBar().hasChip("Tout sélectionner"));
+                editor.completionEngine().selectionBar().hasChip("Copier")
+                        && editor.completionEngine().selectionBar().hasChip("Tout sélectionner"));
         int selLine = editor.getBuffer().lineOfOffset(editor.selectionStart());
         check("la barre flotte au-dessus de la ligne sélectionnée, dans les murs",
-                editor.selectionBar().poseY() + editor.selectionBar().height()
+                editor.completionEngine().selectionBar().poseY() + editor.completionEngine().selectionBar().height()
                         <= lineTop(selLine) + LINE_HEIGHT
-                        && editor.selectionBar().poseX() >= 0
-                        && editor.selectionBar().poseX()
-                                + editor.selectionBar().width() <= editor.getWidth());
+                        && editor.completionEngine().selectionBar().poseX() >= 0
+                        && editor.completionEngine().selectionBar().poseX()
+                                + editor.completionEngine().selectionBar().width() <= editor.getWidth());
         // Copier : la sélection au presse-papiers, la pastille Coller en naît
-        tap(editor.selectionBar().chipCenterX("Copier"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Copier"),
+                editor.completionEngine().selectionBar().centerY());
         frame();
         CharSequence clip = android.content.Context.harnessClipboard()
                 .getPrimaryClip().getItemAt(0).getText();
         check("Copier porte la sélection au presse-papiers",
                 clip != null && "graine".contentEquals(clip));
         check("la pastille Coller naît du texte copié",
-                editor.selectionBar().hasChip("Coller"));
+                editor.completionEngine().selectionBar().hasChip("Coller"));
         // le « i » : la documentation rapide du mot sélectionné
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         check("le « i » ouvre la documentation du mot sélectionné",
                 "graine".equals(editor.serverMenus().infoPopupTitle()));
         // la puce « ⋯ » : les étages d'actions repliées — la navigation,
         // l'édition, le presse-papiers, l'historique (la sélection vit)
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         java.util.List<String> repliees = editor.overflowCard().labels();
         java.util.List<String> etages = editor.overflowCard().sectionTitles();
@@ -1898,10 +1898,10 @@ public final class OpenHarness {
         frame();
         check("le tap à l'étage referme la carte, la barre revient",
                 !editor.overflowCard().isShown()
-                        && editor.selectionBar().isShown());
+                        && editor.completionEngine().selectionBar().isShown());
         // Couper : la carte se referme avant d'exécuter, la sélection
         // copiée puis effacée, la barre se range avec elle
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         int avant = countOccurrences(editor.getBuffer().toString(), "graine");
         int cutAt = repliees.indexOf("Couper");
@@ -1915,7 +1915,7 @@ public final class OpenHarness {
         check("Couper copie la sélection au presse-papiers",
                 coupe != null && "graine".contentEquals(coupe));
         check("la carte refermée, la barre se range avec la sélection morte",
-                !editor.overflowCard().isShown() && !editor.selectionBar().isShown());
+                !editor.overflowCard().isShown() && !editor.completionEngine().selectionBar().isShown());
         click("Annuler");
         check("l'annulation rend le mot coupé",
                 countOccurrences(editor.getBuffer().toString(), "graine") == avant);
@@ -1925,9 +1925,9 @@ public final class OpenHarness {
         doubleTapOfWord("graine");
         frame();
         check("la pastille Coller vit du texte du presse-papiers",
-                editor.selectionBar().hasChip("Coller"));
-        tap(editor.selectionBar().chipCenterX("Coller"),
-                editor.selectionBar().centerY());
+                editor.completionEngine().selectionBar().hasChip("Coller"));
+        tap(editor.completionEngine().selectionBar().chipCenterX("Coller"),
+                editor.completionEngine().selectionBar().centerY());
         frame();
         check("Coller remplace la sélection par le texte du presse-papiers",
                 countOccurrences(editor.getBuffer().toString(), "grelin") == 1
@@ -1941,7 +1941,7 @@ public final class OpenHarness {
         // Tout sélectionner, depuis le débordement
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         int toutAt = repliees.indexOf("Tout sélectionner");
         tap(editor.overflowCard().poseX() + 10.0f,
@@ -1952,7 +1952,7 @@ public final class OpenHarness {
                         && editor.selectedText().length()
                                 == editor.getBuffer().length());
         // Quitter la sélection, depuis le débordement
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         // la liste se RELIT après réouverture (l'entrée « Usages de
         // « mot » » y vit selon le mot au caret : l'index d'avant
@@ -1963,27 +1963,27 @@ public final class OpenHarness {
                 editor.overflowCard().rowCenterY(quitterAt));
         frame();
         detail("quitter : sélection=" + editor.hasSelection()
-                + " barre=" + editor.selectionBar().isShown()
+                + " barre=" + editor.completionEngine().selectionBar().isShown()
                 + " caret=" + editor.caretOffset());
         check("Quitter la sélection rend le curseur seul",
-                !editor.hasSelection() && !editor.selectionBar().isShown());
+                !editor.hasSelection() && !editor.completionEngine().selectionBar().isShown());
         // Tout sélectionner puis Copier : le document entier au
         // presse-papiers
         android.content.Context.harnessClipboard().setPrimaryClip(null);
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().chipCenterX("Tout sélectionner"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Tout sélectionner"),
+                editor.completionEngine().selectionBar().centerY());
         frame();
-        tap(editor.selectionBar().chipCenterX("Copier"),
-                editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().chipCenterX("Copier"),
+                editor.completionEngine().selectionBar().centerY());
         frame();
         CharSequence tout = android.content.Context.harnessClipboard()
                 .getPrimaryClip().getItemAt(0).getText();
         check("Tout sélectionner puis Copier portent le document entier au presse-papiers",
                 tout != null && tout.length() == editor.getBuffer().length());
         check("la pastille Coller vit après tout copier",
-                editor.selectionBar().hasChip("Coller"));
+                editor.completionEngine().selectionBar().hasChip("Coller"));
         // la frappe remplace la sélection : le mot seul se remplace (la
         // barre ne prend jamais le focus) — le mot se re-sélectionne
         // d'abord, le « Tout sélectionner » d'avant tenait tout le
@@ -1995,7 +1995,7 @@ public final class OpenHarness {
         frame();
         check("la frappe remplace la sélection, la barre se range",
                 countOccurrences(editor.getBuffer().toString(), "graine") == apresTout - 1
-                        && !editor.selectionBar().isShown());
+                        && !editor.completionEngine().selectionBar().isShown());
         click("Annuler");
         // le doigt hors de la barre poursuit sa vie : le curseur y va,
         // la sélection meurt, la barre se range
@@ -2004,7 +2004,7 @@ public final class OpenHarness {
         tap(400.0f, 700.0f);
         frame();
         check("le doigt hors de la barre va au curseur, la barre se range",
-                !editor.hasSelection() && !editor.selectionBar().isShown());
+                !editor.hasSelection() && !editor.completionEngine().selectionBar().isShown());
         click("Annuler");
         check("le texte demeure intact à la fin",
                 countOccurrences(editor.getBuffer().toString(), "graine") == avant);
@@ -2060,7 +2060,7 @@ public final class OpenHarness {
         frame();
         connection.commitText("to", 1);
         frame();
-        CompletionCard card = editor.completionCard();
+        CompletionCard card = editor.completionEngine().completionCard();
         check("la carte de complétion vit au préfixe", card.isShown());
         boolean detailed = false;
         for (CompletionCard.Entry entry : card.entries()) {
@@ -2081,7 +2081,7 @@ public final class OpenHarness {
         // LES ÉTAGES AGISSENT : la casse de la sélection
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         java.util.List<String> repliees = editor.overflowCard().labels();
         int majAt = repliees.indexOf("En majuscules");
@@ -2104,7 +2104,7 @@ public final class OpenHarness {
         // le commentaire de ligne se pose et se retire
         doubleTapOfWord("SEUIL");
         frame();
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         int commentAt = repliees.indexOf("Commenter / décommenter");
         tap(editor.overflowCard().poseX() + 10.0f,
@@ -2123,7 +2123,7 @@ public final class OpenHarness {
         frame();
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         int dupAt = repliees.indexOf("Dupliquer la ligne");
         tap(editor.overflowCard().poseX() + 10.0f,
@@ -2134,7 +2134,7 @@ public final class OpenHarness {
         // copie) : le mot se reprend, la suppression ôte la ligne
         doubleTapOfWord("graine");
         frame();
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         int delAt = repliees.indexOf("Supprimer la ligne");
         tap(editor.overflowCard().poseX() + 10.0f,
@@ -2151,7 +2151,7 @@ public final class OpenHarness {
         // pastille Coller ne prend pas la place de celle de l'hôte)
         android.content.Context.harnessClipboard().setPrimaryClip(null);
         boolean[] ran = {false};
-        editor.addSelectionAction("Test", () -> ran[0] = true);
+        editor.completionEngine().addSelectionAction("Test", () -> ran[0] = true);
         // même rangement : le caret au départ, la trame range les cartes
         editor.caretTo(0);
         frame();
@@ -2160,16 +2160,16 @@ public final class OpenHarness {
         doubleTapOfWord("graine");
         frame();
         check("la pastille de l'hôte vit sur la barre",
-                editor.selectionBar().hasChip("Test"));
-        tap(editor.selectionBar().chipCenterX("Test"),
-                editor.selectionBar().centerY());
+                editor.completionEngine().selectionBar().hasChip("Test"));
+        tap(editor.completionEngine().selectionBar().chipCenterX("Test"),
+                editor.completionEngine().selectionBar().centerY());
         frame();
         check("la pastille de l'hôte agit au toucher", ran[0]);
-        editor.clearSelectionActions();
+        editor.completionEngine().clearSelectionActions();
         doubleTapOfWord("graine");
         frame();
         check("les pastilles de l'hôte se retirent",
-                !editor.selectionBar().hasChip("Test"));
+                !editor.completionEngine().selectionBar().hasChip("Test"));
         // LA LOUPE SE RANGE AU LÂCHER : la barre de sélection naît dans
         // la même trame (l'appui long qui glisse étend la sélection)
         tap(400.0f, 80.0f);
@@ -2184,7 +2184,7 @@ public final class OpenHarness {
                 spot[0] + 40.0f, spot[1]));
         frame();
         check("la loupe se range au lâcher, la barre de sélection y naît",
-                editor.selectionBar().isShown());
+                editor.completionEngine().selectionBar().isShown());
         // L'HISTORIQUE LOCAL D'UNE PARTIE DU CODE : les traces de la
         // ligne du SEUIL se lisent du dernier au premier, la
         // restauration remet la ligne du passé
@@ -2198,7 +2198,7 @@ public final class OpenHarness {
         // l'historique de cette partie du code
         doubleTapOfWord("SEUIL2");
         frame();
-        tap(editor.selectionBar().overflowCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().overflowCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         int histAt = repliees.indexOf("Historique de la sélection");
         check("l'étage historique vit de la sélection", histAt >= 0);
@@ -2250,7 +2250,7 @@ public final class OpenHarness {
         frame();
         doubleTapOfToken("total");
         frame();
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         frame();
         check("la popup d'info vit (la documentation du mot)",
                 editor.serverMenus().isInfoPopupVisible());
@@ -2521,7 +2521,7 @@ public final class OpenHarness {
         frame();
         // le survol du serveur se demande par le « i » de la barre de
         // sélection (le double-tap ne fait que sélectionner)
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         // la question EST PARTIE, la popup vit déjà (« … ») — la
         // réponse asynchrone s'y attend (le vol du serveur, son fil
         // à lui ; l'attente ne vit PLUS sur le fil d'interface —
@@ -2561,12 +2561,12 @@ public final class OpenHarness {
         connection.commitText("gr", 1);
         frame();
         for (int wait = 0; wait < 100
-                && !editor.suggestions().contains("graine"); wait++) {
+                && !editor.completionEngine().suggestions().contains("graine"); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
-        java.util.List<String> completions = editor.suggestions();
+        java.util.List<String> completions = editor.completionEngine().suggestions();
         check("la complétion du serveur arrive à la carte",
                 completions.contains("graine"));
         detail("complétions : " + completions);
@@ -2578,27 +2578,27 @@ public final class OpenHarness {
         frame();
         connection.commitText("total(", 1);
         frame();
-        for (int wait = 0; wait < 100 && !(editor.signatureCard().isShown()
-                && editor.signatureCard().label().contains(" : double")); wait++) {
+        for (int wait = 0; wait < 100 && !(editor.completionEngine().signatureCard().isShown()
+                && editor.completionEngine().signatureCard().label().contains(" : double")); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("la signature du serveur arrive à la carte",
-                editor.signatureCard().isShown()
-                        && editor.signatureCard().label().contains(" : double"));
-        detail("signature : " + editor.signatureCard().label());
+                editor.completionEngine().signatureCard().isShown()
+                        && editor.completionEngine().signatureCard().label().contains(" : double"));
+        detail("signature : " + editor.completionEngine().signatureCard().label());
         // la virgule frappée déplace le paramètre actif du serveur
         connection.commitText("5,", 1);
         frame();
         for (int wait = 0; wait < 100
-                && editor.signatureCard().activeParameter() != 1; wait++) {
+                && editor.completionEngine().signatureCard().activeParameter() != 1; wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("la virgule du serveur déplace l'actif",
-                editor.signatureCard().activeParameter() == 1);
+                editor.completionEngine().signatureCard().activeParameter() == 1);
         click("Annuler");
         click("Annuler");
         click("Annuler");
@@ -2649,13 +2649,13 @@ public final class OpenHarness {
         connection.commitText("gr", 1);
         frame();
         for (int wait = 0; wait < 100
-                && !editor.suggestions().contains("graine"); wait++) {
+                && !editor.completionEngine().suggestions().contains("graine"); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("la complétion du serveur vit à la carte",
-                editor.suggestions().contains("graine"));
+                editor.completionEngine().suggestions().contains("graine"));
         // la fonction coupée : le serveur ne répond PLUS (le cache de
         // la façade se tait) — la carte vit de sa fusion locale
         // (mots-clés et symboles de l'index, la leçon de la référence
@@ -2665,11 +2665,11 @@ public final class OpenHarness {
         facade.setCompletionEnabled(false);
         frame();
         check("la fonction coupée garde la carte vivante (fusion locale)",
-                !editor.suggestions().isEmpty());
+                !editor.completionEngine().suggestions().isEmpty());
         facade.setCompletionEnabled(true);
         frame();
         check("la fonction revenue remonte le cache",
-                editor.suggestions().contains("graine"));
+                editor.completionEngine().suggestions().contains("graine"));
         // la carte de complétion se range (le curseur hors mot) : le
         // survol s'y éprouve propre
         editor.caretTo(editor.getBuffer().getLineEnd(0));
@@ -2678,7 +2678,7 @@ public final class OpenHarness {
         // serveur n'est plus questionné — sa formulation y disparaît)
         doubleTapOfWord("static");
         frame();
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         String prime = editor.serverMenus().infoPopupText();
         for (int wait = 0; wait < 100
                 && (prime == null || !prime.contains("classe")); wait++) {
@@ -2691,7 +2691,7 @@ public final class OpenHarness {
         facade.setHoverEnabled(false);
         doubleTapOfWord("static");
         frame();
-        tap(editor.selectionBar().docsCenterX(), editor.selectionBar().centerY());
+        tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         // la fonction est COUPÉE : la réponse (null) vole quand même
         // — le repli de l'index local s'y attend (le « … » ne
         // compte pas pour une réponse locale)
@@ -2711,23 +2711,23 @@ public final class OpenHarness {
         frame();
         connection.commitText("total(", 1);
         frame();
-        for (int wait = 0; wait < 100 && !(editor.signatureCard().isShown()
-                && editor.signatureCard().label().contains(" : double")); wait++) {
+        for (int wait = 0; wait < 100 && !(editor.completionEngine().signatureCard().isShown()
+                && editor.completionEngine().signatureCard().label().contains(" : double")); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("la signature du serveur vit à la carte",
-                editor.signatureCard().isShown()
-                        && editor.signatureCard().label().contains(" : double"));
+                editor.completionEngine().signatureCard().isShown()
+                        && editor.completionEngine().signatureCard().label().contains(" : double"));
         facade.setSignatureHelpEnabled(false);
         frame();
         check("la fonction coupée range la carte",
-                !editor.signatureCard().isShown());
+                !editor.completionEngine().signatureCard().isShown());
         facade.setSignatureHelpEnabled(true);
         frame();
         check("la fonction revenue remonte la carte",
-                editor.signatureCard().isShown());
+                editor.completionEngine().signatureCard().isShown());
         // la coupure du tout : le débranchement coupe proprement (l'écran
         // n'avait qu'un clic à faire)
         click("LSP ✔");

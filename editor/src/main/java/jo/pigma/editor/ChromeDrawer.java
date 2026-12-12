@@ -250,7 +250,7 @@ final class ChromeDrawer {
         }
         if (view.buffer.getRevision() != view.ghostRevision
                 || view.selection.caret() != view.ghostOffset
-                || view.ghostMaskedNow()) {
+                || view.completionEngine().ghostMaskedNow()) {
             // la proposition parlait du texte d'avant : elle meurt
             view.ghost.masked();
             view.ghostText = "";

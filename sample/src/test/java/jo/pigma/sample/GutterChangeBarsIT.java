@@ -315,7 +315,7 @@ public final class GutterChangeBarsIT {
         editor.setSelection(start, start + 6);
         frame();
         idle();
-        SelectionBar bar = editor.selectionBar();
+        SelectionBar bar = editor.completionEngine().selectionBar();
         assertTrue("la barre de sélection vit (pré-requis)",
                 bar.isShown());
         // le presse-papiers vide avant l'action

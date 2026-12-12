@@ -23,6 +23,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 
+import jo.pigma.editor.CompletionEngine;
 import jo.pigma.editor.EditorView;
 import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.editor.popups.GotoCard;
@@ -564,10 +565,10 @@ public final class RobolectricHarness {
         connection.commitText("k", 1);
         frame();
         check("la carte de complétion vit au mot",
-                editor.completionCard().isShown());
+                editor.completionEngine().completionCard().isShown());
         check("le candidat courant se montre dès la naissance — son fond de sélection ; la naissance ne vaut pas un CHOIX (B6)",
-                editor.completionCard().highlighted() == 0
-                        && !editor.completionCard().chosen());
+                editor.completionEngine().completionCard().highlighted() == 0
+                        && !editor.completionEngine().completionCard().chosen());
         int before = editor.getBuffer().length();
         connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,
                 KeyEvent.KEYCODE_ENTER));
@@ -585,10 +586,10 @@ public final class RobolectricHarness {
         connection.deleteSurroundingText(1, 0);
         connection.commitText("k", 1);
         frame();
-        if (editor.completionCard().isShown()) {
-            editor.completionCard().onArrow(1);
+        if (editor.completionEngine().completionCard().isShown()) {
+            editor.completionEngine().completionCard().onArrow(1);
             check("la flèche pose un choix explicite",
-                    editor.completionCard().chosen());
+                    editor.completionEngine().completionCard().chosen());
             String word = original.substring(caret, caret + 4);
             connection.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,
                     KeyEvent.KEYCODE_ENTER));
@@ -990,7 +991,7 @@ public final class RobolectricHarness {
         // un fournisseur d'essai aux candidats ENTIERS : l'obsolète
         // barré, la nature porte l'icône, le détail vit à droite, le
         // texte propre diffère du libellé (l'insertion le pose)
-        editor.setSuggestionProvider((prefix, line, column) ->
+        editor.completionEngine().setSuggestionProvider((prefix, line, column) ->
                 java.util.Arrays.asList(
                         new CompletionCard.Entry("premier", "la fonction première",
                                 CompletionCard.KIND_FUNCTION, false, "", false,
@@ -1006,10 +1007,10 @@ public final class RobolectricHarness {
         connection.commitText("k", 1);
         frame();
         check("la carte vit aux candidats riches",
-                editor.completionCard().isShown()
-                        && editor.completionCard().entries().size() >= 2);
+                editor.completionEngine().completionCard().isShown()
+                        && editor.completionEngine().completionCard().entries().size() >= 2);
         CompletionCard.Entry served = null;
-        for (CompletionCard.Entry entry : editor.completionCard().entries()) {
+        for (CompletionCard.Entry entry : editor.completionEngine().completionCard().entries()) {
             if ("premier".equals(entry.name())) {
                 served = entry;
             }
@@ -1017,13 +1018,13 @@ public final class RobolectricHarness {
         check("le détail du serveur vit à la rangée",
                 served != null && "la fonction première".equals(served.detail()));
         boolean strikethroughSeen = false;
-        for (CompletionCard.Entry entry : editor.completionCard().entries()) {
+        for (CompletionCard.Entry entry : editor.completionEngine().completionCard().entries()) {
             strikethroughSeen |= entry.deprecated();
         }
         check("l'obsolescence du candidat vit à la rangée", strikethroughSeen);
         // la documentation du CHOISI : le résolveur répond depuis SON fil
         // (la résolution du protocole — l'asynchrone du rapport)
-        editor.setCompletionDocResolver((entry, answer) -> new Thread(() -> {
+        editor.completionEngine().setCompletionDocResolver((entry, answer) -> new Thread(() -> {
             try {
                 Thread.sleep(80L);
             } catch (InterruptedException e) {
@@ -1035,9 +1036,9 @@ public final class RobolectricHarness {
         // (la fusion y mêle les mots-clés du langage — la flèche y
         // passe d'abord)
         for (int step = 0; step < 6; step++) {
-            editor.completionCard().onArrow(1);
-            if ("premier".equals(editor.completionCard().entries()
-                    .get(editor.completionCard().highlighted()).name())) {
+            editor.completionEngine().completionCard().onArrow(1);
+            if ("premier".equals(editor.completionEngine().completionCard().entries()
+                    .get(editor.completionEngine().completionCard().highlighted()).name())) {
                 break;
             }
         }
@@ -1045,7 +1046,7 @@ public final class RobolectricHarness {
         idle(500L);
         frame();
         String resolvedDoc = null;
-        for (CompletionCard.Entry entry : editor.completionCard().entries()) {
+        for (CompletionCard.Entry entry : editor.completionEngine().completionCard().entries()) {
             if ("premier".equals(entry.name())) {
                 resolvedDoc = entry.documentation();
             }
@@ -1053,11 +1054,11 @@ public final class RobolectricHarness {
         check("la documentation résolue arrive au candidat CHOISI",
                 "La documentation **résolue** du premier".equals(resolvedDoc));
         // l'insertion pose le TEXTE PROPRE du candidat (pas son libellé)
-        editor.completionCard().onEnter();
+        editor.completionEngine().completionCard().onEnter();
         check("l'insertion pose le texte propre du candidat",
                 editor.getBuffer().toString().contains("premierePose"));
-        editor.setCompletionDocResolver(null);
-        editor.setSuggestionProvider(null);
+        editor.completionEngine().setCompletionDocResolver(null);
+        editor.completionEngine().setSuggestionProvider(null);
         // le retour au texte propre par les annulations
         while (!editor.getBuffer().toString().equals(original)
                 && editor.getUndoStack().canUndo()) {
@@ -1070,31 +1071,31 @@ public final class RobolectricHarness {
         // serveur, l'active naît montrée, le sélecteur BOUCLE, la
         // documentation du paramètre actif se lit
         begin("signature : les surcharges et leur sélecteur");
-        editor.setSignatureProvider(caretAt -> new EditorView.SignatureHelp(
+        editor.completionEngine().setSignatureProvider(caretAt -> new CompletionEngine.SignatureHelp(
                 java.util.Arrays.asList(
-                        new EditorView.SignatureHelp.Overload("essai(int a)",
+                        new CompletionEngine.SignatureHelp.Overload("essai(int a)",
                                 java.util.Arrays.asList("la doc du premier")),
-                        new EditorView.SignatureHelp.Overload("essai(int a, int b)",
+                        new CompletionEngine.SignatureHelp.Overload("essai(int a, int b)",
                                 java.util.Arrays.asList("", "la doc du second"))),
                 1, 1));
         editor.caretTo(original.indexOf("pack") + 4);
         frame();
         check("la carte de signature vit aux surcharges",
-                editor.signatureCard().isShown());
+                editor.completionEngine().signatureCard().isShown());
         check("l'active naît montrée", "essai(int a, int b)"
-                .equals(editor.signatureCard().label()));
+                .equals(editor.completionEngine().signatureCard().label()));
         check("la documentation du paramètre actif se lit",
-                "la doc du second".equals(editor.signatureCard()
+                "la doc du second".equals(editor.completionEngine().signatureCard()
                         .parameterDocumentation()));
-        editor.signatureCard().cycle(1);
+        editor.completionEngine().signatureCard().cycle(1);
         check("le sélecteur boucle à la première",
-                "essai(int a)".equals(editor.signatureCard().label()));
+                "essai(int a)".equals(editor.completionEngine().signatureCard().label()));
         frame();
-        editor.setSignatureProvider(null);
+        editor.completionEngine().setSignatureProvider(null);
         editor.caretTo(0);
         frame();
         check("la carte se range au fournisseur débranché",
-                !editor.signatureCard().isShown());
+                !editor.completionEngine().signatureCard().isShown());
     }
 
     /**
@@ -1192,7 +1193,7 @@ public final class RobolectricHarness {
                 editor.serverMenus().infoPopupText() == null);
         // la complétion COHABITE avec la carte vivante (la frappe
         // n'évince personne — la carte des usages demeure sous elle)
-        editor.setSuggestionProvider((prefix, line, column) ->
+        editor.completionEngine().setSuggestionProvider((prefix, line, column) ->
                 java.util.Arrays.asList(new CompletionCard.Entry("paix",
                         "le candidat d'essai", CompletionCard.KIND_WORD,
                         false, "", false, "", -1, -1)));
@@ -1203,11 +1204,11 @@ public final class RobolectricHarness {
         connection.commitText("k", 1);
         frame();
         check("la complétion vit à la frappe",
-                editor.completionCard().isShown());
+                editor.completionEngine().completionCard().isShown());
         check("la complétion COHABITE : la carte des usages demeure",
                 editor.serverMenus().usageCard().isShown());
-        editor.setSuggestionProvider(null);
-        editor.completionCard().set(java.util.List.of(), "");
+        editor.completionEngine().setSuggestionProvider(null);
+        editor.completionEngine().completionCard().set(java.util.List.of(), "");
         // la carte de diagnostic ouvre : la carte des usages se range
         editor.setSelection(original.length(), original.length());
         connection.commitText(")", 1);

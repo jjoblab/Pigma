@@ -153,8 +153,8 @@ public final class CompletionBurstIT {
                         + "traverse les fils du protocole)",
                 await(10_000L, () -> {
                     idle();
-                    return editor.completionCard().isShown()
-                            && editor.completionCard().entries().stream()
+                    return editor.completionEngine().completionCard().isShown()
+                            && editor.completionEngine().completionCard().entries().stream()
                                     .anyMatch(entry -> entry.name()
                                             .equals("abcdeSuite"));
                 }));

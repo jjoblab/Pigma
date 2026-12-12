@@ -1651,7 +1651,7 @@ public final class ServerMenus {
         // curseur à la FIN du mot sélectionné : une colonne hors du
         // jeton faisait répondre « aucune occurrence » au serveur —
         // la même leçon que l'aller-à la définition)
-        int symbolOffset = view.symbolOffsetAtCaret();
+        int symbolOffset = view.completionEngine().symbolOffsetAtCaret();
         int line = view.buffer.lineOfOffset(symbolOffset);
         // LE REPLI D'ABORD (la carte vit immédiate — la recherche du
         // document est locale et synchrone) ; le fournisseur répondra

@@ -14,6 +14,7 @@ import org.eclipse.lsp4j.services.LanguageServer;
 
 import jo.pigma.core.TextBuffer;
 import jo.pigma.core.TextListener;
+import jo.pigma.editor.CompletionEngine;
 import jo.pigma.editor.EditorView;
 import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.editor.popups.DiagnosticCard;
@@ -604,9 +605,9 @@ public final class LspEditor {
      * chacun de ses paramètres), l'active et le paramètre actif
      * suivent.
      */
-    private static EditorView.SignatureHelp helpOf(
+    private static CompletionEngine.SignatureHelp helpOf(
             jo.pigma.lsp.LspSignatureHelp help) {
-        List<EditorView.SignatureHelp.Overload> overloads = new ArrayList<>();
+        List<CompletionEngine.SignatureHelp.Overload> overloads = new ArrayList<>();
         for (jo.pigma.lsp.LspSignatureHelp.LspSignature signature
                 : help.signatures()) {
             List<String> parameterDocs = new ArrayList<>();
@@ -614,10 +615,10 @@ public final class LspEditor {
                     : signature.parameters()) {
                 parameterDocs.add(parameter.documentation());
             }
-            overloads.add(new EditorView.SignatureHelp.Overload(
+            overloads.add(new CompletionEngine.SignatureHelp.Overload(
                     signature.label(), parameterDocs));
         }
-        return new EditorView.SignatureHelp(overloads,
+        return new CompletionEngine.SignatureHelp(overloads,
                 help.activeSignature(), help.activeParameter());
     }
 
@@ -643,7 +644,7 @@ public final class LspEditor {
     private volatile int signatureCaret = -1;
 
     /** La dernière signature reçue du serveur (null : pas de réponse). */
-    private volatile EditorView.SignatureHelp signatureAnswer;
+    private volatile CompletionEngine.SignatureHelp signatureAnswer;
 
     /** Les diagnostics du dernier avis du serveur. */
     private volatile List<LspDiagnostic> diagnostics = List.of();
@@ -1243,10 +1244,10 @@ public final class LspEditor {
             view.removeCallbacks(highlightSync);
             view.removeCallbacks(importSync);
             view.serverMenus().setInfoProvider(null);
-            view.setSuggestionProvider(null);
-            view.setCompletionAcceptHandler(null);
-            view.setCodeNavigator(null);
-            view.setSignatureProvider(null);
+            view.completionEngine().setSuggestionProvider(null);
+            view.completionEngine().setCompletionAcceptHandler(null);
+            view.completionEngine().setCodeNavigator(null);
+            view.completionEngine().setSignatureProvider(null);
             view.setDiagnosticProvider(null);
             view.setServerQuickActionProvider(null);
             view.serverMenus().setGotoProvider(null);
@@ -1281,10 +1282,10 @@ public final class LspEditor {
         view.removeCallbacks(highlightSync);
         view.removeCallbacks(importSync);
         view.serverMenus().setInfoProvider(null);
-        view.setSuggestionProvider(null);
-        view.setCompletionAcceptHandler(null);
-            view.setCodeNavigator(null);
-        view.setSignatureProvider(null);
+        view.completionEngine().setSuggestionProvider(null);
+        view.completionEngine().setCompletionAcceptHandler(null);
+            view.completionEngine().setCodeNavigator(null);
+        view.completionEngine().setSignatureProvider(null);
         view.setDiagnosticProvider(null);
         view.setServerQuickActionProvider(null);
         view.serverMenus().setGotoProvider(null);
@@ -2088,7 +2089,7 @@ public final class LspEditor {
                 triggers.append(annonce);
             }
         }
-        view.setSuggestionTriggers(triggers.length() == 0 ? null : triggers.toString());
+        view.completionEngine().setSuggestionTriggers(triggers.length() == 0 ? null : triggers.toString());
     }
 
     /**
@@ -2557,7 +2558,7 @@ public final class LspEditor {
      */
     private LspPosition caretPosition() {
         TextBuffer buffer = view.getBuffer();
-        return LspPosition.ofOffset(buffer, view.symbolOffsetAtCaret());
+        return LspPosition.ofOffset(buffer, view.completionEngine().symbolOffsetAtCaret());
     }
 
     /**
@@ -2848,7 +2849,7 @@ public final class LspEditor {
         // propre et l'ORDRE DU SERVEUR y vivent — la nature du
         // protocole y devient l'icône de la carte, l'ordre y trie (le
         // sortText prime, l'ordre d'arrivée sinon).
-        view.setSuggestionProvider((prefix, line, column) -> {
+        view.completionEngine().setSuggestionProvider((prefix, line, column) -> {
             if (!completionEnabled || session == null) {
                 return List.of();
             }
@@ -2921,8 +2922,8 @@ public final class LspEditor {
             }
             return filtered;
         });
-        view.setCompletionAcceptHandler(this::acceptCompletion);
-        view.setCodeNavigator(new EditorView.CodeNavigator() {
+        view.completionEngine().setCompletionAcceptHandler(this::acceptCompletion);
+        view.completionEngine().setCodeNavigator(new EditorView.CodeNavigator() {
             @Override
             public boolean available(EditorView.CodeTarget target) {
                 if (session == null) {
@@ -2971,7 +2972,7 @@ public final class LspEditor {
         // le sien : les trames suivantes portent la documentation — la
         // résolution ne se paie qu'UNE fois par candidat, jamais à
         // chaque re-filtre de la frappe)
-        view.setCompletionDocResolver((entry, answer) -> {
+        view.completionEngine().setCompletionDocResolver((entry, answer) -> {
             if (!completionEnabled || session == null
                     || !capabilities.completionResolve()) {
                 answer.answer(null, false);
@@ -3005,7 +3006,7 @@ public final class LspEditor {
         // SURCHARGES ENTIÈRES y vivent (D-P6 du rapport) : chaque
         // signature avec ses paramètres documentés, l'active y naît
         // — les autres se parcourent au sélecteur de la carte
-        view.setSignatureProvider(caret -> {
+        view.completionEngine().setSignatureProvider(caret -> {
             if (!signatureEnabled || session == null
                     || !capabilities.signatureHelp()) {
                 return null;
@@ -3368,7 +3369,7 @@ public final class LspEditor {
                         && askedAnchor.equals(completionAnchor)) {
                     completionCache.clear();
                     completionCache.addAll(candidates);
-                    view.post(view::refreshSuggestions);
+                    view.post(() -> view.completionEngine().refreshSuggestions());
                 } else if (failure == null) {
                     view.post(view::invalidate);
                 }
@@ -3384,7 +3385,7 @@ public final class LspEditor {
         // les déclencheurs du serveur se détachent avec lui : la vue
         // reprend son repli natif (.@) — une carte sans serveur ne
         // meurt pas pour autant
-        view.setSuggestionTriggers(null);
+        view.completionEngine().setSuggestionTriggers(null);
         // L'ANTI-REBOND DU POPUP : le minuteur se retire, la
         // requête en vol se retire ($/cancelRequest part au serveur)
         if (completionTimer != null) {
