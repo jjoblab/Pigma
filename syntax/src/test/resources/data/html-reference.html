@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- La page de démonstration : elle traverse les lignes. -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panier &amp; Caisse</title>
+  <link rel="stylesheet" href="panier.css">
+</head>
+<body class="page panier" data-role="main">
+  <h1 id="titre">Le panier</h1>
+  <article>
+    <p>Le total s'y lit&nbsp;: <span class="total">0&nbsp;&euro;</span>.</p>
+    <input type="text" name="ligne" value="pommes" disabled>
+    <button type="button" onclick="ajoute()">Ajouter</button>
+  </article>
+  <my-panier data-open />
+  <script>
+    /* le contenu du script se lexe en texte neutre (approximation documentée) */
+    function ajoute() { return panier.ajoute(document.querySelector("input").value); }
+  </script>
+</body>
+</html>

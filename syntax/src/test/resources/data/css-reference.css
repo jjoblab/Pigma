@@ -1,0 +1,48 @@
+/* La feuille de la page : elle traverse les lignes. */
+@import url("base.css");
+
+:root {
+  --marge: 1.5rem;
+  --accent: #0af;
+}
+
+.page, .panier {
+  /* le commentaire rend a son proprietaire */
+  margin: 0 auto;
+  padding: calc(var(--marge) * 2) 0;
+  max-width: 48em;
+}
+
+#titre::after {
+  content: " :";
+  color: #ff5733;
+}
+
+a:hover, a:focus {
+  text-decoration: underline dotted;
+}
+
+@media screen and (min-width: 600px) {
+  .page .colonne {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 0.75rem 1rem;
+  }
+}
+
+@supports (display: grid) {
+  .panier > * + * {
+    margin-block-start: 1em !important;
+  }
+}
+
+@keyframes pulse {
+  0% { opacity: 0.25; }
+  50% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+
+input[type="text"]:not(:disabled) {
+  border: 1px solid rgb(15 118 110 / 0.5);
+  font-family: "Panier", system-ui, sans-serif;
+}

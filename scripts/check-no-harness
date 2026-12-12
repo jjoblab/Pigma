@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Le contrôle structurel de la phase 6 de la refonte (docs/refonte/plan.md §8).
+
+Vérifie, sur le module sample uniquement (la refonte y vit — les
+crochets de caractérisation de la BIBLIOTHÈQUE d'éditeur, eux,
+appartiennent à son propre filet et se migreront séparément) :
+  1. AUCUNE MÉTHODE harness*() dans src/main — le graphe
+     (di/DemoGraph) est la porte des scénarios, l'écran expose ses
+     pièces par des accesseurs publics (editorHost(), tabLayout(),
+     statusLine()) ;
+  2. l'UI PRINCIPALE ne dépend pas de data directement (le plan
+     §8 : « l'UI ne dépend pas de data directement ») : MainActivity
+     et ui/main passent par le graphe (di/) et le domaine (domain/)
+     — ui/editor demeure le PONT documenté (l'hôte de l'éditeur y
+     porte les documents au dépôt, c'est son office).
+
+Mode autonome : « scripts/check-no-harness --selftest » vérifie le
+script contre ses propres règles.
+"""
+import re
+import sys
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parent.parent
+SAMPLE = RACINE / "sample" / "src" / "main" / "java"
+
+
+def sans_commentaires(source):
+    """Le source sans commentaires (bloc et ligne) : le contrôle ne
+    lit pas les javadocs qui RACONTENT la règle."""
+    source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
+    return re.sub(r"//[^\n]*", "", source)
+
+
+def methodes_harness():
+    """Toute déclaration de méthode harness* dans src/main du sample."""
+    trouve = []
+    for fichier in SAMPLE.rglob("*.java"):
+        code = sans_commentaires(fichier.read_text(encoding="utf-8"))
+        for numero, ligne in enumerate(code.splitlines(), 1):
+            nette = ligne.strip()
+            if re.match(r"(public|protected|private)?"
+                        r"[\w<>\[\], .?]*\s+harness\w+\s*\(", nette):
+                trouve.append(f"{fichier}:{numero} : {nette[:70]}")
+    return trouve
+
+
+def ui_qui_depends_de_data():
+    """MainActivity et ui/main ne passent pas par data directement."""
+    concerne = [SAMPLE / "jo" / "pigma" / "sample" / "MainActivity.java"]
+    concerne += (SAMPLE / "jo" / "pigma" / "sample" / "ui" / "main").glob(
+        "*.java")
+    trouve = []
+    for fichier in concerne:
+        if not fichier.is_file():
+            continue
+        for numero, ligne in enumerate(
+                fichier.read_text(encoding="utf-8").splitlines(), 1):
+            if "import jo.pigma.sample.data." in ligne:
+                trouve.append(f"{fichier}:{numero} : {ligne.strip()}")
+    return trouve
+
+
+def selftest():
+    assert sans_commentaires("int a; /* harnessFoo( */ int b;") \
+        .count("harness") == 0, "le commentaire de bloc se retire"
+    assert re.match(r"[\w<>\[\], .?]*\s+harness\w+\s*\(",
+                    "TabLayout harnessTabLayout()"), "la méthode se voit"
+    assert not re.match(r"[\w<>\[\], .?]*\s+harness\w+\s*\(",
+                        "graph.selectTab(1)"), "l'appel sain reste sain"
+    print("check-no-harness : banc d'essai vert")
+
+
+def main():
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
+    echecs = False
+    harness = methodes_harness()
+    if harness:
+        echecs = True
+        print("[check-no-harness] méthode(s) harness*() dans src/main "
+              f"du sample ({len(harness)}) :")
+        for ligne in harness:
+            print("   ", ligne)
+    data = ui_qui_depends_de_data()
+    if data:
+        echecs = True
+        print("[check-no-harness] l'UI principale dépend de data "
+              f"directement ({len(data)}) :")
+        for ligne in data:
+            print("   ", ligne)
+    if echecs:
+        return 1
+    print("check-no-harness : OK (aucune méthode harness*() dans "
+          "src/main, l'UI principale passe par le graphe)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
