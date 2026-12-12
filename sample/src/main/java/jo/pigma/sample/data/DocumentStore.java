@@ -24,6 +24,18 @@ import java.nio.file.StandardCopyOption;
  */
 public final class DocumentStore {
 
+    /** Le plafond d'un fichier éditable (chantier 160) : au-delà, la
+     * lecture se REFUSE honnêtement (IOException lisible) au lieu
+     * de monter un texte géant dans la mémoire de l'atelier — un
+     * mobile n'y édite pas, il y ANR. La référence s'y refuse aussi
+     * (la démo sora ouvre son gros échantillon par pages dédiées). */
+    public static final long MAX_EDITABLE_BYTES = 2L * 1024 * 1024;
+
+    /** La fenêtre du reniflement binaire (chantier 160) : un octet
+     * NUL dans l'en-tête dit le binaire — le mojibake n'entre
+     * JAMAIS dans l'éditeur. */
+    private static final int BINARY_SNIFF_BYTES = 8192;
+
     /**
      * Le document lu : le texte (fins {@code \n}), l'encodage
      * détecté, la marque d'ordre, la fin de ligne d'origine, la
@@ -61,6 +73,19 @@ public final class DocumentStore {
      * @throws IOException le fichier ne se lit pas
      */
     public static Loaded read(File file) throws IOException {
+        // LA FRONTIÈRE (chantier 160, le terrain du jour trois : «
+        // l'ouverture d'un type de fichier non supporté crashe ») :
+        // le GROS se refuse AVANT l'octet lu (file.length est à prix
+        // nul — jamais le readAllBytes de l'OOM), le BINAIRE se
+        // refuse au reniflement (un NUL dans l'en-tête dit le
+        // .png/.jar/.so — le mojibake n'entre pas). La lecture
+        // honnête lève un message lisible, l'hôte le SERT au toast.
+        if (file.length() > MAX_EDITABLE_BYTES) {
+            throw new IOException("fichier trop volumineux pour l'éditeur : "
+                    + file.length() / (1024 * 1024) + " Mo (le plafond : "
+                    + MAX_EDITABLE_BYTES / (1024 * 1024)
+                    + " Mo) — pas de lecture");
+        }
         byte[] raw = Files.readAllBytes(file.toPath());
         String encoding = "UTF-8";
         boolean bom = false;
@@ -79,6 +104,20 @@ public final class DocumentStore {
             encoding = "UTF-16BE";
             bom = true;
             from = 2;
+        }
+        // LE RENIFLEMENT DU BINAIRE — APRÈS la marque d'ordre (un
+        // UTF-16 porte des octets nuls LÉGITIMES, il ne se refuse
+        // jamais) : un NUL dans l'en-tête d'un octet-par-caractère
+        // dit le .png/.jar/.so — le mojibake n'entre pas dans
+        // l'atelier, la lecture lève un message lisible.
+        if ("UTF-8".equals(encoding)) {
+            for (int at = from; at < Math.min(raw.length,
+                    from + BINARY_SNIFF_BYTES); at++) {
+                if (raw[at] == 0) {
+                    throw new IOException("fichier binaire — pas éditable "
+                            + "en texte (" + file.getName() + ")");
+                }
+            }
         }
         String text = new String(raw, from, raw.length - from, encoding);
         // LES FINS DE LIGNE d'origine : le style dominant l'emporte

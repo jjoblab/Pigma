@@ -51,6 +51,9 @@ public final class LanguageRegistry {
                 return Languages.CSS;
             case "SQL":
                 return Languages.SQL;
+            case "Texte":
+            case "TEXTE":
+                return Languages.PLAIN;
             default:
                 return Languages.JAVA;
         }
@@ -130,8 +133,12 @@ public final class LanguageRegistry {
      * Le LANGAGE d'un nom de fichier (phase 2 : un document externe
      * — un dossier SAF — porte son langage à son extension).
      *
+     * <p>LA FRONTIÈRE (chantier 160) : l'inconnu sert la famille
+     * NEUTRE — plus jamais Java par défaut (la coloration absurde
+     * du terrain : un « .png » s'ouvrait en Java).</p>
+     *
      * @param fileName le nom du fichier (Java.java, script.lua…)
-     * @return le langage du fichier, JAVA par défaut
+     * @return le langage du fichier, la famille neutre par défaut
      */
     public LanguageSyntax languageOfFileName(String fileName) {
         int dot = fileName.lastIndexOf('.');
@@ -143,8 +150,12 @@ public final class LanguageRegistry {
      * Le nom d'onglet d'une extension (l'inverse du nom de fichier —
      * les dossiers SAF s'y ouvrent).
      *
+     * <p>LA FRONTIÈRE (chantier 160) : l'inconnu devient « Texte » —
+     * la famille neutre, plus jamais « Java » (la coloration absurde
+     * du terrain).</p>
+     *
      * @param extension l'extension du fichier
-     * @return le nom d'onglet du langage, Java par défaut
+     * @return le nom d'onglet du langage, « Texte » par défaut
      */
     public String tabNameOfExtension(String extension) {
         return switch (extension.toLowerCase(java.util.Locale.ROOT)) {
@@ -158,7 +169,7 @@ public final class LanguageRegistry {
             case "js" -> "JavaScript";
             case "ts" -> "TypeScript";
             case "sql" -> "SQL";
-            default -> "Java";
+            default -> "Texte";
         };
     }
 
@@ -234,6 +245,7 @@ public final class LanguageRegistry {
             case "JavaScript" -> "js";
             case "TypeScript" -> "ts";
             case "SQL" -> "sql";
+            case "Texte" -> "txt";
             default -> "java";
         };
     }

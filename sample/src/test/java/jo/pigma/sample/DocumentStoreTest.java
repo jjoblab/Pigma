@@ -173,4 +173,78 @@ public final class DocumentStoreTest {
                 name.startsWith(file.getName()) && name.endsWith(suffix));
         return List.of(names == null ? new String[0] : names);
     }
+
+    /**
+     * LA FRONTIÈRE DU CHANTIER 160 — LE BINAIRE SE REFUSE AU
+     * RENIFLEMENT : un octet NUL dans l'en-tête d'un fichier UTF-8
+     * dit le .png/.jar/.so — le mojibake n'entre pas dans l'atelier,
+     * la lecture lève un message LISIBLE (le toast de l'hôte le
+     * sert — le terrain du jour trois : « l'ouverture d'un type non
+     * supporté crashe »).
+     */
+    @Test
+    public void binaryFileIsRefusedWithAHonestMessage() throws IOException {
+        File file = folder.newFile("image.png");
+        byte[] png = new byte[256];
+        png[0] = (byte) 0x89;
+        png[1] = 'P';
+        png[2] = 'N';
+        png[3] = 'G';
+        png[4] = '\r';
+        png[5] = '\n';
+        png[6] = 0x1A;
+        png[7] = '\n';
+        for (int at = 8; at < png.length; at++) {
+            png[at] = (byte) ('a' + at % 26);
+        }
+        png[64] = 0;                       // l'octet NUL qui dit le binaire
+        Files.write(file.toPath(), png);
+        IOException refused = assertThrows(IOException.class,
+                () -> DocumentStore.read(file));
+        assertTrue("le message dit le binaire : " + refused.getMessage(),
+                refused.getMessage().contains("binaire"));
+    }
+
+    /**
+     * LE PLAFOND DU CHANTIER 160 — LE GROS SE REFUSE AVANT L'OCTET
+     * LU : un fichier au-delà du plafond ne monte JAMAIS dans la
+     * mémoire (file.length() se lit à prix nul — le readAllBytes de
+     * l'OOM n'arrive pas).
+     */
+    @Test
+    public void oversizedFileIsRefusedBeforeReading() throws IOException {
+        // un fichier de 3 Mo écrit par morceaux — sans le tenir en
+        // mémoire d'un bloc
+        File big = folder.newFile("bibliotheque.jar");
+        try (java.io.OutputStream out = java.nio.file.Files
+                .newOutputStream(big.toPath())) {
+            byte[] chunk = new byte[1024];
+            for (long at = 0; at < 3L * 1024 * 1024; at += chunk.length) {
+                out.write(chunk);
+            }
+        }
+        IOException refused = assertThrows(IOException.class,
+                () -> DocumentStore.read(big));
+        assertTrue("le message dit le plafond : " + refused.getMessage(),
+                refused.getMessage().contains("volumineux"));
+    }
+
+    /**
+     * LE CONTRAIRE DE LA PANIQUE — L'UTF-16 NE SE REFUSE PAS : ses
+     * octets nuls sont LÉGITIMES (la marque d'ordre l'a dit) ; le
+     * reniflement du binaire ne parle QUE pour l'octet-par-caractère.
+     */
+    @Test
+    public void utf16FileIsNeverRefusedByTheBinarySniff() throws IOException {
+        File file = folder.newFile("notes.txt");
+        String content = "du texte en UTF-16\navec des octets nuls légitimes\n";
+        // UTF_16 pose la marque d'ordre FE FF (grand boutiste) — la
+        // lecture y reconnaît l'UTF-16BE et saute le reniflement
+        Files.write(file.toPath(), content.getBytes(
+                StandardCharsets.UTF_16));
+        Loaded loaded = DocumentStore.read(file);
+        assertEquals("l'UTF-16 se lit intégralement",
+                content, loaded.text());
+        assertEquals("l'encodage se dit", "UTF-16BE", loaded.encoding());
+    }
 }
