@@ -188,11 +188,11 @@ public final class MetricsSheet {
                 syntax.lexedLineCount(),
                 syntax.lineCount(),
                 syntax.tokenCount(),
-                editor.lastFrameNanos() / 1_000_000.0,
-                editor.worstFrameNanos() / 1_000_000.0,
-                editor.lastFrameEngineNanos() / 1_000_000.0,
-                editor.worstFrameEngineNanos() / 1_000_000.0,
-                editor.worstFrameMemoryDelta() / 1_048_576.0,
+                editor.odometer().lastFrameNanos() / 1_000_000.0,
+                editor.odometer().worstFrameNanos() / 1_000_000.0,
+                editor.odometer().lastFrameEngineNanos() / 1_000_000.0,
+                editor.odometer().worstFrameEngineNanos() / 1_000_000.0,
+                editor.odometer().worstFrameMemoryDelta() / 1_048_576.0,
                 editor.backgroundFillNanos() / 1_000_000L,
                 editor.backgroundFillSlices(),
                 structure.analyzedLineCount(),
@@ -244,11 +244,11 @@ public final class MetricsSheet {
                 syntax.lexedLineCount(),
                 syntax.lineCount(),
                 syntax.tokenCount(),
-                editor.lastFrameNanos() / 1_000_000.0,
-                editor.lastFrameEngineNanos() / 1_000_000.0,
-                editor.worstFrameNanos() / 1_000_000.0,
-                editor.worstFrameEngineNanos() / 1_000_000.0,
-                editor.worstFrameMemoryDelta() / 1_048_576.0);
+                editor.odometer().lastFrameNanos() / 1_000_000.0,
+                editor.odometer().lastFrameEngineNanos() / 1_000_000.0,
+                editor.odometer().worstFrameNanos() / 1_000_000.0,
+                editor.odometer().worstFrameEngineNanos() / 1_000_000.0,
+                editor.odometer().worstFrameMemoryDelta() / 1_048_576.0);
         if (scenarioLog.size() >= LOG_LIMIT) {
             scenarioLog.remove(0);
         }

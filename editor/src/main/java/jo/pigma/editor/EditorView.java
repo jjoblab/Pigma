@@ -624,6 +624,26 @@ public final class EditorView extends View {
     /** TouchActions : le satellite du paquet. */
     final TouchActions touchActions = new TouchActions(this);
 
+    /** L'odométrie des trames (les mesures du panneau et du harnais). */
+    public FrameOdometer odometer() {
+        return odometer;
+    }
+
+    /** Les nanos du remplissage du fond (le fil de fond du document). */
+    public long backgroundFillNanos() {
+        return documents.fillNanos();
+    }
+
+    /** Les tranches servies par le remplissage du fond. */
+    public int backgroundFillSlices() {
+        return (int) documents.fillSlices();
+    }
+
+    /** Attend la fin du remplissage du fond (le garde du harnais). */
+    public boolean awaitBackgroundFill(long timeoutMillis) {
+        return documents.awaitFill(timeoutMillis);
+    }
+
     /** L'accesseur du satellite (contract public). */
     public TouchActions touchActions() {
         return touchActions;
@@ -2022,20 +2042,6 @@ public final class EditorView extends View {
         return scrollX;
     }
 
-    /**
-     * Branche l'écouteur des mouvements du curseur et de l'ancre : la
-     * façade du serveur de langage y suit le curseur (le surlignage
-     * des occurrences s'y redemande — la leçon de la référence : les
-     * fonctions du protocole vivent sur la vue, l'hôte n'y touche
-     * pas). Les écouteurs y vivrent ENSEMBLE
-     * ({@link #addSelectionListener} en ajoute un sans ranger les
-     * autres).
-     *
-     * @param listener l'écouteur, null pour le ranger
-     */
-    public void setSelectionListener(SelectionState.Listener listener) {
-        selection.setListener(listener);
-    }
 
     /**
      * Branche UN écouteur des mouvements du curseur SANS ranger les
@@ -2355,133 +2361,18 @@ public final class EditorView extends View {
         return scopeRange;
     }
 
-    /**
-     * L'annotateur sémantique de la vue (le harnais vérifie la fusion).
-     *
-     * @return le document sémantique, jamais {@code null}
-     */
-    public SemanticDocument getSemanticDocument() {
-        return documents.semantic();
-    }
 
-    /**
-     * Durée de la dernière trame dessinée — le budget par image du
-     * panneau de diagnostic.
-     *
-     * @return la durée en nanosecondes, 0 avant le premier dessin
-     */
-    public long lastFrameNanos() {
-        return odometer.lastFrameNanos();
-    }
 
-    /**
-     * Part moteur de la dernière trame : le temps cumulé passé à demander
-     * les jetons (verrou compris — un fil de fond goumand s'y verrait).
-     * Trame haute avec moteur bas : le coût est au rendu, pas au moteur.
-     *
-     * @return la durée moteur en nanosecondes, 0 avant le premier dessin
-     */
-    public long lastFrameEngineNanos() {
-        return odometer.lastFrameEngineNanos();
-    }
 
-    /**
-     * Pire trame depuis l'ouverture du scénario courant : les pointes que
-     * le tick du panneau peut manquer.
-     *
-     * @return la durée en nanosecondes, 0 avant le premier dessin
-     */
-    public long worstFrameNanos() {
-        return odometer.worstFrameNanos();
-    }
 
-    /**
-     * Part moteur de la pire trame : un moteur haut nomme le moteur
-     * coupable, un moteur bas renvoie vers le rendu ou le collecteur.
-     *
-     * @return la durée moteur en nanosecondes, 0 si la pire n'a pas couru
-     */
-    public long worstFrameEngineNanos() {
-        return odometer.worstFrameEngineNanos();
-    }
 
-    /**
-     * Mémoire rendue pendant la pire trame (octets) : un bond positif
-     * signe le passage du ramasse-miettes dans la trame allongée, un
-     * creux négatif n'est que l'allocation du dessin.
-     *
-     * @return le delta en octets, 0 si la pire n'a pas couru
-     */
-    public long worstFrameMemoryDelta() {
-        return odometer.worstFrameMemoryDelta();
-    }
 
-    /**
-     * Durée de la dernière passe du fil de fond (ouverture à remplissage
-     * complet) : la montre du fond.
-     *
-     * @return la durée en nanosecondes, 0 si aucune passe n'a fini
-     */
-    public long backgroundFillNanos() {
-        return documents.fillNanos();
-    }
 
-    /**
-     * Tranches lexées par la dernière passe du fil de fond.
-     *
-     * @return le nombre de tranches, 0 si aucune passe
-     */
-    public long backgroundFillSlices() {
-        return documents.fillSlices();
-    }
 
-    /**
-     * Remet l'odomètre à zéro : la pire trame repart au changement de
-     * scénario (la vue le fait d'elle-même à chaque langage) — son
-     * attribution (moteur, mémoire) repart avec elle.
-     */
-    public void resetFrameStats() {
-        odometer.resetWorstFrame();
-    }
 
-    /**
-     * Nombre de trames dessinées depuis la construction (diagnostic).
-     *
-     * @return le nombre de dessins
-     */
-    public long frameCount() {
-        return odometer.frameCount();
-    }
 
-    /**
-     * Cuissons de plans de rendu depuis la dernière invalidation :
-     * après quelques trames, le cache travaille et ce compte stagne.
-     *
-     * @return le nombre de cuissons
-     */
-    public long renderCacheBakes() {
-        return odometer.renderCacheBakes();
-    }
 
-    /**
-     * Reprises par contenu depuis la dernière invalidation : les lignes
-     * identiques partagent leur rendu.
-     *
-     * @return le nombre de reprises
-     */
-    public long renderCacheKeyHits() {
-        return odometer.renderCacheKeyHits();
-    }
 
-    /**
-     * Passages par le chemin rapide (identité d'entrée, aucune lecture
-     * de texte par trame).
-     *
-     * @return le nombre de passages
-     */
-    public long renderCacheSlotHits() {
-        return odometer.renderCacheSlotHits();
-    }
 
     /**
      * OUVRE UN DOCUMENT D'UN SEUL TRAIT (la demande du terrain :
@@ -2584,7 +2475,7 @@ public final class EditorView extends View {
         undoStack.clear();
         folds.clear();
         rebuildFoldLayout();
-        resetFrameStats();
+        odometer.resetWorstFrame();
         scrollY = 0.0f;
         scrollX = 0.0f;
         caretViewport.clampCaret();
@@ -4199,14 +4090,6 @@ public final class EditorView extends View {
      * se tape pas).
      */
 
-    /**
-     * Le tap ouvre-t-il la carte de complétion.
-     *
-     * @return vrai : le tap ouvre (le défaut)
-     */
-    public boolean isTapCompletionEnabled() {
-        return tapCompletionEnabled;
-    }
 
     /**
      * La carte de débordement de la barre de sélection (le harnais la
@@ -4304,10 +4187,6 @@ public final class EditorView extends View {
 
     // LE TEXTE FANTÔME (B4) — la complétion en ligne
 
-    /** Le fantôme vit-il à l'œil de l'hôte ? (désactivé par défaut). */
-    public boolean isGhostTextEnabled() {
-        return ghostEnabled;
-    }
 
     /** Le drapeau de l'annonce de l'assistant (sa popup porte SA
      * voix — la documentation garde la sienne). */
@@ -4372,30 +4251,6 @@ public final class EditorView extends View {
         return scrollY;
     }
 
-    /**
-     * LE HARNAIS ATTEND LE DIFF D'ARRIÈRE-PLAN : les étirements de
-     * changement se calculent hors du fil de la trame (le relevé de
-     * performance) — le scénario y attend que la publication rende.
-     *
-     * @param expected le compte d'étirements attendu
-     * @param timeoutMillis la patience (ms)
-     * @return vrai quand le compte attendu est publié
-     */
-    public boolean harnessAwaitChangeStretches(int expected, long timeoutMillis) {
-        long deadline = System.currentTimeMillis() + timeoutMillis;
-        while (System.currentTimeMillis() < deadline) {
-            if (changeStretches.size() == expected) {
-                return true;
-            }
-            try {
-                Thread.sleep(10L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        }
-        return changeStretches.size() == expected;
-    }
 
     /**
      * Le défilement horizontal (le harnais y lit le geste à deux
@@ -4649,16 +4504,6 @@ public final class EditorView extends View {
         return Math.max(low, Math.min(high, value));
     }
 
-    /**
-     * Attend le remplissage complet (harnais, tests) : le fil de fond
-     * ne laisse jamais le document incohérent, l'attente n'observe.
-     *
-     * @param timeoutMillis borne d'attente en millisecondes
-     * @return vrai si le préfixe est complet au retour
-     */
-    public boolean awaitBackgroundFill(long timeoutMillis) {
-        return documents.awaitFill(timeoutMillis);
-    }
 
     /** Déplace le curseur d'un caractère (les flèches du clavier). */
 

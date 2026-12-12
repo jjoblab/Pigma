@@ -110,7 +110,7 @@ final class SwitchHost implements DocumentSwitcher.Host {
 
     @Override
     public void resetFrameStats() {
-        view.resetFrameStats();
+        view.odometer().resetWorstFrame();
     }
 
     @Override

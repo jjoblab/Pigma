@@ -992,7 +992,7 @@ public final class OpenHarness {
         // a payé sept re-remplissages et une trame de 762 ms pour rien)
         long fillNanos = editor.backgroundFillNanos();
         long slices = editor.backgroundFillSlices();
-        long bakes = editor.renderCacheBakes();
+        long bakes = editor.odometer().renderCacheBakes();
         click("50k l.");
         frame();
         check("la réouverture du même texte ne relance pas le fond",
@@ -1000,7 +1000,7 @@ public final class OpenHarness {
                         && editor.backgroundFillSlices() == slices
                         && editor.getSyntaxDocument().lexedLineCount() == 52004);
         check("les plans cuits restent (aucune recuisson à la réouverture)",
-                editor.renderCacheBakes() == bakes);
+                editor.odometer().renderCacheBakes() == bakes);
         // un texte édité, lui, repart du document d'origine (le plein
         // chemin) — et l'historique à défaire repart vide au chargement
         connection.commitText("z", 1);
@@ -1030,20 +1030,20 @@ public final class OpenHarness {
         begin("hors normes : le geste de copie complet, trame par trame");
         long worstOpen = 0L;
         openLanguage("50k l.", 120_000L);
-        worstOpen = Math.max(worstOpen, editor.lastFrameNanos());
+        worstOpen = Math.max(worstOpen, editor.odometer().lastFrameNanos());
         for (int round = 0; round < 2; round++) {
             openLanguage("Gros", 30_000L);
-            worstOpen = Math.max(worstOpen, editor.lastFrameNanos());
+            worstOpen = Math.max(worstOpen, editor.odometer().lastFrameNanos());
             openLanguage("50k l.", 120_000L);
-            worstOpen = Math.max(worstOpen, editor.lastFrameNanos());
+            worstOpen = Math.max(worstOpen, editor.odometer().lastFrameNanos());
         }
         long fullTokens = editor.getSyntaxDocument().tokenCount();
         click("Sombre");
         frame();
-        long worstTheme = editor.lastFrameNanos();
+        long worstTheme = editor.odometer().lastFrameNanos();
         click("Clair");
         frame();
-        worstTheme = Math.max(worstTheme, editor.lastFrameNanos());
+        worstTheme = Math.max(worstTheme, editor.odometer().lastFrameNanos());
         check("le thème sur le document plein ne retokenise pas (JVM)",
                 editor.getSyntaxDocument().tokenCount() == fullTokens);
         // un caractère tapé au milieu du document (la frappe du relevé)
@@ -1052,13 +1052,13 @@ public final class OpenHarness {
         frame();
         connection.commitText("z", 1);
         frame();
-        long strikeFrame = editor.lastFrameNanos();
+        long strikeFrame = editor.odometer().lastFrameNanos();
         check("la frappe relit une ligne sur 52 004",
                 editor.getSyntaxDocument().lastRelexedLines() == 1);
         // le double-tap sème la sélection sur le mot visible
         doubleTapOfWord("graine");
         frame();
-        long worstTap = editor.lastFrameNanos();
+        long worstTap = editor.odometer().lastFrameNanos();
         // le traînement de poignée : trente déplacements, une trame chacun
         float[] spot = spotOfWord("graine");
         float lineMidY = spot[1] + LINE_HEIGHT / 2.0f;
@@ -1074,7 +1074,7 @@ public final class OpenHarness {
             float x = editor.getPaddingLeft() + (column + step) * editor.charWidth();
             editor.onTouchEvent(MotionEvent.obtain(MotionEvent.ACTION_MOVE, x, lineMidY));
             frame();
-            long nanos = editor.lastFrameNanos();
+            long nanos = editor.odometer().lastFrameNanos();
             worstDrag = Math.max(worstDrag, nanos);
             totalDrag += nanos;
         }
@@ -1084,7 +1084,7 @@ public final class OpenHarness {
         // la pire s'y lit, elle ne s'y asserte pas
         check("la moyenne des trames de traînement tient et le moteur n'y paie jamais (JVM)",
                 totalDrag / steps < 16_000_000L
-                        && editor.worstFrameEngineNanos() < 16_000_000L);
+                        && editor.odometer().worstFrameEngineNanos() < 16_000_000L);
         // la vérification de l'attribution : un ramasse-miettes forcé AU
         // MILIEU d'une trame de traînement (le geste vit encore). La
         // remise à zéro juste avant lui garantit que la trame forcée
@@ -1099,14 +1099,14 @@ public final class OpenHarness {
             junk[at] = new byte[1_048_576];
         }
         junk = null;
-        editor.resetFrameStats();
+        editor.odometer().resetWorstFrame();
         canvas.harnessDrawHook(System::gc);
         editor.onTouchEvent(MotionEvent.obtain(MotionEvent.ACTION_MOVE,
                 editor.getPaddingLeft() + (column + steps) * editor.charWidth(), lineMidY));
         frame();
         check("l'odomètre porte l'attribution de la pire trame",
-                editor.worstFrameNanos() > 10_000_000L
-                        && editor.worstFrameMemoryDelta() != 0L);
+                editor.odometer().worstFrameNanos() > 10_000_000L
+                        && editor.odometer().worstFrameMemoryDelta() != 0L);
         editor.onTouchEvent(MotionEvent.obtain(
                 MotionEvent.ACTION_UP, editor.getPaddingLeft()
                         + (column + steps) * editor.charWidth(), lineMidY));
@@ -1117,8 +1117,8 @@ public final class OpenHarness {
                 + " ms, double-tap " + worstTap / 1_000_000.0
                 + " ms, traînement (pire de " + steps + ") " + worstDrag / 1_000_000.0
                 + " ms, moyenne " + totalDrag / 1_000_000.0 / steps + " ms"
-                + " ; à la pire : moteur " + editor.worstFrameEngineNanos() / 1_000_000.0
-                + " ms, Δ mémoire " + editor.worstFrameMemoryDelta() / 1_048_576.0 + " Mo");
+                + " ; à la pire : moteur " + editor.odometer().worstFrameEngineNanos() / 1_000_000.0
+                + " ms, Δ mémoire " + editor.odometer().worstFrameMemoryDelta() / 1_048_576.0 + " Mo");
     }
 
     /** Le « tout remplacer » du relevé 16 : dix mille correspondances

@@ -70,7 +70,7 @@ public final class RefonteBaselineIT {
                         + "fond de la démo %.1f ms%n",
                 constructionMs,
                 firstFrameNanos / 1_000_000.0,
-                editor.lastFrameEngineNanos() / 1_000_000.0,
+                editor.odometer().lastFrameEngineNanos() / 1_000_000.0,
                 editor.backgroundFillNanos() / 1_000_000.0);
         assertTrue("la première trame se paie", firstFrameNanos > 0);
     }
@@ -100,7 +100,7 @@ public final class RefonteBaselineIT {
                 openingMs,
                 editor.backgroundFillNanos() / 1_000_000.0,
                 frameNanos / 1_000_000.0,
-                editor.lastFrameEngineNanos() / 1_000_000.0);
+                editor.odometer().lastFrameEngineNanos() / 1_000_000.0);
         assertTrue("la trame après fond se paie", frameNanos > 0);
     }
 
