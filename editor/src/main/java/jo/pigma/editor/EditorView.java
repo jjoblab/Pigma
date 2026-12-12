@@ -9239,16 +9239,21 @@ public final class EditorView extends View {
             signatureCard.set(List.of(), 0, 0);
             return;
         }
-        // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport) : la
-        // carte VIVANTE se suit à la trame (le paramètre croît ou
-        // change), une carte MORTE ne s'ouvre que si le clavier a
-        // frappé — le curseur restauré au milieu d'un appel
-        // (changement d'onglet) n'ouvre plus rien
-        if (!signatureCard.isShown() && !suggestionsArmed) {
+        int caret = Math.min(selection.caret(), buffer.length());
+        // LA NAISSANCE DEMANDE UNE VRAIE SAISIE (T1 du rapport)… OU UN
+        // APPEL VIVANT : le terrain du 2026-12-12 — « le curseur
+        // placé après un « ( » ne montrait rien » — la PORTE LOCALE
+        // de l'éditeur de référence (le gate scanne, la question part
+        // armée) remplace l'exigence de saisie : la carte naît dès que
+        // le curseur vit dans un appel ouvert (l'ouvrante non fermée
+        // à profondeur nulle), la frappe d'un argument la suit de
+        // trame en trame ; la carte VIVANTE se suit toujours (le
+        // paramètre croît ou change)
+        if (!signatureCard.isShown() && !suggestionsArmed
+                && !suggestionController.caretInsideCall(caret)) {
             signatureCard.set(List.of(), 0, 0);
             return;
         }
-        int caret = Math.min(selection.caret(), buffer.length());
         SignatureHelp help = signatureProvider != null
                 ? signatureProvider.signatureAt(caret)
                 : suggestionController.localSignatureAt(caret);

@@ -35,6 +35,13 @@ public final class SuggestionController {
     private String pendingDocName;
 
     /**
+     * La fenêtre de la porte des appels (caractères en remontant du
+     * curseur) : un appel se lit dans un voisinage borné, JAMAIS le
+     * document entier pour un gate de trame.
+     */
+    private static final int CALL_WINDOW_CHARS = 256;
+
+    /**
      * Un contrôleur neuf.
      *
      * @param host la vue hôte
@@ -270,9 +277,57 @@ public final class SuggestionController {
     }
 
     /**
+     * L'ouvrante de l'appel qui porte le curseur : en remontant du
+     * curseur (fenêtre bornée — jamais le document pour un appel),
+     * l'ouvrante non fermée à profondeur nulle est celle de l'appel ;
+     * un finisseur d'instruction avant elle coupe la recherche. -1
+     * quand le curseur ne vit pas dans un appel.
+     *
+     * @param caret le décalage du curseur dans le tampon
+     * @return la position de l'ouvrante non fermée, -1 hors appel
+     */
+    private int openCallParenAt(int caret) {
+        TextBuffer buffer = host.buffer();
+        if (caret <= 0 || caret > buffer.length()) {
+            return -1;
+        }
+        int windowStart = Math.max(0, caret - CALL_WINDOW_CHARS);
+        int depth = 0;
+        for (int at = caret - 1; at >= windowStart; at--) {
+            char c = buffer.charAt(at);
+            if (c == ')') {
+                depth++;
+            } else if (c == '(') {
+                if (depth == 0) {
+                    return at;
+                }
+                depth--;
+            } else if (c == ';' || c == '{' || c == '}') {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * LE CURSEUR VIT-IL DANS UN APPEL OUVERT ? La PORTE LOCALE de
+     * l'aide aux paramètres — la leçon de l'éditeur de référence : le
+     * gate scanne (borné), la question part armée. Le terrain du
+     * 2026-12-12 : « le curseur placé après un « ( » ne montrait
+     * rien » — la carte de signature ne naissait que d'une saisie
+     * armée, la parenthèse ouvrante n'armait jamais rien.
+     *
+     * @param caret le décalage du curseur dans le tampon
+     * @return vrai quand le curseur vit dans un appel ouvert
+     */
+    public boolean caretInsideCall(int caret) {
+        return openCallParenAt(caret) >= 0;
+    }
+
+    /**
      * L'aide aux paramètres par l'index local : l'appel se lit en
      * remontant du curseur vers sa parenthèse ouvrante non fermée (la
-     * fenêtre se borne à 256 caractères — jamais le document pour un
+     * fenêtre se borne — jamais le document pour un
      * appel) ; le nom de l'appel se cherche dans les déclarations, la
      * ligne de la déclaration devient la signature (coupée de son
      * bloc ouvrant) ; les virgules de profondeur nulle entre
@@ -287,27 +342,11 @@ public final class SuggestionController {
         if (caret <= 0 || caret > buffer.length() || index == null) {
             return null;
         }
-        int windowStart = Math.max(0, caret - 256);
-        // l'ouvrante non fermée : en remontant du curseur, les
-        // fermantes se consomment, l'ouvrante à profondeur nulle est
-        // celle de l'appel ; un finisseur d'instruction avant elle
-        // coupe la recherche
-        int depth = 0;
-        int openParen = -1;
-        for (int at = caret - 1; at >= windowStart; at--) {
-            char c = buffer.charAt(at);
-            if (c == ')') {
-                depth++;
-            } else if (c == '(') {
-                if (depth == 0) {
-                    openParen = at;
-                    break;
-                }
-                depth--;
-            } else if (c == ';' || c == '{' || c == '}') {
-                return null;
-            }
-        }
+        int windowStart = Math.max(0, caret - CALL_WINDOW_CHARS);
+        // l'ouvrante non fermée : LA PORTE PARTAGÉE avec la naissance
+        // de la carte (openCallParenAt — la même fenêtre, la même
+        // profondeur, la même coupe des finisseurs d'instruction)
+        int openParen = openCallParenAt(caret);
         if (openParen < 0) {
             return null;
         }
@@ -341,6 +380,13 @@ public final class SuggestionController {
         // la déclaration du nom : sa ligne devient la signature
         for (SymbolIndex.Symbol symbol : index.symbols()) {
             if (symbol.name().equals(callName)) {
+                // l'index peut porter une révision morte : sa ligne doit
+                // vivre dans le tampon courant (le delete qui rabote les
+                // lignes y faisait lever onDraw — le terrain du crash à
+                // la touche delete)
+                if (symbol.line() < 0 || symbol.line() >= buffer.getLineCount()) {
+                    continue;
+                }
                 int lineStart = buffer.getLineStart(symbol.line());
                 int lineEnd = buffer.getLineEnd(symbol.line());
                 String text = buffer.getText(lineStart, lineEnd).toString();

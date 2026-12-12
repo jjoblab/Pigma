@@ -138,6 +138,16 @@ l'ampoule.
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
 ## Journal des mises à jour
+- 2026-12-12 — chantier 150 fermé : L'AIDE DE SIGNATURE VIT DANS L'APPEL
+  (le terrain de JoIDE : « le curseur placé après un « ( » ne montre
+  rien… le popup devrait suivre les paramètres pendant la frappe ») :
+  LA PORTE LOCALE `SuggestionController.caretInsideCall` (l'ouvrante
+  non fermée à profondeur nulle, fenêtre bornée) arme la naissance de
+  la carte, `LspEditor.resetProviders` ne jette plus la réponse en vol
+  à chaque didChange (la dernière question gagne, l'anti-clignement
+  garde la réponse d'avant pendant le vol), le fournisseur honore la
+  capacité `signatureHelp`, et le repli local saute les lignes mortes
+  de l'index (le crash du delete dans onDraw).
 - 2026-12-12 — chantier 149 fermé : LE GOTO PART DU DÉBUT DU SYMBOLE
   (le terrain de JoIDE : « les go to ne fonctionne pas… ça dit aucune
   définition, de même pour les autres goto ») : la position LSP partait

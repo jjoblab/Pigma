@@ -2905,12 +2905,16 @@ public final class LspEditor {
         // signature avec ses paramètres documentés, l'active y naît
         // — les autres se parcourent au sélecteur de la carte
         view.setSignatureProvider(caret -> {
-            if (!signatureEnabled || session == null) {
+            if (!signatureEnabled || session == null
+                    || !capabilities.signatureHelp()) {
                 return null;
             }
             if (caret != signatureCaret) {
                 signatureCaret = caret;
-                signatureAnswer = null;
+                // LA DERNIÈRE RÉPONSE SURVIT AU VOL (l'anti-clignement de
+                // l'éditeur de référence : la carte garde la signature
+                // d'avant pendant la question — la réponse fraîche la
+                // remplacera, une réponse vide la rangera)
                 final long generation = signatureGeneration.incrementAndGet();
                 TextBuffer buffer = view.getBuffer();
                 int line = buffer.lineOfOffset(caret);
@@ -3293,9 +3297,15 @@ public final class LspEditor {
             flying.cancel();
         }
         completionCache.clear();
-        signatureGeneration.incrementAndGet();
+        // LA SIGNATURE SURVIT AU didChange (le terrain du 2026-12-12 :
+        // « le popup signature devrait suivre les paramètres pendant
+        // la frappe ») : la réponse en vol N'EST PLUS JETÉE — la
+        // génération ne monte qu'au départ d'une NOUVELLE question (la
+        // dernière question gagne) ; le curseur remis à -1 force la
+        // RE-question à la trame suivante (le texte a changé, la
+        // réponse posée décrit le texte d'avant), la réponse d'avant
+        // tient la carte pendant le vol (l'anti-clignement)
         signatureCaret = -1;
-        signatureAnswer = null;
         // les corrections de la ligne d'avant ne valent plus (les
         // plages du protocole vivent dans le document d'avant)
         codeActionsLine = -1;
