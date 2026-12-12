@@ -25,6 +25,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // le binding des vues de la mise en page XML (le plan §6 :
+    // ViewBinding, aucune géométrie maison à chercher par identifiant)
+    buildFeatures {
+        viewBinding = true
+    }
+
     buildTypes {
         // la construction release de mesure : signée debug (installable
         // par adb pour les relevés), sans minification — la seule

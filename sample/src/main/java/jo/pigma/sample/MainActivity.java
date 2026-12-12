@@ -27,6 +27,7 @@ import jo.pigma.core.TextBuffer;
 import jo.pigma.core.TextListener;
 import jo.pigma.core.TextPosition;
 import jo.pigma.core.UndoStack;
+import jo.pigma.sample.databinding.ActivityMainBinding;
 import jo.pigma.sample.di.DemoGraph;
 import jo.pigma.sample.domain.LanguageRegistry;
 import jo.pigma.sample.ui.drawer.DrawerMenu;
@@ -127,10 +128,12 @@ public final class MainActivity extends Activity
         statusView.setContentDescription("Statut de l'éditeur");
     }
 
+    /** Le binding de la mise en page (les vues s'y gonflent). */
+    private ActivityMainBinding binding;
+
     private EditorView editorView;
     private TextView statusView;
     private TabLayout tabLayout;
-    private com.google.android.material.appbar.AppBarLayout appBar;
     private com.google.android.material.appbar.MaterialToolbar toolbar;
     private androidx.drawerlayout.widget.DrawerLayout drawerLayout;
     private LinearLayout drawerMenu;
@@ -210,8 +213,15 @@ public final class MainActivity extends Activity
         languages = graph.languages();
         model = graph.main();
         CrashJournal.setSection("ouverture");
-        editorView = new EditorView(this);
-        statusView = new TextView(this);
+        // LA MISE EN PAGE se gonfle (le XML la porte — l'arbre des
+        // vues demeure celui de l'écran d'avant) : l'éditeur, le
+        // statut, la barre, les onglets, le coordinateur, le tiroir
+        binding = ActivityMainBinding.inflate(getLayoutInflater());
+        editorView = binding.editor;
+        statusView = binding.status;
+        toolbar = binding.toolbar;
+        tabLayout = binding.tabLayout;
+        contentColumn = binding.contentColumn;
         sheet = new MetricsSheet(this, this);
         drawer = new DrawerMenu(this, this);
         // l'hôte de l'éditeur (phase 1 de la refonte — le câblage
@@ -230,11 +240,36 @@ public final class MainActivity extends Activity
         undoButton.setOnClickListener(this::onUndoClicked);
         redoButton.setOnClickListener(this::onRedoClicked);
 
-        setContentView(buildLayout());
+        setContentView(binding.getRoot());
+        // LES CONTENUS CONSTRUITS prennent la place de leurs
+        // panneaux-hôtes XML (la feuille, le menu — l'arbre des vues
+        // demeure celui de l'écran d'avant, au trait près)
+        installDynamicContents();
         // les conteneurs du Duo se rendent à l'hôte de l'éditeur (la
         // colonne du contenu reçoit le second éditeur, le menu porte
         // l'étiquette du bouton Duo)
         editorHost.bindContainers(contentColumn, drawerMenu);
+        // les onglets de documents : la rangée du cadre, les étiquettes
+        // du modèle (le tap y ouvre le document)
+        for (String label : MainViewModel.TAB_LABELS) {
+            tabLayout.addTab(tabLayout.newTab().setText(label));
+        }
+        tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                onDocumentTabSelected(tab.getPosition());
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {
+            }
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {
+                onDocumentTabSelected(tab.getPosition());
+            }
+        });
+        toolbar.setNavigationOnClickListener(view -> openCloseDrawer());
         // l'accessibilité de base : l'éditeur dessiné au canevas y
         // gagne sa description (le lecteur d'écran le lit)
         setupAccessibility();
@@ -322,121 +357,53 @@ public final class MainActivity extends Activity
     }
 
     /**
-     * La mise en page des vrais conteneurs du cadre : l'app-bar
-     * (Toolbar + TabLayout) au sommet du contenu, l'éditeur plein
-     * écran dessous, la feuille basse (BottomSheetBehavior du
-     * CoordinatorLayout) par-dessus, le menu coulissant dans le
-     * DrawerLayout — la mesure et la disposition y sont celles du
-     * cadre, aucune géométrie maison.
-     *
-     * @return la racine du contenu
+     * LES CONTENUS CONSTRUITS prennent la place de leurs
+     * panneaux-hôtes XML : la feuille ([MetricsSheet]) remplace le
+     * panneau-hôte du coordinateur — ses paramètres, le comportement
+     * de feuille inclus, passent au contenu, la feuille part
+     * demi-pliée comme avant ; le menu ([DrawerMenu]) remplace le
+     * panneau-hôte du tiroir — les paramètres du tiroir (la largeur,
+     * la gravité) passent au contenu. L'arbre des vues demeure CELUI
+     * DE L'ÉCRAN D'AVANT : aucun étage de plus, les essais de
+     * caractérisation n'y voient rien.
      */
-    private View buildLayout() {
-        // l'app-bar : la barre du menu (l'icône d'ouverture du
-        // drawer y vit, la navigation y répond) au-dessus des onglets
-        toolbar = new com.google.android.material.appbar.MaterialToolbar(this);
-        toolbar.setTitle("Pigma");
-        // l'icône d'ouverture du menu : le glyphe standard du
-        // cadre (l'hamburger), la barre le porte au premier plan
-        toolbar.setNavigationIcon(getResources().getDrawable(
-                androidx.appcompat.R.drawable.abc_ic_ab_back_material, getTheme()));
-        toolbar.setNavigationContentDescription("Ouvrir le menu");
-        toolbar.setNavigationOnClickListener(view ->
-                openCloseDrawer());
-        tabLayout = new TabLayout(this);
-        for (String label : MainViewModel.TAB_LABELS) {
-            tabLayout.addTab(tabLayout.newTab().setText(label));
-        }
-        tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-            @Override
-            public void onTabSelected(TabLayout.Tab tab) {
-                onDocumentTabSelected(tab.getPosition());
-            }
-
-            @Override
-            public void onTabUnselected(TabLayout.Tab tab) {
-            }
-
-            @Override
-            public void onTabReselected(TabLayout.Tab tab) {
-                onDocumentTabSelected(tab.getPosition());
-            }
-        });
-        appBar = new com.google.android.material.appbar.AppBarLayout(this);
-        appBar.addView(toolbar, new com.google.android.material.appbar.AppBarLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        appBar.addView(tabLayout, new com.google.android.material.appbar.AppBarLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        // le contenu : l'app-bar au sommet, l'éditeur plein écran
-        // dessous, le statut au bas
-        contentColumn = new LinearLayout(this);
-        contentColumn.setOrientation(LinearLayout.VERTICAL);
-        contentColumn.addView(appBar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams editorParams =
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.0f);
-        contentColumn.addView(editorView, editorParams);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        int margin = dp(8);
-        statusParams.setMargins(dp(16), 0, margin, margin);
-        contentColumn.addView(statusView, statusParams);
-
-        // la feuille basse : les mesures et le journal y vivent (le
-        // CONTENU vient de la feuille elle-même — l'écran ne tient
-        // que la disposition du cadre)
-        LinearLayout sheetColumn = sheet.buildContent();
-
-        // le coordinateur porte le contenu et la feuille : le
-        // comportement de feuille se pose DANS les paramètres du
-        // panneau avant l'ajout (l'attachement du cadre — c'est lui
-        // qui porte la glisse et la translation sur appareil), la
-        // feuille vit par-dessus l'éditeur
+    private void installDynamicContents() {
+        // la feuille : le contenu construit prend la place de l'hôte,
+        // le comportement se règle comme avant (l'aperçu à demi-hauteur
+        // de feuille, le replié, l'état demi-plié des mesures lues de
+        // plain-pied)
         androidx.coordinatorlayout.widget.CoordinatorLayout coordinator =
-                new androidx.coordinatorlayout.widget.CoordinatorLayout(this);
-        coordinator.addView(contentColumn, new androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
-        androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams sheetParams =
-                new androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        sheetBehavior = new com.google.android.material.bottomsheet.BottomSheetBehavior<>();
-        sheetParams.setBehavior(sheetBehavior);
-        coordinator.addView(sheetColumn, sheetParams);
+                binding.coordinator;
+        android.view.View sheetHost = binding.sheetHost;
+        androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams
+                sheetParams =
+                (androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams)
+                        sheetHost.getLayoutParams();
+        int sheetAt = coordinator.indexOfChild(sheetHost);
+        coordinator.removeViewAt(sheetAt);
+        LinearLayout sheetColumn = sheet.buildContent();
+        coordinator.addView(sheetColumn, sheetAt, sheetParams);
+        sheetBehavior = (BottomSheetBehavior<LinearLayout>) sheetParams.getBehavior();
         sheetBehavior.setPeekHeight(dp(120));
         sheetBehavior.setSkipCollapsed(false);
-        // la feuille part demi-pliée : les mesures se lisent de
-        // plain-pied à l'ouverture (le replié ne montre que la
-        // hauteur d'aperçu)
         sheetBehavior.setState(
                 com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HALF_EXPANDED);
 
-        // le menu coulissant : thème, hors normes, serveurs de langage
-        // (le CONTENU vient du tiroir lui-même — l'écran ne tient que
-        // la disposition du cadre ; ses propres boutons d'annulation
-        // et de serveurs y passent, leurs machines restent ici)
+        // le menu : les rangées construites prennent la place de
+        // l'hôte (la largeur du tiroir, la gravité à gauche passent
+        // au contenu)
+        drawerLayout =
+                (androidx.drawerlayout.widget.DrawerLayout) binding.getRoot();
+        android.view.View menuHost = binding.menuHost;
+        android.view.ViewGroup.LayoutParams menuParams =
+                menuHost.getLayoutParams();
+        int menuAt = drawerLayout.indexOfChild(menuHost);
+        drawerLayout.removeViewAt(menuAt);
         LinearLayout menuColumn = drawer.buildContent(
                 undoButton, redoButton,
                 editorHost.lspButton(), editorHost.lspLuaButton());
-
-        // le drawer : le contenu et la feuille dessous, le menu par-
-        // dessus depuis la gauche (le cadre porte le voile, le geste
-        // et la largeur)
-        drawerLayout = new androidx.drawerlayout.widget.DrawerLayout(this);
+        drawerLayout.addView(menuColumn, menuAt, menuParams);
         drawerMenu = menuColumn;
-        androidx.drawerlayout.widget.DrawerLayout.LayoutParams contentParams =
-                new androidx.drawerlayout.widget.DrawerLayout.LayoutParams(
-                        androidx.drawerlayout.widget.DrawerLayout.LayoutParams.MATCH_PARENT,
-                        androidx.drawerlayout.widget.DrawerLayout.LayoutParams.MATCH_PARENT);
-        drawerLayout.addView(coordinator, contentParams);
-        androidx.drawerlayout.widget.DrawerLayout.LayoutParams menuParams =
-                new androidx.drawerlayout.widget.DrawerLayout.LayoutParams(
-                        dp(280),
-                        androidx.drawerlayout.widget.DrawerLayout.LayoutParams.MATCH_PARENT,
-                        Gravity.LEFT);
-        drawerLayout.addView(menuColumn, menuParams);
-        return drawerLayout;
     }
 
     /**
