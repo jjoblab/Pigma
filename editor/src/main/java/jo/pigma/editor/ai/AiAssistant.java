@@ -148,7 +148,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         this.context = context;
         view.serverMenus().setAssistantProvider(this);
         view.serverMenus().setInfoCancelAction(this::cancelFlight);
-        view.setAnalysisListener(this::analysisSettled);
+        view.analysisBridge().setAnalysisListener(this::analysisSettled);
         view.setGhostListener(this);
         refreshEditAction();
     }
@@ -165,7 +165,7 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         killGhostFlight();
         view.serverMenus().setAssistantProvider(null);
         view.serverMenus().setInfoCancelAction(null);
-        view.setAnalysisListener(null);
+        view.analysisBridge().setAnalysisListener(null);
         view.setGhostListener(null);
         view.setGhostTextEnabled(false);
         view.serverMenus().armInfoCancel(null);
@@ -678,9 +678,9 @@ public final class AiAssistant implements EditorView.AssistantProvider,
         if (view.getBuffer().getRevision() != revision) {
             return; // le texte a encore bougé : la garde se perd
         }
-        if (!view.analysisSettled()) {
+        if (!view.analysisBridge().analysisSettled()) {
             if (attempts > 0) {
-                view.ensureAnalysis();
+                view.analysisBridge().ensureAnalysis();
                 view.post(() -> checkNewErrors(fromLine, toLine, before,
                         revision, attempts - 1));
             }

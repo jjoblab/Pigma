@@ -121,7 +121,7 @@ public final class ServerSquiggleIT {
     public void serverErrorPaintsSquiggleUnderItsRange() {
         // l'erreur : « graine » de la ligne 1 (multi-lignes : la
         // plage court jusqu'au « taille » de la ligne 2)
-        editor.setServerDiagnostics(List.of(
+        editor.analysisBridge().setServerDiagnostics(List.of(
                 new LspDiagnostic(
                         new LspRange(new LspPosition(1, 8),
                                 new LspPosition(2, 12)),

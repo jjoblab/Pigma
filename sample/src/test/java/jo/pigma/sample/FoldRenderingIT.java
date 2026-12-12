@@ -293,7 +293,7 @@ public final class FoldRenderingIT {
         arrive();
         // LA RÉGION DU SERVEUR : la ligne de paquet ouvre un pli sans
         // ouvrant (la ligne vide qui suit se cache)
-        editor.setServerFoldRegions(List.of(
+        editor.analysisBridge().setServerFoldRegions(List.of(
                 new LspFoldingRange(0, 1, "region")));
         // le caret HORS de la ligne visée (l'ampoule d'actions rapides
         // suit le CARET — un caret sur la ligne tapée volerait le tap
@@ -323,7 +323,7 @@ public final class FoldRenderingIT {
         assertTrue("le tap au-delà de la fin rouvre le pli",
                 editor.hiddenLineCount() == 0);
         // le retour au repos (le scénario repart propre)
-        editor.setServerFoldRegions(List.of());
+        editor.analysisBridge().setServerFoldRegions(List.of());
         frame();
     }
 

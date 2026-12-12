@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import jo.pigma.editor.EditorView;
-import jo.pigma.editor.EditorView.DiagnosticEntry;
+import jo.pigma.editor.AnalysisBridge.DiagnosticEntry;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -119,7 +119,7 @@ public final class ReadingsIT {
     @Test
     public void diagnosticEntriesCarryLineAndMessage() {
         arrive();
-        assertEquals("la démo part propre", 0, editor.diagnosticCount());
+        assertEquals("la démo part propre", 0, editor.analysisBridge().diagnosticCount());
         InputConnection connection =
                 editor.onCreateInputConnection(new EditorInfo());
         editor.caretTo(editor.getBuffer().length());
@@ -132,9 +132,9 @@ public final class ReadingsIT {
         idle();
         frame();
         assertTrue("l'accolade en trop diagnostique ("
-                + editor.diagnosticCount() + ")", editor.diagnosticCount() >= 1);
-        List<DiagnosticEntry> entries = editor.diagnosticEntries();
-        assertEquals("les entrées suivent le compte", editor.diagnosticCount(),
+                + editor.analysisBridge().diagnosticCount() + ")", editor.analysisBridge().diagnosticCount() >= 1);
+        List<DiagnosticEntry> entries = editor.analysisBridge().diagnosticEntries();
+        assertEquals("les entrées suivent le compte", editor.analysisBridge().diagnosticCount(),
                 entries.size());
         DiagnosticEntry entry = entries.get(entries.size() - 1);
         assertTrue("la ligne se lit", entry.line() >= 0);
@@ -151,7 +151,7 @@ public final class ReadingsIT {
         idle();
         frame();
         assertEquals("l'annulation rend la démo propre", 0,
-                editor.diagnosticCount());
+                editor.analysisBridge().diagnosticCount());
     }
 
     /**

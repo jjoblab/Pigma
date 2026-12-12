@@ -67,10 +67,10 @@ final class SwitchHost implements DocumentSwitcher.Host {
 
     @Override
     public void clearServerViews() {
-        view.setServerHighlights(List.of());
-        view.setInlayHints(List.of());
-        view.setServerFoldRegions(null);
-        view.setServerSemantics(List.of());
+        view.analysisBridge().setServerHighlights(List.of());
+        view.analysisBridge().setInlayHints(List.of());
+        view.analysisBridge().setServerFoldRegions(null);
+        view.analysisBridge().setServerSemantics(List.of());
         view.quickActionsRevision = -1;
         view.quickActions = List.of();
     }

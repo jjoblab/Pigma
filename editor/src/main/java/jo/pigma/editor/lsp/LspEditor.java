@@ -803,8 +803,8 @@ public final class LspEditor {
             // le didChange — réponse périmée — et le didChange les
             // rangeait enfin : la teinte clignotait) : elles se
             // rangent à la frappe, la réponse en vol se périme
-            if (!view.serverHighlights().isEmpty()) {
-                view.setServerHighlights(List.of());
+            if (!view.analysisBridge().serverHighlights().isEmpty()) {
+                view.analysisBridge().setServerHighlights(List.of());
             }
             highlightGeneration.incrementAndGet();
             editRevision.incrementAndGet();
@@ -920,7 +920,7 @@ public final class LspEditor {
                     // §3.3 : les plages du serveur se peignent en âmes
                     // ondulées sous leurs lignes (la sévérité y choisit
                     // sa couleur)
-                    view.setServerDiagnostics(diagnostics);
+                    view.analysisBridge().setServerDiagnostics(diagnostics);
                     view.post(() -> {
                         if (diagnosticsListener != null) {
                             diagnosticsListener.onDiagnostics(diagnostics);
@@ -1191,7 +1191,7 @@ public final class LspEditor {
             // l'app : « serveur connecté »)
             moveTo(ConnectionStatus.CONNECTED, null);
             view.post(() -> {
-                view.setServerHighlights(List.of());
+                view.analysisBridge().setServerHighlights(List.of());
                 scheduleHighlightSync();
                 // la pompe du document y démarre : les symboles, les
                 // indices, les plis, les jetons sémantiques décrivent
@@ -1250,11 +1250,11 @@ public final class LspEditor {
             view.setDiagnosticProvider(null);
             view.setServerQuickActionProvider(null);
             view.serverMenus().setGotoProvider(null);
-            view.setServerHighlights(List.of());
+            view.analysisBridge().setServerHighlights(List.of());
             documentViewsGeneration.incrementAndGet();
-            view.setInlayHints(List.of());
-            view.setServerFoldRegions(List.of());
-            view.setServerSemantics(List.of());
+            view.analysisBridge().setInlayHints(List.of());
+            view.analysisBridge().setServerFoldRegions(List.of());
+            view.analysisBridge().setServerSemantics(List.of());
             resetProviders();
             documentOpened = false;
             capabilities = LspCapabilities.NONE;
@@ -1288,14 +1288,14 @@ public final class LspEditor {
         view.setDiagnosticProvider(null);
         view.setServerQuickActionProvider(null);
         view.serverMenus().setGotoProvider(null);
-        view.setServerHighlights(List.of());
+        view.analysisBridge().setServerHighlights(List.of());
         // la couverture du document se range pareillement : les
         // indices, les plis, les jetons sémantiques du serveur mort
         // ne valent plus rien
         documentViewsGeneration.incrementAndGet();
-        view.setInlayHints(List.of());
-        view.setServerFoldRegions(List.of());
-        view.setServerSemantics(List.of());
+        view.analysisBridge().setInlayHints(List.of());
+        view.analysisBridge().setServerFoldRegions(List.of());
+        view.analysisBridge().setServerSemantics(List.of());
         resetProviders();
         documentOpened = false;
         capabilities = LspCapabilities.NONE;
@@ -1389,10 +1389,10 @@ public final class LspEditor {
         documentViewsGeneration.incrementAndGet();
         signatureGeneration.incrementAndGet();
         highlightGeneration.incrementAndGet();
-        view.setServerHighlights(List.of());
-        view.setInlayHints(List.of());
-        view.setServerFoldRegions(List.of());
-        view.setServerSemantics(List.of());
+        view.analysisBridge().setServerHighlights(List.of());
+        view.analysisBridge().setInlayHints(List.of());
+        view.analysisBridge().setServerFoldRegions(List.of());
+        view.analysisBridge().setServerSemantics(List.of());
         // T2 du rapport : les diagnostics de l'ancien fichier ne
         // valent plus pour le nouveau — la gouttière, la carte au
         // toucher et le tap ne liront plus ses plages ; les âmes
@@ -1402,7 +1402,7 @@ public final class LspEditor {
         // les fraîches par-dessus)
         List<LspDiagnostic> known = diagnosticsByUri.get(newUri);
         diagnostics = known == null ? List.of() : known;
-        view.setServerDiagnostics(diagnostics);
+        view.analysisBridge().setServerDiagnostics(diagnostics);
         resetProviders();
         String leavingUri = uri;
         String leavingLanguage = languageId;
@@ -1495,7 +1495,7 @@ public final class LspEditor {
         // diagnostics de l'ancien texte ne valent plus rien ; les
         // âmes ondulées se rangent pareil
         diagnostics = List.of();
-        view.setServerDiagnostics(List.of());
+        view.analysisBridge().setServerDiagnostics(List.of());
         resetProviders();
         // le serveur VIVANT garde ses déclencheurs annoncés (la
         // remise à zéro les retire avec la requête en vol)
@@ -1663,7 +1663,7 @@ public final class LspEditor {
         if (!enabled) {
             highlightGeneration.incrementAndGet();
             view.removeCallbacks(highlightSync);
-            view.setServerHighlights(List.of());
+            view.analysisBridge().setServerHighlights(List.of());
         } else if (session != null) {
             scheduleHighlightSync();
         }
@@ -1934,7 +1934,7 @@ public final class LspEditor {
                     }
                     // toutes les places du document se surlignent : les
                     // usages se lisent d'un coup d'œil
-                    view.setServerHighlights(rangesOf(places));
+                    view.analysisBridge().setServerHighlights(rangesOf(places));
                     highlightGeneration.incrementAndGet();
                     // les places d'AUTRES documents partent à l'écouteur de
                     // l'hôte — UNE annonce PAR URI externe (les usages
@@ -2659,7 +2659,7 @@ public final class LspEditor {
         session.documentHighlight(uri, position).whenComplete((ranges, failure) ->
                 view.post(() -> {
                     if (generation == highlightGeneration.get()) {
-                        view.setServerHighlights(ranges);
+                        view.analysisBridge().setServerHighlights(ranges);
                     }
                 }));
     }
@@ -2744,7 +2744,7 @@ public final class LspEditor {
                 diagnosticsByUri.put(published, diagnostics);
                 // §3.3 : les plages du serveur se peignent en âmes
                 // ondulées sous leurs lignes
-                view.setServerDiagnostics(diagnostics);
+                view.analysisBridge().setServerDiagnostics(diagnostics);
                 view.post(() -> {
                     if (diagnosticsListener != null) {
                         diagnosticsListener.onDiagnostics(diagnostics);
@@ -3448,7 +3448,7 @@ public final class LspEditor {
             session.inlayHints(uri, wholeDocumentRange()).whenComplete((answer, failure) ->
                     view.post(() -> {
                         if (generation == documentViewsGeneration.get()) {
-                            view.setInlayHints(answer);
+                            view.analysisBridge().setInlayHints(answer);
                         }
                     }));
         }
@@ -3456,7 +3456,7 @@ public final class LspEditor {
             session.foldingRanges(uri).whenComplete((answer, failure) ->
                     view.post(() -> {
                         if (generation == documentViewsGeneration.get()) {
-                            view.setServerFoldRegions(answer);
+                            view.analysisBridge().setServerFoldRegions(answer);
                         }
                     }));
         }
@@ -3464,7 +3464,7 @@ public final class LspEditor {
             session.semanticTokens(uri).whenComplete((answer, failure) ->
                     view.post(() -> {
                         if (generation == documentViewsGeneration.get()) {
-                            view.setServerSemantics(answer);
+                            view.analysisBridge().setServerSemantics(answer);
                         }
                     }));
         }

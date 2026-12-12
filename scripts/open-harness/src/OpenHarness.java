@@ -1239,11 +1239,11 @@ public final class OpenHarness {
     private static void semanticFusion() {
         begin("fusion sémantique : annotations, symboles, mots");
         frame();
-        check("des annotations vivent dans la fenêtre", editor.semanticVisibleCount() > 0);
-        check("des symboles sont indexés", editor.symbolCount() > 0);
-        check("des mots sont indexés", editor.wordCount() > 0);
-        detail(editor.semanticVisibleCount() + " annotation(s), "
-                + editor.symbolCount() + " symbole(s)");
+        check("des annotations vivent dans la fenêtre", editor.analysisBridge().semanticVisibleCount() > 0);
+        check("des symboles sont indexés", editor.analysisBridge().symbolCount() > 0);
+        check("des mots sont indexés", editor.analysisBridge().wordCount() > 0);
+        detail(editor.analysisBridge().semanticVisibleCount() + " annotation(s), "
+                + editor.analysisBridge().symbolCount() + " symbole(s)");
     }
 
     /**
@@ -2336,7 +2336,7 @@ public final class OpenHarness {
         View.harnessDrain(2_000L);
         frame();
         check("le fermant orphelin se diagnostique",
-                editor.diagnosticCount() > 0);
+                editor.analysisBridge().diagnosticCount() > 0);
         check("la première ligne porte le marqueur",
                 editor.serverMenus().lineHasDiagnostics(0));
         // le doigt sur le marqueur de la gouttière : la carte de
@@ -2367,13 +2367,13 @@ public final class OpenHarness {
         if (!fixes.isEmpty()) {
             check("le correctif propose la suppression du signe",
                     fixes.get(0).title().contains("Supprimer"));
-            int before = editor.diagnosticCount();
+            int before = editor.analysisBridge().diagnosticCount();
             fixes.get(0).action().run();
             frame();
             View.harnessDrain(1_200L);
             frame();
             check("le correctif exécuté guérit la ligne",
-                    editor.diagnosticCount() < before);
+                    editor.analysisBridge().diagnosticCount() < before);
             // l'orphelin REVIENT (l'utilisateur retape sa parenthèse
             // — la suite du scénario éprouve le souligné dessus)
             editor.caretTo(0);
@@ -2782,26 +2782,26 @@ public final class OpenHarness {
         float[] spot = spotOfToken("MAX");
         tap(spot[0], spot[1]);
         frame();
-        for (int wait = 0; wait < 100 && editor.serverHighlights().isEmpty(); wait++) {
+        for (int wait = 0; wait < 100 && editor.analysisBridge().serverHighlights().isEmpty(); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("le surlignage des occurrences suit le curseur",
-                editor.serverHighlights().size() == 2);
+                editor.analysisBridge().serverHighlights().size() == 2);
         // la fonction coupée : la teinte se range ; revenue : elle
         // se repose
         facade.setDocumentHighlightEnabled(false);
         check("la fonction coupée range la teinte",
-                editor.serverHighlights().isEmpty());
+                editor.analysisBridge().serverHighlights().isEmpty());
         facade.setDocumentHighlightEnabled(true);
-        for (int wait = 0; wait < 100 && editor.serverHighlights().isEmpty(); wait++) {
+        for (int wait = 0; wait < 100 && editor.analysisBridge().serverHighlights().isEmpty(); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("la fonction revenue repose la teinte",
-                editor.serverHighlights().size() == 2);
+                editor.analysisBridge().serverHighlights().size() == 2);
 
         // le caret se pose sur l'USAGE de « MAX » (la comparaison de
         // la garde) — l'aller-à la définition y sautera à la
@@ -2902,12 +2902,12 @@ public final class OpenHarness {
         // y navigue
         facade.requestReferences();
         for (int wait = 0; wait < 100
-                && editor.serverHighlights().size() < 2; wait++) {
+                && editor.analysisBridge().serverHighlights().size() < 2; wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
         }
         check("les usages surlignent chaque occurrence",
-                editor.serverHighlights().size() == 2);
+                editor.analysisBridge().serverHighlights().size() == 2);
         check("la carte des usages vit (la commande unique)",
                 editor.serverMenus().usageCard().isShown()
                         && !editor.serverMenus().usageCard().usages().isEmpty());
@@ -3075,7 +3075,7 @@ public final class OpenHarness {
                 findButton(activity.harnessRootView(), "LSP") != null
                         && !facade.isConnected());
         check("le débranchement range la teinte du serveur",
-                editor.serverHighlights().isEmpty());
+                editor.analysisBridge().serverHighlights().isEmpty());
         // le texte demeure l'original (les espaces taillés par les
         // correctifs et le formatage ne l'avaient qu'épaissi) — le
         // journal des mesures garde sa taille (le relevé du rele-
@@ -3112,17 +3112,17 @@ public final class OpenHarness {
                         && facade.capabilities().semanticTokens());
         // la pompe du document y verse ses quatre avis (la connexion y
         // démarre — les réponses arrivent asynchrones, la vue les tient)
-        for (int wait = 0; wait < 200 && (editor.inlayHints().isEmpty()
-                || editor.serverFoldRegions().isEmpty()
-                || editor.serverSemantics().isEmpty()); wait++) {
+        for (int wait = 0; wait < 200 && (editor.analysisBridge().inlayHints().isEmpty()
+                || editor.analysisBridge().serverFoldRegions().isEmpty()
+                || editor.analysisBridge().serverSemantics().isEmpty()); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(500L);
             frame();
         }
         check("les indices du serveur se posent dans le texte",
-                !editor.inlayHints().isEmpty());
-        check("les plis du serveur se posent", !editor.serverFoldRegions().isEmpty());
-        check("les jetons sémantiques se posent", !editor.serverSemantics().isEmpty());
+                !editor.analysisBridge().inlayHints().isEmpty());
+        check("les plis du serveur se posent", !editor.analysisBridge().serverFoldRegions().isEmpty());
+        check("les jetons sémantiques se posent", !editor.analysisBridge().serverSemantics().isEmpty());
 
         // la ligne de déclaration de « MAX » (la constante final) — la
         // brique des éprouves qui suivent
@@ -3141,7 +3141,7 @@ public final class OpenHarness {
         // lit (l'étiquette du protocole inlayHint — le texte n'en bouge
         // pas, l'encre secondaire la dessine)
         boolean hintOnDeclaration = false;
-        for (LspInlayHint hint : editor.inlayHints()) {
+        for (LspInlayHint hint : editor.analysisBridge().inlayHints()) {
             if (hint.position().line() == maxLine
                     && hint.label().contains("usage")) {
                 hintOnDeclaration = true;
@@ -3154,7 +3154,7 @@ public final class OpenHarness {
         // gras y vit), la méthode « total » y porte « function »
         boolean maxDeclared = false;
         boolean methodToken = false;
-        for (LspSemanticToken token : editor.serverSemantics()) {
+        for (LspSemanticToken token : editor.analysisBridge().serverSemantics()) {
             if (token.range().start().line() == maxLine
                     && "constant".equals(token.type())
                     && token.modifiers().contains("declaration")) {
@@ -3172,14 +3172,14 @@ public final class OpenHarness {
         // région posée à la main (les lignes du commentaire de tête —
         // le lexer n'y a pas d'ouvrant) se replie au toucher de la
         // gouttière, la ligne cachée s'y compte
-        editor.setServerFoldRegions(java.util.List.of(
+        editor.analysisBridge().setServerFoldRegions(java.util.List.of(
                 new LspFoldingRange(2, 4, null)));
         editor.toggleFoldAt(2);
         check("le pli du serveur replie sa région",
                 editor.hiddenLineCount() == 2);
         editor.toggleFoldAt(2);
         check("le pli du serveur se déplie", editor.hiddenLineCount() == 0);
-        editor.setServerFoldRegions(java.util.List.of());
+        editor.analysisBridge().setServerFoldRegions(java.util.List.of());
 
         // LA TABLE DES MATIÈRES DÉDIÉE (la structure du fichier — R-D réglé : la structure
         // ne vit PLUS dans la carte d'actions rapides) : l'entrée «
@@ -3250,11 +3250,11 @@ public final class OpenHarness {
         // du serveur mort ne valent plus rien)
         click("LSP ✔");
         check("le débranchement range les indices du serveur",
-                editor.inlayHints().isEmpty());
+                editor.analysisBridge().inlayHints().isEmpty());
         check("le débranchement range les plis du serveur",
-                editor.serverFoldRegions().isEmpty());
+                editor.analysisBridge().serverFoldRegions().isEmpty());
         check("le débranchement range les jetons sémantiques",
-                editor.serverSemantics().isEmpty());
+                editor.analysisBridge().serverSemantics().isEmpty());
     }
 
     /**
@@ -4120,7 +4120,7 @@ public final class OpenHarness {
         // (la ligne raccourcie après l'avis du serveur), une ligne
         // au-delà du texte, une colonne négative — le dessin les
         // borne, jamais une exception de trame
-        editor.setServerHighlights(java.util.List.of(
+        editor.analysisBridge().setServerHighlights(java.util.List.of(
                 new jo.pigma.lsp.LspRange(
                         new jo.pigma.lsp.LspPosition(1, 999_999),
                         new jo.pigma.lsp.LspPosition(1, Integer.MAX_VALUE)),
@@ -4134,7 +4134,7 @@ public final class OpenHarness {
                         new jo.pigma.lsp.LspPosition(2, 0),
                         new jo.pigma.lsp.LspPosition(4, 999_999))));
         check("les surlignages hostiles se posent sans lever",
-                !editor.serverHighlights().isEmpty());
+                !editor.analysisBridge().serverHighlights().isEmpty());
         frame();
         check("le dessin aux positions hostiles ne lève pas",
                 editor.getSyntaxDocument().lineCount() > 0);
@@ -4157,7 +4157,7 @@ public final class OpenHarness {
         // (la machine à états a rendu le bouton à « LSP »), le clic
         // sur l'état courant débranche la façade encore posée
         click("LSP");
-        editor.setServerHighlights(java.util.List.of());
+        editor.analysisBridge().setServerHighlights(java.util.List.of());
         frame();
     }
 

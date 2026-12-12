@@ -621,6 +621,14 @@ public final class EditorView extends View {
     /** ServerMenus : le satellite du paquet. */
     final ServerMenus serverMenus = new ServerMenus(this);
 
+    /** AnalysisBridge : le satellite du paquet. */
+    final AnalysisBridge analysisBridge = new AnalysisBridge(this);
+
+    /** L'accesseur du satellite (contract public). */
+    public AnalysisBridge analysisBridge() {
+        return analysisBridge;
+    }
+
     /** L'accesseur du satellite (contract public). */
     public ServerMenus serverMenus() {
         return serverMenus;
@@ -691,10 +699,10 @@ public final class EditorView extends View {
     int analysisRevision = -1;
 
     /** Horodatage du dernier rafraîchissement d'analyse (le ralenti). */
-    private long lastAnalysisNanos;
+    long lastAnalysisNanos;
 
     /** L'écouteur de la passe d'analyse close (null : aucun). */
-    private Runnable analysisListener;
+    Runnable analysisListener;
 
     // LE TEXTE FANTÔME (B4 — la complétion en ligne)
 
@@ -740,10 +748,10 @@ public final class EditorView extends View {
     DiagnosticsDocument.Builder diagnosticsBuilder;
 
     /** La ligne où la passe en cours reprend. */
-    private int analysisPendingLine;
+    int analysisPendingLine;
 
     /** Révision qui a lancé la passe en cours (une édition l'abandonne). */
-    private int analysisBuildRevision;
+    int analysisBuildRevision;
 
     /** Horodatage du dernier DÉMARRAGE de passe (le ralenti tient même à froid). */
     long lastAnalysisStartNanos = -Long.MAX_VALUE / 2;
@@ -752,7 +760,7 @@ public final class EditorView extends View {
     boolean analysisSuspended;
 
     /** La taille d'une tranche d'analyse (lignes avalées par post). */
-    private static final int ANALYSIS_SLICE_LINES = 256;
+    static final int ANALYSIS_SLICE_LINES = 256;
 
     /** La carte de complétion au caret — état et dessin au paquet des popups. */
     CompletionCard completionCard;
@@ -1243,9 +1251,9 @@ public final class EditorView extends View {
     /** La portée du curseur (L2), null au niveau racine. */
     StructureDocument.BlockRange scopeRange;
 
-    private int pairCaret = -1;
+    int pairCaret = -1;
 
-    private int pairRevision = -1;
+    int pairRevision = -1;
 
     /** Les plis — l'état et ses caches au paquet folding/. */
     final FoldModel folds = new FoldModel();
@@ -2448,29 +2456,6 @@ public final class EditorView extends View {
      */
     public SemanticDocument getSemanticDocument() {
         return documents.semantic();
-    }
-
-    /**
-     * Annotations sémantiques (L3) de la fenêtre visible : une passe
-     * bornée à la fenêtre (le panneau la lit, jamais le document
-     * entier).
-     *
-     * @return le nombre d'annotations des lignes visibles
-     */
-    public int semanticVisibleCount() {
-        if (documents.semantic() == null) {
-            return 0;
-        }
-        int count = buffer.getLineCount();
-        int total = 0;
-        for (int line = firstVisibleLine(); line <= lastVisibleLine()
-                && line < count; line++) {
-            if (isHidden(line)) {
-                continue;
-            }
-            total += documents.semantic().annotationsAt(line).size();
-        }
-        return total;
     }
 
     /**
@@ -3999,7 +3984,7 @@ public final class EditorView extends View {
         int count = buffer.getLineCount();
         int first = firstVisibleLine();
         int last = lastVisibleLine();
-        updateStructureCaches();
+        analysisBridge.updateStructureCaches();
         // LA TRAME PEINT PAR COUCHES : le fond et ses couches posées
         // (la gouttière, la bande de portée), le corps du texte dans
         // sa translation, les couches du texte, les cartes, la
@@ -4142,7 +4127,7 @@ public final class EditorView extends View {
         // [selectionSuggestListener], la réponse du serveur arrivée
         // [refreshSuggestions] — les autres dérivés suivront, un à la
         // fois, éprouve à l'appui)
-        refreshAnalysis();
+        analysisBridge.refreshAnalysis();
         updateSignature();
         updateSelectionBar();
         serverMenus.updateQuickActions();
@@ -4154,22 +4139,6 @@ public final class EditorView extends View {
         cardsDrawer.drawDiagnosticCard(canvas);
         cardsDrawer.drawQuickActionCard(canvas);
         cardsDrawer.drawSelectionBar(canvas);
-    }
-
-    /**
-     * Recalcule la paire et la portée quand le curseur ou le texte
-     * bouge (les deux lectures partagent le même cache — un
-     * déplacement ne paie les marches qu'une fois).
-     */
-    private void updateStructureCaches() {
-        if (selection.caret() == pairCaret && buffer.getRevision() == pairRevision) {
-            return;
-        }
-        pairCaret = selection.caret();
-        pairRevision = buffer.getRevision();
-        int caret = Math.min(selection.caret(), buffer.length());
-        bracketPair = documents.structure().pairAt(caret);
-        scopeRange = documents.structure().scopeAt(caret);
     }
 
     /**
@@ -4279,108 +4248,6 @@ public final class EditorView extends View {
             return lineStart;
         }
         return Math.min(lineStart + column, lineEnd);
-    }
-
-    /**
-     * Pose les plages surlignées par le serveur de langage : les
-     * occurrences du symbole au curseur (le surlignage du protocole
-     * — la façade du serveur les y pose, le doigt les voit). La liste
-     * entière remplace la précédente ; null ou vide les range.
-     *
-     * @param ranges les plages surlignées (coordonnées LSP), null
-     *               pour ranger
-     */
-    public void setServerHighlights(List<LspRange> ranges) {
-        serverHighlights = ranges == null ? List.of() : List.copyOf(ranges);
-        invalidate();
-    }
-
-    /**
-     * Les régions repliables du serveur de langage (le protocole
-     * foldingRange) : les bornes composées s'y posent — la gouttière
-     * y porte leurs marqueurs, le toucher y replie (par-dessus les
-     * plis du lexer). Null ou vide les range.
-     *
-     * @param ranges les régions repliables du serveur, null pour les
-     *               ranger
-     */
-    public void setServerFoldRegions(List<LspFoldingRange> ranges) {
-        serverFolds = ranges == null ? List.of() : List.copyOf(ranges);
-        rebuildFoldLayout();
-        invalidate();
-    }
-
-    /**
-     * Les régions repliables déclarées par le serveur.
-     *
-     * @return les régions, jamais null (vide : aucune)
-     */
-    public List<LspFoldingRange> serverFoldRegions() {
-        return serverFolds;
-    }
-
-    /**
-     * Les indices à poser dans le texte (le protocole inlayHint) :
-     * l'étiquette se dessine au bout du contenu de la ligne, l'encre
-     * secondaire — le texte n'en bouge pas. Null ou vide les range.
-     *
-     * @param hints les indices du serveur, null pour les ranger
-     */
-    public void setInlayHints(List<LspInlayHint> hints) {
-        inlayHints = hints == null ? List.of() : List.copyOf(hints);
-        invalidate();
-    }
-
-    /**
-     * Les indices posés dans le texte.
-     *
-     * @return les indices, jamais null (vide : aucun)
-     */
-    public List<LspInlayHint> inlayHints() {
-        return inlayHints;
-    }
-
-    /**
-     * Les jetons sémantiques du serveur (le protocole
-     * semanticTokens) : la couche du protocole au-dessus de la
-     * coloration locale — les plans de rendu se recuisent (c'est un
-     * re-rendu, jamais une retokenisation : les jetons du moteur ne
-     * bougent pas). Null ou vide les range.
-     *
-     * @param tokens les jetons du serveur, null pour les ranger
-     */
-    public void setServerSemantics(List<LspSemanticToken> tokens) {
-        serverSemantics = tokens == null ? List.of() : List.copyOf(tokens);
-        // LES LIGNES SERVIES SE POSENT UNE FOIS : le
-        // drapeau de la fusion — l'étiquette ne balaye plus la liste
-        // des jetons à chaque trame
-        servedLines.clear();
-        for (LspSemanticToken token : serverSemantics) {
-            int line = token.range().start().line();
-            if (line >= 0) {
-                servedLines.set(line);
-            }
-        }
-        odometer.invalidatePlans();
-        invalidate();
-    }
-
-    /**
-     * Les jetons sémantiques posés par le serveur.
-     *
-     * @return les jetons, jamais null (vide : aucun)
-     */
-    public List<LspSemanticToken> serverSemantics() {
-        return serverSemantics;
-    }
-
-    /**
-     * Les plages surlignées par le serveur (le harnais les lit).
-     *
-     * @return les plages en coordonnées LSP, jamais null
-     */
-    public List<LspRange> serverHighlights() {
-        return serverHighlights;
     }
 
     /**
@@ -5346,123 +5213,6 @@ public final class EditorView extends View {
         return getPaddingLeft() + (from + to) / 2.0f * charWidth;
     }
 
-    /**
-     * Ralentit l'analyse (l'index de symboles et les diagnostics) : au
-     * plus une passe par tranche de 300 ms — la frappe ne paie jamais
-     * l'index, les trames tiennent leur budget. La première
-     * construction non plus : le relevé 8 a mesuré 108 ms de trame —
-     * la passe forçait le lexage du gros fichier entier dans le dessin
-     * d'ouverture (le garde-fou des 300 ms ne couvrait que les
-     * reconstructions). Désormais l'analyse attend que le fond ait
-     * rempli le document, et se construit par tranches POSTÉES —
-     * jamais dans une trame.
-     */
-    private void refreshAnalysis() {
-        if (analysisSuspended) {
-            // les documents ne sont pas ceux du texte courant (changement
-            // de document en cours) : aucune passe ne part sur ce mélange
-            return;
-        }
-        if (indexBuilder == null && symbolIndex != null
-                && buffer.getRevision() == analysisRevision) {
-            return;
-        }
-        if (documents.syntax().lexedLineCount()
-                < documents.syntax().lineCount()) {
-            // le fond n'a pas fini : forcer le lexage restant ici
-            // reviendrait à le payer dans la trame
-            return;
-        }
-        long now = System.nanoTime();
-        if (now - lastAnalysisStartNanos < 300_000_000L) {
-            return;
-        }
-        if (indexBuilder != null) {
-            // une passe court déjà (ses tranches s'enchaînent seules)
-            return;
-        }
-        indexBuilder = new SymbolIndex.Builder(buffer,
-                documents.syntax(), documents.structure(),
-                new JavaDeclarations());
-        diagnosticsBuilder = new DiagnosticsDocument.Builder(buffer,
-                documents.syntax(), documents.structure());
-        analysisPendingLine = 0;
-        analysisBuildRevision = buffer.getRevision();
-        lastAnalysisStartNanos = now;
-        postAnalysisSlice();
-    }
-
-    /** Une tranche de l'analyse, postée : la trame qui la déclenche ne la paie pas. */
-    private void postAnalysisSlice() {
-        post(() -> {
-            if (indexBuilder == null) {
-                // abandonnée (changement de langage) : rien à avancer
-                return;
-            }
-            int from = analysisPendingLine;
-            int to = Math.min(from + ANALYSIS_SLICE_LINES,
-                    documents.syntax().lineCount());
-            indexBuilder.addLines(from, to);
-            diagnosticsBuilder.addLines(from, to);
-            analysisPendingLine = to;
-            if (to < documents.syntax().lineCount()) {
-                postAnalysisSlice();
-            } else if (buffer.getRevision() == analysisBuildRevision) {
-                // la passe est close à la révision qui l'a lancée ; une
-                // édition passée au milieu l'abandonne — le ralenti
-                // reprendra, l'ancien index reste une indication
-                symbolIndex = indexBuilder.build();
-                diagnostics = diagnosticsBuilder.build();
-                analysisRevision = analysisBuildRevision;
-                lastAnalysisNanos = System.nanoTime();
-                indexBuilder = null;
-                diagnosticsBuilder = null;
-                invalidate();
-                if (analysisListener != null) {
-                    analysisListener.run();
-                }
-            } else {
-                indexBuilder = null;
-                diagnosticsBuilder = null;
-            }
-        });
-    }
-
-    /**
-     * Point d'entrée de l'hôte : la même passe ralentie que la trame,
-     * jamais bloquante — le panneau cadence l'arrivée des symboles et
-     * des diagnostics quand l'éditeur ne se redessine pas.
-     */
-    public void ensureAnalysis() {
-        refreshAnalysis();
-    }
-
-    /** La passe d'analyse a-t-elle rattrapé la révision courante ?
-     * (l'hôte qui vérifie les diagnostics d'après une pose y attend
-     * le rattrapage — une passe périmée ne dirait rien de la zone
-     * posée).
-     *
-     * @return vrai quand les diagnostics lus sont à jour
-     */
-    public boolean analysisSettled() {
-        return diagnostics != null
-                && analysisRevision == buffer.getRevision();
-    }
-
-    /**
-     * L'écouteur de la PASSE D'ANALYSE CLOSE : la passe qui vient de
-     * rattraper la révision y dit son mot (l'hôte qui vérifie les
-     * diagnostics d'après une pose — le contrôle des erreurs nées
-     * de l'assistant y attend la passe, la cadence ralentie la
-     * retient : le sondage y serait faux). Un seul écouteur vit —
-     * le dernier posé.
-     *
-     * @param listener l'écouteur, null pour le ranger
-     */
-    public void setAnalysisListener(Runnable listener) {
-        analysisListener = listener;
-    }
-
     // LE TEXTE FANTÔME (B4) — la complétion en ligne
 
     /**
@@ -5686,29 +5436,6 @@ public final class EditorView extends View {
      * sous chaque signe mésapparié — uniquement quand la passe est à la
      * révision courante (un souligné périmé serait mal placé).
      */
-    /**
-     * Les diagnostics du SERVEUR de langage se posent (§3.3 du
-     * rapport : « les diagnostics du serveur ne dessinent aucun
-     * squiggle ») : les plages du protocole, converties au tampon
-     * courant, se peignent en âmes ondulées sous leurs lignes —
-     * l'ERREUR en rouge, l'AVERTISSEMENT en ambre, l'INFORMATION en
-     * bleu discret ; les plages MULTI-LIGNES se soulignent de leur
-     * première à leur dernière ligne. La façade LspEditor y branche
-     * son écouteur automatiquement ; l'hôte direct y pose aussi.
-     *
-     * @param fresh les diagnostics du protocole, null vide la liste
-     */
-    public void setServerDiagnostics(
-            List<jo.pigma.lsp.LspDiagnostic> fresh) {
-        serverDiagnostics = fresh == null ? List.of() : List.copyOf(fresh);
-        // postInvalidate : la publication arrive sur LE FIL DU LECTEUR du
-        // protocole — View.invalidate() y est interdit (le crash du
-        // terrain : « plusieurs diagnostics publiés, l'application
-        // bugue », le fil de lecture tuait l'app à chaque publication) ;
-        // postInvalidate est LA voie fil-sûre, le champ volatile porte
-        // la liste à la trame suivante
-        postInvalidate();
-    }
 
     /**
      * Les candidats courants de la carte (le harnais les vérifie, l'hôte
@@ -5728,65 +5455,6 @@ public final class EditorView extends View {
      */
     public CompletionCard completionCard() {
         return completionCard;
-    }
-
-    /**
-     * L'index courant (le panneau lit ses tailles).
-     *
-     * @return le nombre de déclarations, ou 0 sans index
-     */
-    public int symbolCount() {
-        return symbolIndex == null ? 0 : symbolIndex.symbols().size();
-    }
-
-    /**
-     * Les mots distincts de l'index courant (le panneau le lit).
-     *
-     * @return le nombre de mots connus
-     */
-    public int wordCount() {
-        return symbolIndex == null ? 0 : symbolIndex.wordCount();
-    }
-
-    /**
-     * Les diagnostics courants (le panneau le lit, le harnais le vérifie).
-     *
-     * @return le nombre de diagnostics
-     */
-    public int diagnosticCount() {
-        return diagnostics == null ? 0 : diagnostics.diagnostics().size();
-    }
-
-    /**
-     * L'entrée de diagnostic lisible par l'hôte : la ligne, la
-     * plage, le message — le panneau « Problèmes » de l'hôte s'y
-     * branche (la demande P3 du filet : l'API complète, au-delà du
-     * compteur).
-     */
-    public record DiagnosticEntry(int line, int start, int end,
-            String message) {
-    }
-
-    /**
-     * Les entrées de diagnostic du document, dans l'ordre du
-     * document (la ligne de chacune, sa plage, son message) —
-     * l'hôte y bâtit son panneau sans re-analyser à son compte.
-     *
-     * @return les entrées, vide sans diagnostic
-     */
-    public List<DiagnosticEntry> diagnosticEntries() {
-        if (diagnostics == null) {
-            return List.of();
-        }
-        List<DiagnosticEntry> entries = new java.util.ArrayList<>();
-        for (DiagnosticsDocument.Diagnostic diagnostic
-                : diagnostics.diagnostics()) {
-            entries.add(new DiagnosticEntry(
-                    buffer.lineOfOffset(diagnostic.start()),
-                    diagnostic.start(), diagnostic.end(),
-                    diagnostic.message()));
-        }
-        return entries;
     }
 
     /**

@@ -159,7 +159,7 @@ public final class MetricsSheet {
         // postées, la trame qui suit ne les paie pas) — le dernier tick
         // avant l'arrêt du veilleur s'en charge
         EditorView editor = host.editor();
-        editor.ensureAnalysis();
+        editor.analysisBridge().ensureAnalysis();
         editor.removeCallbacks(diagnosticsWatcher);
         if (editor.getSyntaxDocument().remainingLines() > 0) {
             editor.postDelayed(diagnosticsWatcher, DIAGNOSTIC_WATCH_MS);
@@ -212,10 +212,10 @@ public final class MetricsSheet {
         }
         text += String.format(" · L3 : %d annotation(s) (fenêtre)"
                         + " · symboles : %d (%d mots) · diagnostics : %d",
-                editor.semanticVisibleCount(),
-                editor.symbolCount(),
-                editor.wordCount(),
-                editor.diagnosticCount());
+                editor.analysisBridge().semanticVisibleCount(),
+                editor.analysisBridge().symbolCount(),
+                editor.analysisBridge().wordCount(),
+                editor.analysisBridge().diagnosticCount());
         diagnosticsView.setText(text);
         if (!host.model().loggedFirstColoration() && syntax.firstLexNanos() > 0L) {
             host.model().setLoggedFirstColoration(true);
