@@ -410,9 +410,7 @@ public final class EditorView extends View {
             return;
         }
         softWrap = on;
-        if (on) {
-            rebuildWrapModel();
-        }
+        rebuildWrapModel();
         scrollX = 0.0f;
         caretViewport.clampCaret();
         caretViewport.ensureCaretVisible();
@@ -461,7 +459,14 @@ public final class EditorView extends View {
      * entier d'un coup — les fenêtres du gros fichier restent bornées).
      */
     private void rebuildWrapModel() {
-        if (!softWrap || charWidth <= 0.0f) {
+        if (charWidth <= 0.0f) {
+            return;
+        }
+        if (!softWrap) {
+            // LA COUPE S'ÉTEINT PROPREMENT (chantier 161) : le modèle
+            // de géométrie gardait la coupe de l'ancienne largeur —
+            // les rangées y comptaient encore, les bornes mentaient
+            layout.rebuildWrap(false, 0.0f);
             return;
         }
         int columns = (int) ((getWidth() - getPaddingLeft() - getPaddingRight())
@@ -1249,6 +1254,59 @@ public final class EditorView extends View {
 
     private long frameCount;
 
+    // ── LA GLISSADE DU DOIGT (chantier 161 — la recette de la
+    // référence : OverScroller + computeScroll rebouclé au vsync) ──
+
+    /** Le pistage de la vitesse du doigt (la vélocité du dernier
+     * geste — nul hors contact). */
+    private android.view.VelocityTracker velocity;
+
+    /** La glissade d'inertie (le fling) — née au relâcher d'un
+     * balayage assez rapide, morte au contact neuf. */
+    private final android.widget.OverScroller glide =
+            new android.widget.OverScroller(getContext());
+
+    /** La glissade vit-elle ? */
+    private boolean gliding;
+
+    // ── LA FENÊTRE DE LIGNE CACHÉE (chantier 161) : les passes
+    // « chips de couleur » et « ligatures » relisaient la ligne au
+    // tampon à CHAQUE trame (buffer.getText COPIE — ~60 String par
+    // trame sur un document visible) : la fenêtre vit CACHÉE PAR
+    // RÉVISION — une copie par ligne par révision du texte, plus
+    // jamais par trame.
+    private CharSequence[] windowTexts = new CharSequence[0];
+    private int windowTextRevision = -1;
+
+    /**
+     * La fenêtre d'une ligne (ses 512 premières colonnes), cachée
+     * par révision : chips et ligatures y lisent le MÊME texte —
+     * une copie par ligne et par révision (la leçon de la
+     * référence : zéro allocation au chemin chaud du dessin).
+     */
+    private CharSequence lineWindow(int line) {
+        int revision = buffer.getRevision();
+        int count = buffer.getLineCount();
+        if (windowTextRevision != revision || windowTexts.length < count) {
+            windowTexts = new CharSequence[count];
+            windowTextRevision = revision;
+        }
+        CharSequence cached = windowTexts[line];
+        if (cached == null) {
+            int start = buffer.getLineStart(line);
+            int length = Math.min(buffer.getLineEnd(line) - start, 512);
+            cached = buffer.getText(start, start + length);
+            windowTexts[line] = cached;
+        }
+        return cached;
+    }
+
+    /** Les lignes SERVIES par un jeton du serveur (chantier 161) :
+     * l'étiquette de fusion la lisait en balayant TOUS les jetons
+     * pour CHAQUE ligne visible de CHAQUE trame — le drapeau vit
+     * posé une fois par réponse du serveur, lu en O(1) par ligne. */
+    private final java.util.BitSet servedLines = new java.util.BitSet();
+
     /**
      * LE MOUVEMENT DU CURSEUR EST UN ÉVÉNEMENT (la migration événementielle — P0-4 :
      * la complétion ne vit plus dans la trame de dessin) — mais un
@@ -1267,6 +1325,11 @@ public final class EditorView extends View {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
                                 int insertedLength, int revision) {
+            // LA GÉOMÉTRIE MEURT À L'ÉDITION (chantier 161) : les
+            // bornes mémoïsées et le préfixe des rangées repartent
+            // nus — le défilement suivant ne lira plus des bornes
+            // d'un texte qui n'existe plus
+            layout.invalidateGeometry();
             editCommands.shiftSelection(start, removedLength, insertedLength);
             caretViewport.clampCaret();
             shiftFolds(start);
@@ -5507,8 +5570,11 @@ public final class EditorView extends View {
             }
             if (touch.isDragging()) {
                 // le balayage se rend (son lâcher ne vaut pas un
-                // tap — le geste a grandi)
+                // tap — le geste a grandi) ; LA GLISSADE D'INERTIE
+                // y naît (chantier 161 — le doigt qui lâche, le
+                // texte continue : la recette de la référence)
                 touch.settle();
+                launchGlide();
             } else if (tapDiagnosticBadge(event.getX(), event.getY())) {
                 // LA PASTILLE FLOTTE AU-DESSUS DU MOT (B4, le
                 // retour du terrain à la leçon de la référence) :
@@ -5816,7 +5882,12 @@ public final class EditorView extends View {
                     suggestionWordStart = -1;
                 }
                 touch.slideTo(event.getX(), event.getY());
-                invalidate();
+                // LA TRAME S'ALIGNÉ AU VSYNC (chantier 161) : le
+                // déplacement se coalesce à la prochaine trame
+                // d'animation — plusieurs ACTION_MOVE ne paient
+                // plus chacune leur trame (la leçon de la
+                // référence : postInvalidateOnAnimation au drag)
+                postInvalidateOnAnimation();
             }
     }
 
@@ -5836,6 +5907,78 @@ public final class EditorView extends View {
      *
      * @param event l'événement de la descente
      */
+    /**
+     * LA GLISSADE D'INERTIE NAÎT (chantier 161) : le balayage assez
+     * rapide part en fling — {@link OverScroller} porte la physique,
+     * la boucle {@link #computeScroll()} reboucle chaque trame au
+     * vsync ({@code postInvalidateOnAnimation} — la leçon de la
+     * référence : la glissade y vit « comme un doigt de plus »). La
+     * glissade ne part QUE vers une borne ouverte (un fling contre
+     * un mur meurt né).
+     */
+    private void launchGlide() {
+        if (velocity == null) {
+            return;
+        }
+        velocity.computeCurrentVelocity(1000);
+        float vx = velocity.getXVelocity();
+        float vy = velocity.getYVelocity();
+        int minFling = android.view.ViewConfiguration
+                .get(getContext()).getScaledMinimumFlingVelocity();
+        if (Math.abs(vx) < minFling && Math.abs(vy) < minFling) {
+            return;
+        }
+        float maxY = maxScroll();
+        float maxX = maxScrollX();
+        boolean goesY = vy < 0.0f && scrollY < maxY
+                || vy > 0.0f && scrollY > 0.0f;
+        boolean goesX = vx < 0.0f && scrollX < maxX
+                || vx > 0.0f && scrollX > 0.0f;
+        if (!goesY && !goesX) {
+            return;
+        }
+        glide.fling((int) scrollX, (int) scrollY,
+                (int) -vx, (int) -vy,
+                0, (int) Math.ceil(maxX),
+                0, (int) Math.ceil(maxY));
+        gliding = true;
+        postInvalidateOnAnimation();
+    }
+
+    /**
+     * LA BOUCLE DE LA GLISSADE (chantier 161) : chaque trame y lit
+     * la position de la physique, la borne y calle, la trame
+     * suivante s'y réclame — la glissade finie (ou collée à sa
+     * borne), le drapeau se rend. La carte née du TAP suit le sort
+     * du drag : son ancre glisse, elle meurt pareil.
+     */
+    @Override
+    public void computeScroll() {
+        if (!gliding) {
+            return;
+        }
+        if (!glide.computeScrollOffset()) {
+            gliding = false;
+            return;
+        }
+        float y = clampToRange(glide.getCurrY(), 0.0f, maxScroll());
+        float x = clampToRange(glide.getCurrX(), 0.0f, maxScrollX());
+        if (y == scrollY && x == scrollX) {
+            // collé à sa borne : la course ne sert plus rien
+            glide.abortAnimation();
+            gliding = false;
+            return;
+        }
+        scrollY = y;
+        scrollX = x;
+        if (completionOrigin == COMPLETION_ORIGIN_TAP
+                && completionCard.isShown()) {
+            completionCard.set(List.of(), "");
+            suggestionWordStart = -1;
+        }
+        postInvalidateOnAnimation();
+    }
+
     private void onFingerDown(MotionEvent event) {
             touch.begin(event.getX(), event.getY());
             pinch.reset();
@@ -5939,9 +6082,27 @@ public final class EditorView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // LA GLISSADE D'INERTIE MEURT AU CONTACT NEUF (chantier
+            // 161) : le doigt qui se pose reprend le défilement à sa
+            // main — le pistage de vitesse naît propre
+            glide.abortAnimation();
+            gliding = false;
+            if (velocity != null) {
+                velocity.recycle();
+            }
+            velocity = android.view.VelocityTracker.obtain();
+            velocity.addMovement(event);
             if (cardTouchAtDown(event)) {
                 return true;
             }
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_MOVE
+                && velocity != null) {
+            velocity.addMovement(event);
+        }
+        if (event.getActionMasked() == MotionEvent.ACTION_UP
+                && velocity != null) {
+            velocity.addMovement(event);
         }
         if (downOnCard) {
             routeCardGesture(event);
@@ -5971,6 +6132,10 @@ public final class EditorView extends View {
                 break;
             case MotionEvent.ACTION_UP:
                 onFingerUp(event);
+                if (velocity != null) {
+                    velocity.recycle();
+                    velocity = null;
+                }
                 break;
             case MotionEvent.ACTION_CANCEL:
                 // le système reprend le geste (la navigation par geste,
@@ -5978,7 +6143,14 @@ public final class EditorView extends View {
                 // au lâcher — sinon la loupe resterait posée à jamais
                 // et la barre de sélection ne naîtrait jamais (l'état
                 // de poignée tenue tuerait les deux) ; le pincement
-                // s'y range pareillement
+                // s'y range pareillement ; la glissade d'inertie
+                // aussi (chantier 161)
+                glide.abortAnimation();
+                gliding = false;
+                if (velocity != null) {
+                    velocity.recycle();
+                    velocity = null;
+                }
                 pinch.reset();
                 downOnInfo = false;
                 if (touch.isHandleDragging() || touch.isTextDragging()
@@ -6712,7 +6884,6 @@ public final class EditorView extends View {
                     Runtime.getRuntime().freeMemory() - memoryAnchor;
         }
         frameCount++;
-        frameCount++;
     }
 
     /**
@@ -7156,6 +7327,16 @@ public final class EditorView extends View {
      */
     public void setServerSemantics(List<LspSemanticToken> tokens) {
         serverSemantics = tokens == null ? List.of() : List.copyOf(tokens);
+        // LES LIGNES SERVIES SE POSENT UNE FOIS (chantier 161) : le
+        // drapeau de la fusion — l'étiquette ne balaye plus la liste
+        // des jetons à chaque trame
+        servedLines.clear();
+        for (LspSemanticToken token : serverSemantics) {
+            int line = token.range().start().line();
+            if (line >= 0) {
+                servedLines.set(line);
+            }
+        }
         renderCache.invalidate();
         invalidate();
     }
@@ -7720,6 +7901,11 @@ public final class EditorView extends View {
      */
     private void rebuildFoldLayout() {
         foldBounds.rebuildFoldLayout();
+        // LA GÉOMÉTRIE MEURT AU PLI (chantier 161) : les lignes
+        // cachées changent les rangées visibles — les bornes
+        // mémoïsées et le préfixe y meurent, la prochaine lecture
+        // les rebâtit UNE fois
+        layout.invalidateGeometry();
     }
 
     /**
@@ -9063,7 +9249,7 @@ public final class EditorView extends View {
         // la coupe du pli borne la fenêtre : les chips au-delà de
         // l'ouvrant ne vivent plus (le placeholder y naît)
         int window = Math.min(Math.min(lineEnd, drawEnd) - lineStart, 512);
-        CharSequence text = buffer.getText(lineStart, lineStart + window);
+        CharSequence text = lineWindow(line);
         painter.drawColorChips(canvas, text, window, getPaddingLeft(),
                 baseline);
     }
@@ -9081,7 +9267,7 @@ public final class EditorView extends View {
         // la coupe du pli borne la fenêtre : les ligatures au-delà de
         // l'ouvrant ne vivent plus (le placeholder y naît)
         int window = Math.min(Math.min(lineEnd, reveal) - lineStart, 512);
-        CharSequence text = buffer.getText(lineStart, lineStart + window);
+        CharSequence text = lineWindow(line);
         painter.drawLigatures(canvas, text, window, getPaddingLeft(),
                 baseline);
     }
@@ -9100,15 +9286,8 @@ public final class EditorView extends View {
      * @return l'étiquette, la chaîne vide sans aucune couche
      */
     private String fusionLabel(int line) {
-        boolean served = false;
-        if (!serverSemantics.isEmpty()) {
-            for (LspSemanticToken token : serverSemantics) {
-                if (token.range().start().line() == line) {
-                    served = true;
-                    break;
-                }
-            }
-        }
+        boolean served = !serverSemantics.isEmpty()
+                && servedLines.get(line);
         int notes = semantic == null ? 0 : semantic.annotationsAt(line).size();
         if (!served && notes == 0) {
             return "";

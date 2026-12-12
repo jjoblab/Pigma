@@ -150,6 +150,15 @@ public final class Gutter {
     /** Le facteur de zoom courant (1 : le corps de repos). */
     private float zoom = 1.0f;
 
+    // ── LE CACHE DES NUMÉROS (chantier 161) : le numéro d'une ligne
+    // se fabrique et se mesure à CHAQUE trame (Integer.toString +
+    // measureText par ligne visible — le défilement y paie un
+    // formatage par ligne par trame) : le texte et sa largeur vivent
+    // CACHÉS PAR LIGNE — le numéro ne dépend QUE de l'indice, la
+    // largeur du pinceau (le zoom le meurt).
+    private String[] numberCache = new String[0];
+    private float[] numberWidthCache = new float[0];
+
     /**
      * Une gouttière neuve, son pinceau propre.
      *
@@ -305,6 +314,9 @@ public final class Gutter {
     public void setTextZoom(float factor) {
         zoom = Math.max(0.5f, factor);
         paint.setTextSize(NUMBER_SIZE_DP * density * zoom);
+        // LE CACHE DES NUMÉROS MEURT AU ZOOM (chantier 161) : la
+        // largeur du pinceau a changé — les mesures se reprennent
+        numberWidthCache = new float[numberWidthCache.length];
     }
 
     /**
@@ -376,11 +388,29 @@ public final class Gutter {
      */
     public void drawNumber(Canvas canvas, int line, float baseline,
             float rightEdge) {
-        String number = Integer.toString(line + 1);
-        if (number.length() > MAX_DIGITS) {
-            number = "…" + number.substring(number.length() - 3);
+        // LE CACHE (chantier 161) : le numéro ne dépend QUE de
+        // l'indice, sa largeur du pinceau — la fabrication
+        // (Integer.toString) et la mesure (measureText) se paient
+        // UNE fois par ligne, plus jamais par trame de défilement
+        if (line >= numberCache.length) {
+            int grown = Math.max(line + 1, numberCache.length * 2);
+            numberCache = java.util.Arrays.copyOf(numberCache, grown);
+            numberWidthCache = java.util.Arrays.copyOf(
+                    numberWidthCache, grown);
         }
-        float width = paint.measureText(number);
+        String number = numberCache[line];
+        if (number == null) {
+            number = Integer.toString(line + 1);
+            if (number.length() > MAX_DIGITS) {
+                number = "…" + number.substring(number.length() - 3);
+            }
+            numberCache[line] = number;
+        }
+        float width = numberWidthCache[line];
+        if (width == 0.0f) {
+            width = paint.measureText(number);
+            numberWidthCache[line] = width;
+        }
         canvas.drawText(number, rightEdge - width, baseline, paint);
     }
 

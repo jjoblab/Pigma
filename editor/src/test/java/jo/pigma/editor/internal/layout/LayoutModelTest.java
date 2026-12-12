@@ -259,4 +259,84 @@ public class LayoutModelTest {
         LayoutModel flat = model(indented, new FoldModel());
         assertEquals(1, flat.rowsOf(0));
     }
+
+    /** LA GÉOMÉTRIE MÉMOÏSÉE (chantier 161) : les bornes répétées
+     * répondent IDENTIQUEMENT — le défilement ne paie plus le
+     * balayage du document à chaque trame ; les MESURES changent
+     * (le zoom) : la géométrie meurt, la borne suit. */
+    @Test
+    public void memoizedBoundsStayExactAndDieOnMetricChange() {
+        // douze lignes : le contenu dépasse la vue (120 px > 100)
+        TextBuffer buffer = TextBuffer.create(
+                "un\ndeux\ntrois\nquatre\ncinq\nsix\nsept\nhuit\nneuf\ndix\nonze\ndouze");
+        LayoutModel model = model(buffer, new FoldModel());
+        int rows = model.visibleRowCount();
+        assertEquals(12, rows);
+        float maxY = model.maxScrollY();
+        assertEquals(20.0f, maxY, 0.0f);
+        // les répétitions répondent IDENTIQUEMENT (le cache ne
+        // ment jamais — les bornes du terrain des lags)
+        for (int read = 0; read < 3; read++) {
+            assertEquals(rows, model.visibleRowCount());
+            assertEquals(maxY, model.maxScrollY(), 0.0f);
+        }
+        // le zoom double l'interligne : la géométrie meurt, la borne
+        // suit (240 − 100)
+        model.metrics(new LayoutModel.Metrics(0.0f, 20.0f, 10.0f, 100.0f));
+        assertEquals(rows, model.visibleRowCount());
+        assertEquals(140.0f, model.maxScrollY(), 0.0f);
+        // et la remise à l'échelle d'origine rend la borne d'origine
+        model.metrics(new LayoutModel.Metrics(0.0f, 10.0f, 10.0f, 100.0f));
+        assertEquals(maxY, model.maxScrollY(), 0.0f);
+    }
+
+    /** LE REPLI BINAIRE sous coupe (chantier 161) : la ligne d'un
+     * indice visuel se cherche en O(log n) — le verdict y est
+     * EXACTEMENT celui de la boucle d'origine, cachées comprises. */
+    @Test
+    public void binarySearchMatchesTheOriginalWalkUnderWrap() {
+        // quatre lignes dont la première coupe en TROIS rangées
+        // (26 colonnes au pas de 10) : 3 + 1 + 1 + 1 = 6 rangées
+        TextBuffer buffer = TextBuffer.create(
+                "abcdefghijklmnopqrstuvwxyz\nbb\ncc\ndd");
+        LayoutModel model = model(buffer, new FoldModel());
+        model.rebuildWrap(true, 100.0f);
+        assertEquals(6, model.visibleRowCount());
+        // les indices 0..2 vivent sur la ligne coupée, 3 sur « bb »,
+        // 4 sur « cc », 5 sur « dd » — et l'outrepassement rend la
+        // DERNIÈRE (la boucle d'origine en faisait autant)
+        assertEquals(0, model.lineOfVisibleIndex(0));
+        assertEquals(0, model.lineOfVisibleIndex(2));
+        assertEquals(1, model.lineOfVisibleIndex(3));
+        assertEquals(2, model.lineOfVisibleIndex(4));
+        assertEquals(3, model.lineOfVisibleIndex(5));
+        assertEquals(3, model.lineOfVisibleIndex(6));
+        assertEquals(3, model.lineOfVisibleIndex(99));
+        // l'indice d'une ligne après la coupée : le cumul d'AVANT
+        // elle (3 rangées servies avant « bb »)
+        assertEquals(3, model.visibleIndexOf(1));
+        // les indices NÉGATIFS rendent la première
+        assertEquals(0, model.lineOfVisibleIndex(-1));
+    }
+
+    /** LE REPLI BINAIRE avec une CACHÉE sous coupe (chantier 161) :
+     * une cachée ne compte pas — l'indice de sa visible suivante y
+     * tombe, jamais le milieu d'une cachée. */
+    @Test
+    public void binarySearchSkipsHiddenLinesUnderWrap() {
+        TextBuffer buffer = TextBuffer.create(
+                "abcdefghijklmnopqrstuvwxyz\nbb\ncc\ndd\nzz");
+        LayoutModel model = model(buffer, foldedModel(buffer));
+        model.rebuildWrap(true, 100.0f);
+        // lignes 2 et 3 cachées : rangées = 3 (coupée) + 1 + 1 = 5
+        assertEquals(5, model.visibleRowCount());
+        // les indices 0..2 : la coupée ; 3 : « bb » ; 4 : « zz » (la
+        // cachée ne compte pas, l'indice retombe sur la visible
+        // suivante — jamais le milieu d'une cachée)
+        assertEquals(0, model.lineOfVisibleIndex(0));
+        assertEquals(1, model.lineOfVisibleIndex(3));
+        assertEquals(4, model.lineOfVisibleIndex(4));
+        assertEquals(4, model.lineOfVisibleIndex(5));
+        assertEquals(4, model.lineOfVisibleIndex(99));
+    }
 }
