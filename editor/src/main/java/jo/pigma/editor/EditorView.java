@@ -14,7 +14,6 @@ import jo.pigma.editor.gutter.GutterColumns;
 import jo.pigma.editor.gutter.Minimap;
 import jo.pigma.editor.input.EditorContract;
 import jo.pigma.editor.input.EditorInputConnection;
-import jo.pigma.editor.selection.SelectionRenderer;
 import jo.pigma.editor.selection.SelectionState;
 
 
@@ -38,6 +37,7 @@ import jo.pigma.editor.internal.doc.DocumentSwitcher;
 import jo.pigma.editor.internal.doc.DocumentSession;
 import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.render.GutterPainter;
+import jo.pigma.editor.internal.render.LayersPainter;
 import jo.pigma.editor.internal.render.OverlayPainter;
 import jo.pigma.editor.internal.view.CaretAndViewport;
 import jo.pigma.editor.internal.edit.EditCommands;
@@ -175,16 +175,12 @@ public final class EditorView extends View {
      * le guide aligne, il ne lit pas : l'encre du texte reste seule
      * à parler).
      */
-    private static final int GUIDE_SHADOW_COLOR = 0x2B808080;
-
     /**
      * L'encre des guides ACTIFS : l'encre du curseur à 80 pour cent
      * (lisible sur tout fond — jamais pâle : le guide de la portée
      * courante se lit d'un coup d'œil, quel que soit l'endroit des
      * accolades).
      */
-    private static final int GUIDE_ACCENT_COLOR = 0xCC2962FF;
-
     /** Plans partagés par contenu, au-delà le plus ancien s'évince. */
     private static final int SHARED_PLANS = 256;
 
@@ -387,6 +383,12 @@ public final class EditorView extends View {
     /** Le peintre de la gouttière (le panneau, les marqueurs, les barres). */
     private final GutterPainter gutterPainter =
             new GutterPainter(new GutterHost());
+
+    /** Les couches du texte (portée, sélection, recherche, serveur,
+     * structure, diagnostics) — pinceaux propres à elles. */
+    private final LayersPainter layers =
+            new LayersPainter(new LayersHost(), overlayPainter,
+                    CARET_COLOR, dp(1));
 
     /** Le curseur et la fenêtre (les déplacements et les conversions). */
     private final CaretAndViewport caretViewport =
@@ -1220,50 +1222,11 @@ public final class EditorView extends View {
      */
     private final LayoutModel layout;
 
-    /** Le rendu de la sélection — pinceau et dessin au paquet selection/. */
-    private final SelectionRenderer selectionRenderer = new SelectionRenderer();
-
-    /** Le texte vu du paquet selection (contrat interne, hors API). */
-    private final SelectionRenderer.Lines selectionLines =
-            new SelectionRenderer.Lines() {
-                @Override
-                public int lineStart(int line) {
-                    return buffer.getLineStart(line);
-                }
-
-                @Override
-                public int lineEnd(int line) {
-                    return buffer.getLineEnd(line);
-                }
-
-                @Override
-                public boolean isHidden(int line) {
-                    return folds.isHidden(line);
-                }
-
-                @Override
-                public int visibleIndexOf(int line) {
-                    return EditorView.this.visibleIndexOf(line);
-                }
-            };
-
     /** Le pont du clavier (contrat interne du paquet input, hors API). */
     private EditorContract inputContract;
 
     /** Nombre de lignes au dernier avis du tampon (décale les plis à l'édition). */
     private int trackedLineCount;
-
-    /** Le surlignage des deux bouts d'une paire (le trait du signe). */
-    private final Paint bracketPaint = new Paint();
-
-    /** Le fil de la paire d'accolades (la jambe et son coude). */
-    private final Paint pairLinkPaint = new Paint();
-
-    /** Les guides d'indentation de L2 (un par niveau de profondeur). */
-    private final Paint guidePaint = new Paint();
-
-    /** La bande de fond de la portée du curseur. */
-    private final Paint scopePaint = new Paint();
 
 
     /** Le corps d'une poignée de sélection (le cercle sous la borne). */
@@ -1275,27 +1238,11 @@ public final class EditorView extends View {
     /** Le cadre arrondi de la loupe de précision. */
     private final Paint loupeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    /** La teinte des correspondances de recherche. */
-    private final Paint searchPaint = new Paint();
-
-    /** La teinte de la correspondance courante (plus dense). */
-    private final Paint searchCurrentPaint = new Paint();
-
-    /**
-     * La teinte des occurrences du serveur de langage (le surlignage
-     * du protocole — bleu, la teinte de la recherche est ambre : les
-     * deux se lisent d'un coup d'œil).
-     */
-    private final Paint serverHighlightPaint = new Paint();
-
     /**
      * L'encre des indices du serveur (l'étiquette au bout de la ligne
      * — le texte n'en bouge pas, l'encre secondaire la dessine).
      */
     private final Paint inlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-    /** Le souligné des diagnostics d'appariement. */
-    private final Paint diagnosticPaint = new Paint();
 
     /**
      * Les âmes ondulées des diagnostics (§3.3 du rapport) : le
@@ -1770,17 +1717,6 @@ public final class EditorView extends View {
         applyTextSize(14.0f * getResources().getDisplayMetrics().scaledDensity);
         caretPaint.setColor(CARET_COLOR);
         syncStickyPaints();
-        bracketPaint.setStyle(Paint.Style.STROKE);
-        bracketPaint.setStrokeWidth(dp(1) * 1.5f);
-        bracketPaint.setColor(CARET_COLOR);
-        // le fil de la paire : l'encre du curseur, un peu transparent
-        // (il guide l'œil sans crier sur le texte)
-        pairLinkPaint.setStyle(Paint.Style.STROKE);
-        pairLinkPaint.setColor((CARET_COLOR & 0x00FFFFFF) | 0x66000000);
-        guidePaint.setStrokeWidth(dp(1));
-        guidePaint.setColor(GUIDE_SHADOW_COLOR);
-        scopePaint.setStyle(Paint.Style.FILL);
-        scopePaint.setColor(0x0D2962FF);
         handlePaint.setStyle(Paint.Style.FILL);
         handlePaint.setColor(0xE62979FF);
         handleCorePaint.setStyle(Paint.Style.FILL);
@@ -1788,12 +1724,6 @@ public final class EditorView extends View {
         loupeBorder.setStyle(Paint.Style.STROKE);
         loupeBorder.setStrokeWidth(dp(1));
         loupeBorder.setColor(0xFF1B6FE0);
-        searchPaint.setStyle(Paint.Style.FILL);
-        searchPaint.setColor(0x38FFC107);
-        searchCurrentPaint.setStyle(Paint.Style.FILL);
-        searchCurrentPaint.setColor(0x80FFC107);
-        serverHighlightPaint.setStyle(Paint.Style.FILL);
-        serverHighlightPaint.setColor(0x332979FF);
         inlayPaint.setColor(0xFF8A8A93);
     }
 
@@ -1803,9 +1733,6 @@ public final class EditorView extends View {
      */
     private void initPopups() {
         infoPopup = new InfoPopup(dp(1));
-        diagnosticPaint.setStyle(Paint.Style.STROKE);
-        diagnosticPaint.setStrokeWidth(dp(2));
-        diagnosticPaint.setColor(0xFFFF3B30);
         squigglePaint.setStyle(Paint.Style.STROKE);
         squigglePaint.setStrokeWidth(dp(2) * 0.75f);
         squigglePaint.setColor(0xFFFF3B30);
@@ -6413,7 +6340,7 @@ public final class EditorView extends View {
     private void drawBackgroundLayers(Canvas canvas, int first, int last,
             int count) {
         gutterPainter.drawGutter(canvas, first, last, count);
-        drawScopeBand(canvas, first, last, count);
+        layers.drawScopeBand(canvas, first, last, count);
     }
 
     /**
@@ -6435,9 +6362,9 @@ public final class EditorView extends View {
         // main aux rares endroits qui convertissent un point)
         int textSave = canvas.save();
         canvas.translate(-scrollX, 0.0f);
-        drawSelection(canvas, first, last, count);
-        drawSearchHighlights(canvas, first, last, count);
-        drawServerHighlights(canvas, first, last, count);
+        layers.drawSelection(canvas, first, last, count);
+        layers.drawSearchHighlights(canvas, first, last, count);
+        layers.drawServerHighlights(canvas, first, last, count);
         for (int line = first; line <= last && line < count; line++) {
             if (isHidden(line)) {
                 continue;
@@ -6493,7 +6420,7 @@ public final class EditorView extends View {
                 drawComposeUnderline(canvas, line, start, drawEnd, baseline);
             }
         }
-        drawStructure(canvas, first, last, count);
+        layers.drawStructure(canvas, first, last, count);
         // LE BLAME EN LIGNE : le récit du dépôt à la fin de la ligne
         // où le caret repose (la marche du code ne le fait pas
         // clignoter — le repos seul le montre)
@@ -6535,7 +6462,7 @@ public final class EditorView extends View {
         updateSignature();
         updateSelectionBar();
         updateQuickActions();
-        drawDiagnostics(canvas, first, last, count);
+        layers.drawDiagnostics(canvas, first, last, count);
         drawDiagnosticBadge(canvas);
         drawCompletionCard(canvas);
         drawInfoPopup(canvas);
@@ -7098,96 +7025,6 @@ public final class EditorView extends View {
     }
 
     /**
-     * La bande de portée : le bloc englobant du curseur se teinte en
-     * fond — la plage se borne à la fenêtre visible, les lignes
-     * cachées par un pli ne l'élargissent pas.
-     */
-    private void drawScopeBand(Canvas canvas, int first, int last, int count) {
-        if (scopeRange == null) {
-            return;
-        }
-        int from = Math.max(scopeRange.fromLine(), first);
-        int to = Math.min(Math.min(scopeRange.toLine(), last), count - 1);
-        while (from <= to && isHidden(from)) {
-            from++;
-        }
-        while (to >= from && isHidden(to)) {
-            to--;
-        }
-        if (from > to) {
-            return;
-        }
-        float top = getPaddingTop() + visibleIndexOf(from) * lineHeight - scrollY;
-        float bottom = getPaddingTop() + (visibleIndexOf(to) + 1) * lineHeight - scrollY;
-        canvas.drawRect(getPaddingLeft(), top, getWidth() - getPaddingRight(),
-                bottom, scopePaint);
-    }
-
-    /**
-     * La teinte de sélection, ligne visible par ligne visible : de la
-     * borne d'entrée à la fin du texte de la ligne (les lignes
-     * entièrement dedans se teintent entières, celles cachées par un
-     * pli ne se dessinent pas — le plis les remplace visuellement).
-     */
-    private void drawSelection(Canvas canvas, int first, int last, int count) {
-        if (!hasSelection()) {
-            return;
-        }
-        selectionRenderer.draw(canvas, selectionLines, selectionStart(),
-                selectionEnd(), first, last, count,
-                new SelectionRenderer.Geometry(getPaddingLeft(), getPaddingTop(),
-                        lineHeight, charWidth, scrollY));
-    }
-
-    /**
-     * Les teintes de recherche : chaque correspondance DANS la fenêtre
-     * visible se teinte, la courante plus dense — le parcours des
-     * correspondances reste linéaire (le plafond le borne), le test
-     * d'appartenance écarte l'essentiel.
-     */
-    private void drawSearchHighlights(Canvas canvas, int first, int last, int count) {
-        String query = search.query();
-        int[] matches = search.matches();
-        if (query == null || matches.length == 0) {
-            return;
-        }
-        int queryLength = query.length();
-        int windowStart = buffer.getLineStart(first);
-        int windowEnd = last + 1 < count
-                ? buffer.getLineStart(last + 1) : buffer.length();
-        for (int m = 0; m < matches.length; m++) {
-            int start = matches[m];
-            if (start >= windowEnd) {
-                break;
-            }
-            int end = start + queryLength;
-            if (end <= windowStart) {
-                continue;
-            }
-            int line = buffer.lineOfOffset(start);
-            if (isHidden(line)) {
-                continue;
-            }
-            int lineStart = buffer.getLineStart(line);
-            int columnStart = Math.max(start, windowStart) - lineStart;
-            int columnEnd = Math.min(end, windowEnd) - lineStart;
-            float left = getPaddingLeft() + columnStart * charWidth;
-            float right = getPaddingLeft() + columnEnd * charWidth;
-            float top = getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
-            canvas.drawRect(left, top, right, top + lineHeight,
-                    m == search.currentIndex() ? searchCurrentPaint : searchPaint);
-        }
-    }
-
-    /**
-     * Les teintes du serveur de langage : les occurrences du symbole
-     * au curseur (le surlignage du protocole) se teintent en bleu —
-     * la recherche reste ambre, les deux familles se lisent d'un
-     * coup d'œil. Chaque plage vit en lignes/colonnes : la fenêtre
-     * la découpe ligne par ligne (une plage peut franchir une borne
-     * de ligne).
-     */
-    /**
      * La position (ligne, colonne) d'un protocole, bornée au texte
      * vivant : la ligne hors tampon rend -1 (la plage s'ignore), la
      * colonne hors ligne se borne à la fin de la ligne — les
@@ -7208,51 +7045,6 @@ public final class EditorView extends View {
             return lineStart;
         }
         return Math.min(lineStart + column, lineEnd);
-    }
-
-    private void drawServerHighlights(Canvas canvas, int first, int last, int count) {
-        if (serverHighlights.isEmpty()) {
-            return;
-        }
-        int windowStart = buffer.getLineStart(first);
-        int windowEnd = last + 1 < count
-                ? buffer.getLineStart(last + 1) : buffer.length();
-        for (LspRange range : serverHighlights) {
-            // les bornes du serveur datent du texte qu'il a vu — les
-            // éditions depuis peuvent raccourcir la ligne : la colonne
-            // y dépasse alors la ligne (l'appareil l'a vu en plantage
-            // du dessin). La position se BORNE au texte vivant,
-            // jamais ne lève : une plage hors texte s'ignore
-            int start = offsetOfPositionClamped(
-                    range.start().line(), range.start().character());
-            int end = offsetOfPositionClamped(
-                    range.end().line(), range.end().character());
-            if (start < 0 || end < 0 || start >= end
-                    || start >= windowEnd || end <= windowStart) {
-                continue;
-            }
-            // chaque tranche de ligne de la plage se teinte : la
-            // colonne borne la première et la dernière, les
-            // intermédiaires prennent la ligne entière
-            int line = buffer.lineOfOffset(Math.max(start, windowStart));
-            int lastLine = buffer.lineOfOffset(Math.min(end, windowEnd));
-            for (; line <= lastLine; line++) {
-                if (isHidden(line)) {
-                    continue;
-                }
-                int lineStart = buffer.getLineStart(line);
-                int columnStart = line == buffer.lineOfOffset(start)
-                        ? start - lineStart : 0;
-                int lineEnd = buffer.getLineEnd(line);
-                int columnEnd = line == buffer.lineOfOffset(end)
-                        ? end - lineStart : lineEnd - lineStart;
-                float left = getPaddingLeft() + columnStart * charWidth;
-                float right = getPaddingLeft() + columnEnd * charWidth;
-                float top = getPaddingTop() + visibleIndexOf(line) * lineHeight - scrollY;
-                canvas.drawRect(left, top, right, top + lineHeight,
-                        serverHighlightPaint);
-            }
-        }
     }
 
     /**
@@ -7535,165 +7327,12 @@ public final class EditorView extends View {
         return 0;
     }
 
-    /**
-     * Dessine la structure de L2 par-dessus les plans : les guides
-     * VERTICAUX DES BLOCS (un trait par accolade appariée — à la
-     * colonne de l'ouvrante, de la ligne après l'ouvrante à la ligne
-     * avant la fermante : le fil relie les accolades) et le surlignage
-     * de la paire du curseur (le marqueur de pli vivait ici : il
-     * demeure désormais à la gouttière, hors translation du corps —
-     * l'icône ne défile pas avec le texte). La PORTÉE ACTIVE s'y met
-     * en évidence : le guide du bloc qui contient le caret (et celui
-     * de l'accolade appariée qu'il touche) se trace à l'encre du
-     * curseur, un peu plus épais — les autres restent une ombre de
-     * structure.
-     */
-    private void drawStructure(Canvas canvas, int first, int last, int count) {
-        drawBlockGuides(canvas, first, last, count);
-        if (bracketPair == null) {
-            return;
-        }
-        boolean fromVisible = highlightPairEnd(canvas, first, last,
-                bracketPair.fromLine(), bracketPair.fromColumn());
-        boolean toVisible = highlightPairEnd(canvas, first, last,
-                bracketPair.toLine(), bracketPair.toColumn());
-        // le FIL DE LA PAIRE (l'autre fil) : quand les deux bornes se
-        // voient, une jambe verticale joint l'ouvrante à la fermante —
-        // au bord GAUCHE de l'ouvrante, du bas de son cadre au haut de
-        // celui de la fermante — puis un COUDE HORIZONTAL la rejoint
-        // quand leurs colonnes diffèrent (le zigzag qui guide l'œil
-        // de l'une à l'autre)
-        if (fromVisible && toVisible) {
-            drawPairLink(canvas);
-        }
-    }
 
-    /**
-     * Le fil de la paire d'accolades : la jambe verticale au bord
-     * gauche de l'OUVRANTE, le coude horizontal vers la FERMANTE
-     * quand leur colonne diffère — l'encre du curseur, un trait
-     * assumé (il GUIDE l'œil de l'ouvrante à la fermante, il ne
-     * chuchote pas). Les bornes à la même ligne ne se joignent pas
-     * (les deux cadres se lisent seuls).
-     */
-    private void drawPairLink(Canvas canvas) {
-        if (bracketPair.toLine() <= bracketPair.fromLine()) {
-            return;
-        }
-        float left = getPaddingLeft();
-        float fromX = left + bracketPair.fromColumn() * charWidth - dp(2);
-        float toX = left + bracketPair.toColumn() * charWidth;
-        float fromTop = getPaddingTop()
-                + visibleIndexOf(bracketPair.fromLine()) * lineHeight - scrollY;
-        float toTop = getPaddingTop()
-                + visibleIndexOf(bracketPair.toLine()) * lineHeight - scrollY;
-        float yFrom = fromTop + lineHeight - dp(2);
-        float yTo = toTop + dp(2);
-        if (yTo <= yFrom) {
-            return;
-        }
-        pairLinkPaint.setStrokeWidth(Math.max(1.25f, charWidth * 0.09f));
-        // la jambe verticale : du bas de l'ouvrante au haut de la fermante
-        canvas.drawLine(fromX, yFrom, fromX, yTo, pairLinkPaint);
-        // le coude : quand la fermante vit à une autre colonne, le
-        // trait la rejoint horizontalement — la jonction touche les DEUX
-        if (Math.abs(fromX - toX) > charWidth * 0.5f) {
-            canvas.drawLine(fromX, yTo, toX, yTo, pairLinkPaint);
-        }
-    }
-
-    /**
-     * Les guides verticaux des blocs : la table des guides se bâtit
-     * sur la fenêtre visible élargie (collée à la révision courante —
-     * une table périmée ne s'y trace jamais), chaque guide se tire
-     * de la ligne SOUS l'ouvrante à la ligne SUR la fermante, les
-     * lignes cachées par un pli ne l'élargissent pas. Le guide de la
-     * portée active (le bloc du caret) s'illumine à l'encre du
-     * curseur.
-     */
-    private void drawBlockGuides(Canvas canvas, int first, int last,
-            int count) {
-        if (documents.structure() == null) {
-            return;
-        }
-        StructureGuides table = StructureGuides.of(buffer,
-                documents.syntax(), documents.structure(),
-                first, Math.min(last, count - 1), tabColumns);
-        if (table.size() == 0) {
-            return;
-        }
-        int caretLine = caretLine();
-        int caretColumn = selection.caret() - buffer.getLineStart(caretLine);
-        int[] active = table.activeGuides(caretLine, caretColumn);
-        float left = getPaddingLeft();
-        float windowTop = getPaddingTop() - scrollY;
-        float windowBottom = windowTop + visibleLineCount() * lineHeight;
-        float accentWidth = Math.max(2.0f, charWidth * 0.11f);
-        float shadowWidth = Math.max(1.0f, charWidth * 0.06f);
-        guidePaint.setStrokeWidth(shadowWidth);
-        guidePaint.setColor(GUIDE_SHADOW_COLOR);
-        for (int at = 0; at < table.size(); at++) {
-            Guide guide = table.guide(at);
-            // les lignes cachées par un pli ne guident pas : la
-            // hauteur visible de l'ouvrant décide du départ
-            int fromVisible = visibleIndexOf(guide.openingLine());
-            int toVisible = visibleIndexOf(guide.closingLine());
-            float top = getPaddingTop() + (fromVisible + 1) * lineHeight
-                    - scrollY;
-            float bottom = getPaddingTop() + toVisible * lineHeight - scrollY;
-            top = Math.max(top, windowTop);
-            bottom = Math.min(bottom, windowBottom);
-            if (bottom <= top) {
-                continue;
-            }
-            float x = left + guide.column() * charWidth;
-            if (contains(active, at)) {
-                guidePaint.setStrokeWidth(accentWidth);
-                guidePaint.setColor(GUIDE_ACCENT_COLOR);
-            } else {
-                guidePaint.setStrokeWidth(shadowWidth);
-                guidePaint.setColor(GUIDE_SHADOW_COLOR);
-            }
-            canvas.drawLine(x, top, x, bottom, guidePaint);
-        }
-        // les réglages d'ombre reviennent (le pinceau se partage)
-        guidePaint.setStrokeWidth(shadowWidth);
-        guidePaint.setColor(GUIDE_SHADOW_COLOR);
-    }
-
-    /** Le tableau contient-il la valeur. */
-    private static boolean contains(int[] table, int value) {
-        for (int item : table) {
-            if (item == value) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-
-    /**
-     * Surligne un bout de paire s'il est visible : un cadre fin autour
-     * du signe (la bande verticale de la ligne).
-     */
     /**
      * Le cadre d'une borne de la paire du curseur — retourne sa
      * VISIBILITÉ (dans la fenêtre, pas cachée par un pli) : le fil de
      * la paire ne se tire qu'entre deux bornes qui se voient.
      */
-    private boolean highlightPairEnd(Canvas canvas, int first, int last,
-            int line, int column) {
-        if (line < first || line > last || isHidden(line)) {
-            return false;
-        }
-        float baseline = lineBaseline(line);
-        float x = getPaddingLeft() + column * charWidth;
-        canvas.drawRect(x - dp(1), baseline + fontMetrics.top + dp(2),
-                x + charWidth + dp(1), baseline + fontMetrics.bottom - dp(2),
-                bracketPaint);
-        return true;
-    }
-
     // --------------------------------------------------- plis (régions repliables)
 
     /**
@@ -8853,7 +8492,175 @@ public final class EditorView extends View {
         }
     }
 
-    /** L'hôte du peintre des surcouches (la vue y dit son état). */
+    /** L'hôte des couches du texte (l'état y se lit au moment de peindre). */
+    private final class LayersHost implements LayersPainter.Host {
+
+        @Override
+        public TextBuffer buffer() {
+            return buffer;
+        }
+
+        @Override
+        public boolean hasSelection() {
+            return EditorView.this.hasSelection();
+        }
+
+        @Override
+        public int selectionStart() {
+            return EditorView.this.selectionStart();
+        }
+
+        @Override
+        public int selectionEnd() {
+            return EditorView.this.selectionEnd();
+        }
+
+        @Override
+        public int selectionCaret() {
+            return selection.caret();
+        }
+
+        @Override
+        public String searchQuery() {
+            return search.query();
+        }
+
+        @Override
+        public int[] searchMatches() {
+            return search.matches();
+        }
+
+        @Override
+        public int searchCurrentIndex() {
+            return search.currentIndex();
+        }
+
+        @Override
+        public List<LspRange> serverHighlights() {
+            return serverHighlights;
+        }
+
+        @Override
+        public List<jo.pigma.lsp.LspDiagnostic> serverDiagnostics() {
+            return serverDiagnostics;
+        }
+
+        @Override
+        public DiagnosticsDocument diagnostics() {
+            return diagnostics;
+        }
+
+        @Override
+        public int analysisRevision() {
+            return analysisRevision;
+        }
+
+        @Override
+        public StructureDocument.BlockRange scopeRange() {
+            return scopeRange;
+        }
+
+        @Override
+        public StructureDocument.BracketPair bracketPair() {
+            return bracketPair;
+        }
+
+        @Override
+        public int caretLine() {
+            return EditorView.this.caretLine();
+        }
+
+        @Override
+        public int tabColumns() {
+            return tabColumns;
+        }
+
+        @Override
+        public boolean isHidden(int line) {
+            return EditorView.this.isHidden(line);
+        }
+
+        @Override
+        public int visibleIndexOf(int line) {
+            return EditorView.this.visibleIndexOf(line);
+        }
+
+        @Override
+        public int visibleLineCount() {
+            return EditorView.this.visibleLineCount();
+        }
+
+        @Override
+        public float lineBaseline(int line) {
+            return EditorView.this.lineBaseline(line);
+        }
+
+        @Override
+        public float paddingLeft() {
+            return getPaddingLeft();
+        }
+
+        @Override
+        public float paddingTop() {
+            return getPaddingTop();
+        }
+
+        @Override
+        public float paddingRight() {
+            return getPaddingRight();
+        }
+
+        @Override
+        public int viewWidth() {
+            return getWidth();
+        }
+
+        @Override
+        public float scrollX() {
+            return scrollX;
+        }
+
+        @Override
+        public float scrollY() {
+            return scrollY;
+        }
+
+        @Override
+        public float lineHeight() {
+            return lineHeight;
+        }
+
+        @Override
+        public float charWidth() {
+            return charWidth;
+        }
+
+        @Override
+        public float dp(int units) {
+            return EditorView.this.dp(units);
+        }
+
+        @Override
+        public float fontTop() {
+            return fontMetrics.top;
+        }
+
+        @Override
+        public float fontBottom() {
+            return fontMetrics.bottom;
+        }
+
+        @Override
+        public SyntaxDocument syntaxDocument() {
+            return documents.syntax();
+        }
+
+        @Override
+        public StructureDocument structureDocument() {
+            return documents.structure();
+        }
+    }
+
     private final class OverlayHost implements OverlayPainter.Host {
 
         @Override
@@ -11470,76 +11277,6 @@ public final class EditorView extends View {
 
 
     /**
-     * La couleur de l'âme ondulée selon la sévérité du protocole :
-     * 1 l'erreur (rouge), 2 l'avertissement (ambre), le reste
-     * l'information (bleu discret).
-     */
-    private static int squiggleColorOf(int severity) {
-        return switch (severity) {
-            case 1 -> 0xFFFF3B30;
-            case 2 -> 0xFFFF9500;
-            case 3 -> 0xFF007AFF;
-            default -> 0xFF8E8E93;
-        };
-    }
-
-    private void drawDiagnostics(Canvas canvas, int first, int last, int count) {
-        // LES ÂMES ONDULÉES DU SERVEUR (§3.3 du rapport) : chaque
-        // plage du protocole se souligne de sa première à sa
-        // dernière ligne — la couleur y suit la sévérité
-        for (jo.pigma.lsp.LspDiagnostic diagnostic : serverDiagnostics) {
-            int start = Math.min(diagnostic.range().start().toOffset(buffer),
-                    buffer.length());
-            int end = Math.min(Math.max(diagnostic.range().end()
-                    .toOffset(buffer), start), buffer.length());
-            if (end <= start) {
-                end = Math.min(start + 1, buffer.length());
-            }
-            int firstLine = buffer.lineOfOffset(start);
-            int lastLine = buffer.lineOfOffset(Math.min(end,
-                    Math.max(0, buffer.length() - 1)));
-            for (int line = Math.max(firstLine, first);
-                    line <= Math.min(lastLine, last); line++) {
-                if (isHidden(line)) {
-                    continue;
-                }
-                int lineStart = buffer.getLineStart(line);
-                int lineEnd = buffer.getLineEnd(line);
-                int from = Math.max(start, lineStart) - lineStart;
-                int to = Math.min(Math.max(end - 1, start), lineEnd - 1)
-                        - lineStart + 1;
-                if (to <= from) {
-                    to = from + 1;
-                }
-                float baseline = lineBaseline(line);
-                float x1 = getPaddingLeft() + from * charWidth - scrollX;
-                float x2 = getPaddingLeft() + to * charWidth - scrollX;
-                overlayPainter.drawSquiggle(canvas, x1, x2, baseline,
-                        squiggleColorOf(diagnostic.severity()));
-            }
-        }
-        if (diagnostics == null || analysisRevision != buffer.getRevision()) {
-            return;
-        }
-        for (DiagnosticsDocument.Diagnostic diagnostic
-                : diagnostics.betweenLines(first, last)) {
-            int line = buffer.lineOfOffset(Math.min(diagnostic.start(),
-                    Math.max(0, buffer.length() - 1)));
-            if (line < first || line > last || isHidden(line)) {
-                continue;
-            }
-            int column = diagnostic.start() - buffer.getLineStart(line);
-            float baseline = lineBaseline(line);
-            // le souligné du diagnostic se décale du texte : la
-            // colonne vit dans le corps défilant, le scrollX y
-            // s'applique (le dessin se fait hors translation)
-            float x = getPaddingLeft() + column * charWidth - scrollX;
-            canvas.drawLine(x, baseline + dp(3), x + charWidth, baseline + dp(3),
-                    diagnosticPaint);
-        }
-    }
-
-    /**
      * La carte de signature : l'aide aux paramètres au caret — la
      * pose se recalcule au dessin, le caret la suit.
      */
@@ -11864,7 +11601,7 @@ public final class EditorView extends View {
                 float tintRight = left + (getPaddingLeft()
                         + (selEnd - lineStart) * charWidth - srcLeft) * LOUPE_SCALE;
                 canvas.drawRect(tintLeft, top + dp(4), tintRight,
-                        top + height - dp(4), selectionRenderer.paint());
+                        top + height - dp(4), layers.selectionPaint());
             }
         }
         // la borne au centre (la loupe s'y centre par construction) :
@@ -11905,7 +11642,7 @@ public final class EditorView extends View {
         float top = Math.min(touch.fingerY() + dp(10),
                 Math.max(getPaddingTop(), getHeight() - getPaddingBottom() - chipHeight));
         canvas.drawRoundRect(left, top, left + chipWidth, top + chipHeight,
-                dp(6), dp(6), selectionRenderer.paint());
+                dp(6), dp(6), layers.selectionPaint());
         // le texte de la pastille : la couleur par défaut du thème (le
         // pinceau est partagé, ses drapeaux se posent avant l'usage)
         textPaint.setColor(theme.defaultColor());
