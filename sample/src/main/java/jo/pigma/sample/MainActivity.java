@@ -1,23 +1,15 @@
 package jo.pigma.sample;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
-import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.tabs.TabLayout;
 
-import java.util.List;
 
 import jo.pigma.editor.EditorView;
 import jo.pigma.editor.ai.AiAssistant;
@@ -35,28 +27,27 @@ import jo.pigma.sample.ui.editor.EditorHost;
 import jo.pigma.sample.ui.main.MainViewModel;
 import jo.pigma.sample.ui.sheet.MetricsSheet;
 import jo.pigma.syntax.LanguageSyntax;
-import jo.pigma.syntax.SyntaxDocument;
-import jo.pigma.syntax.SyntaxTheme;
 
 /**
- * Écran principal refondu : l'éditeur plein écran, une barre d'onglets
- * au-dessus (un onglet par document de démonstration), un menu coulissant
- * à gauche (le drawer : thème, serveurs de langage, hors normes) et une
- * feuille basse (le journal des mesures, à tirer par sa poignée).
+ * LA COQUE de l'écran principal (phase 1 de la refonte du sample) :
+ * la mise en page se gonfle du XML (ViewBinding), les contenus
+ * construits prennent la place de leurs panneaux-hôtes — la FEUILLE
+ * DES MESURES ([MetricsSheet]), les RANGÉES DU TIROIR
+ * ([DrawerMenu]) — et l'hôte de l'éditeur ([EditorHost]) porte le
+ * câblage : la façade LSP, le Duo, l'IA de démonstration, les
+ * opérations de document. L'état vit au modèle ([MainViewModel],
+ * par le [DemoGraph] de l'{@link App}) ; les boîtes de plantage
+ * vivent à [CrashDialogs].
  *
- * <p>La refonte suit la règle de l'instrument de test : chaque commande
- * reste à l'écran SEULEMENT si la vue de bibliothèque ne la porte pas
- * déjà. La recherche et l'aller-à-la-ligne vivent en popups flottantes
- * de l'éditeur (la barre de sélection ouvre la recherche par sa pastille,
- * le menu de débordement porte les deux) ; la carte de signature vit au
- * caret ; copier et sélectionner vivent à la barre de sélection. L'écran
- * ne garde que ce qu'aucune popup ne peut porter : les onglets, le menu,
- * la feuille des mesures, l'annulation.</p>
- *
- * <p>La feuille basse garde le panneau de mesures du moteur (première
- * coloration, coût de demande, coût de frappe, lignes lexées, trame) et
- * le journal du scénario — le bouton de copie y vit, le relevé appareil
- * de {@code docs/perf.md} se colle depuis la feuille ouverte.</p>
+ * <p>La coque garde la NAVIGATION (les onglets, le tiroir, le
+ * bouton du menu), l'observation de l'état (le rafraîchissement
+ * coalescé du statut et de la feuille) et l'annulation — la règle
+ * de l'instrument de test demeure : chaque commande reste à l'écran
+ * SEULEMENT si la vue de bibliothèque ne la porte pas déjà (la
+ * recherche, l'aller-à, la signature, la copie vivent en popups de
+ * l'éditeur). Les quinze accesseurs {@code harness*()} demeurent :
+ * le filet d'intégration y lit (leur suppression est à la phase 6
+ * du plan, quand les essais migreront au graphe — jamais avant).</p>
  */
 public final class MainActivity extends Activity
         implements MetricsSheet.Host, DrawerMenu.Host {
@@ -98,21 +89,9 @@ public final class MainActivity extends Activity
         int tab = savedInstanceState.getInt(STATE_TAB, 0);
         String text = savedInstanceState.getString(STATE_TEXT);
         if (text != null) {
-            // le texte revient comme un contenu posé (pas une
-            // édition à défaire : l'histoire repart vide)
-            editorView.setLanguage(
-                    languages.languageOf(MainViewModel.TAB_LABELS[tab]), text);
-            editorView.getUndoStack().clear();
-            // l'onglet restauré redevient le courant (l'état des
-            // autres onglets repart vide — la rotation ne les portait
-            // pas, le passage suivant les rouvrira propres)
-            model.setCurrentDocument(MainViewModel.TAB_LABELS[tab],
-                    MainViewModel.TAB_LABELS[tab] + " (démo)");
-            editorView.setHostDocument(languages.uriOf(MainViewModel.TAB_LABELS[tab]));
-            CrashJournal.setSection(model.currentScenario());
-            model.setLoggedFirstColoration(false);
-            updateStatus();
-            sheet.watchDiagnostics();
+            // la restauration vit à l'hôte de l'éditeur (le texte
+            // posé, l'onglet redevenu courant, la feuille suivie)
+            editorHost.restoreDemoDocument(tab, text);
         }
     }
 

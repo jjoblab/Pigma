@@ -192,6 +192,27 @@ public final class EditorHost {
     }
 
     /**
+     * LA RESTAURATION (la rotation, le processus tué) : l'onglet et
+     * le texte reviennent — le texte comme un contenu posé (pas une
+     * édition à défaire : l'histoire repart vide), l'onglet restauré
+     * redevient le courant (l'état des autres onglets repart vide,
+     * le passage suivant les rouvrira propres).
+     *
+     * @param tab  l'indice de l'onglet restauré
+     * @param text le texte restauré
+     */
+    public void restoreDemoDocument(int tab, String text) {
+        String name = MainViewModel.TAB_LABELS[tab];
+        editor.setLanguage(languages.languageOf(name), text);
+        editor.getUndoStack().clear();
+        model.setCurrentDocument(name, name + " (démo)");
+        editor.setHostDocument(languages.uriOf(name));
+        CrashJournal.setSection(model.currentScenario());
+        model.setLoggedFirstColoration(false);
+        screenRefresh.run();
+    }
+
+    /**
      * Les conteneurs du Duo s'y posent (l'écran les rend après sa
      * disposition) : la colonne du contenu reçoit le second éditeur,
      * le menu porte l'étiquette du bouton.
