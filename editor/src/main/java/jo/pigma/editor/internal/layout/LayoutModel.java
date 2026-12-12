@@ -67,6 +67,30 @@ public final class LayoutModel {
     private Metrics metrics =
             new Metrics(0.0f, 1.0f, 1.0f, 0.0f);
 
+    /** La VERSION de la géométrie (chantier 161) : chaque muteur
+     * (texte, plis, coupe, mesures) l'incrémente — les bornes
+     * mémoïsées et le préfixe des rangées y meurent. La vue y
+     * défile SANS re-balayer le document : le défilement paie O(1)
+     * aux bornes, O(log n) au repérage de ligne. */
+    private int geometryVersion;
+
+    /** Le nombre de rangées visibles mémoïsé (‑1 : à rebâtir). */
+    private int cachedVisibleRows = -1;
+
+    /** Le cumul des rangées par ligne (null : à rebâtir) — la
+     * préparation du repérage O(log n) : rowPrefix[i] porte les
+     * rangées visibles d'AVANT la ligne i. */
+    private int[] rowPrefix;
+
+    /** La borne verticale mémoïsée (NaN : à rebâtir). */
+    private float cachedMaxScrollY = Float.NaN;
+
+    /** La borne horizontale mémoïsée (NaN : à rebâtir) et la
+     * largeur qui l'a servie. */
+    private float cachedMaxScrollX = Float.NaN;
+
+    private float cachedMaxScrollXWidth = Float.NaN;
+
     /**
      * Le modèle de la géométrie d'un document.
      *
@@ -90,7 +114,30 @@ public final class LayoutModel {
         if (fresh == null) {
             throw new NullPointerException("metrics must not be null");
         }
-        this.metrics = fresh;
+        if (fresh.textTop != metrics.textTop
+                || fresh.lineHeight != metrics.lineHeight
+                || fresh.charWidth != metrics.charWidth
+                || fresh.viewHeight != metrics.viewHeight) {
+            metrics = fresh;
+            invalidateGeometry();
+        } else {
+            metrics = fresh;
+        }
+    }
+
+    /**
+     * LA GÉOMÉTRIE MEURT (chantier 161) : tout muteur du document
+     * (le texte du tampon, les plis, la coupe du wrap, les mesures)
+     * y réclame — les bornes mémoïsées et le préfixe des rangées
+     * repartent nus, la prochaine lecture les rebâtit UNE fois.
+     */
+    public void invalidateGeometry() {
+        geometryVersion++;
+        cachedVisibleRows = -1;
+        cachedMaxScrollY = Float.NaN;
+        cachedMaxScrollX = Float.NaN;
+        cachedMaxScrollXWidth = Float.NaN;
+        rowPrefix = null;
     }
 
     /**
@@ -103,7 +150,11 @@ public final class LayoutModel {
      */
     public void rebuildWrap(boolean softWrap, float viewWidth) {
         if (!softWrap || metrics.charWidth <= 0.0f || viewWidth <= 0.0f) {
+            boolean died = wrap != null;
             wrap = null;
+            if (died) {
+                invalidateGeometry();
+            }
             return;
         }
         int columns = (int) (viewWidth / metrics.charWidth);
@@ -122,22 +173,26 @@ public final class LayoutModel {
             indents[line] = indent;
         }
         wrap = new SoftWrapModel(lengths, indents, columns);
+        invalidateGeometry();
     }
 
     /**
      * Le nombre de RANGÉES visibles : les lignes cachées n'y
      * comptent pas, les lignes coupées y comptent leurs rangées.
      *
+     * <p>Le chantier 161 : le compte vit MÉMOÏSÉ par version de
+     * géométrie — le défilement ne re-balaye plus le document à
+     * chaque trame (le balayage complet restait le prix de CHAQUE
+     * ACTION_MOVE — la cause première des lags du terrain).</p>
+     *
      * @return le nombre de rangées affichables
      */
     public int visibleRowCount() {
-        int rows = 0;
-        for (int line = 0; line < buffer.getLineCount(); line++) {
-            if (!folds.isHidden(line)) {
-                rows += rowsOf(line);
-            }
+        if (cachedVisibleRows >= 0) {
+            return cachedVisibleRows;
         }
-        return rows;
+        ensureRowPrefix();
+        return cachedVisibleRows;
     }
 
     /**
@@ -166,18 +221,18 @@ public final class LayoutModel {
         if (wrap == null) {
             return folds.visibleIndexOf(line);
         }
-        int rows = 0;
-        for (int at = 0; at < line; at++) {
-            if (!folds.isHidden(at)) {
-                rows += wrap.rowsOf(at);
-            }
-        }
-        return rows;
+        ensureRowPrefix();
+        return rowPrefix[line];
     }
 
     /**
      * La LIGNE d'un indice visuel : la dernière ligne dont l'indice
      * visible la précède ou l'égale.
+     *
+     * <p>Le chantier 161 : la coupe du wrap vit au préfixe des
+     * rangées — la recherche y est BINAIRE (la boucle depuis la
+     * ligne 0 restait le prix de CHAQUE trame sous wrap — le
+     * terrain des lags au défilement).</p>
      *
      * @param index l'indice visuel (rangée)
      * @return la ligne qui y commence ou la survit
@@ -186,19 +241,48 @@ public final class LayoutModel {
         if (wrap == null) {
             return folds.lineOfVisibleIndex(index, buffer.getLineCount());
         }
-        int line = 0;
-        int rows = 0;
-        while (line < buffer.getLineCount()) {
-            if (!folds.isHidden(line)) {
-                int ofLine = wrap.rowsOf(line);
-                if (rows + ofLine > index) {
-                    return line;
-                }
-                rows += ofLine;
-            }
-            line++;
+        ensureRowPrefix();
+        int count = buffer.getLineCount();
+        if (index < 0) {
+            return 0;
         }
-        return Math.max(0, buffer.getLineCount() - 1);
+        // la première ligne dont le cumul APRÈS elle dépasse
+        // l'indice — une cachée ne compte pas, la recherche y passe
+        int low = 0;
+        int high = count - 1;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (rowPrefix[mid + 1] <= index) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        // low peut être caché (son cumul ne bouge pas) : la première
+        // visible qui suit — le miroir de la boucle d'origine
+        while (low < count - 1 && folds.isHidden(low)) {
+            low++;
+        }
+        return low;
+    }
+
+    /**
+     * Le préfixe des rangées se bâtit s'il est mort : une passe
+     * O(n) PAR VERSION de géométrie (le texte, les plis, la coupe,
+     * les mesures) — le repérage suivant y vit en O(1)/O(log n).
+     */
+    private void ensureRowPrefix() {
+        if (rowPrefix != null && rowPrefix.length == buffer.getLineCount() + 1) {
+            return;
+        }
+        int count = buffer.getLineCount();
+        int[] prefix = new int[count + 1];
+        for (int line = 0; line < count; line++) {
+            prefix[line + 1] = prefix[line]
+                    + (folds.isHidden(line) ? 0 : rowsOf(line));
+        }
+        rowPrefix = prefix;
+        cachedVisibleRows = prefix[count];
     }
 
     /**
@@ -220,9 +304,13 @@ public final class LayoutModel {
      * @return la borne du défilement vertical, en pixels
      */
     public float maxScrollY() {
+        if (!Float.isNaN(cachedMaxScrollY)) {
+            return cachedMaxScrollY;
+        }
         float content = metrics.textTop
                 + visibleRowCount() * metrics.lineHeight;
-        return Math.max(0.0f, content - metrics.viewHeight);
+        cachedMaxScrollY = Math.max(0.0f, content - metrics.viewHeight);
+        return cachedMaxScrollY;
     }
 
     /**
@@ -237,6 +325,10 @@ public final class LayoutModel {
         if (wrap != null) {
             return 0.0f;
         }
+        if (!Float.isNaN(cachedMaxScrollX)
+                && cachedMaxScrollXWidth == viewWidth) {
+            return cachedMaxScrollX;
+        }
         float widest = 0.0f;
         int count = buffer.getLineCount();
         for (int line = 0; line < count; line++) {
@@ -244,7 +336,9 @@ public final class LayoutModel {
                     - buffer.getLineStart(line)) * metrics.charWidth;
             widest = Math.max(widest, width);
         }
-        return Math.max(0.0f, widest - viewWidth);
+        cachedMaxScrollX = Math.max(0.0f, widest - viewWidth);
+        cachedMaxScrollXWidth = viewWidth;
+        return cachedMaxScrollX;
     }
 
     /**
