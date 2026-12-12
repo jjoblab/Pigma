@@ -28,7 +28,7 @@ import java.util.Locale;
  * L'utilisateur peut les copier, les effacer ; un plantage lu ne
  * s'affiche plus à la prochaine ouverture.</p>
  */
-final class CrashJournal {
+public final class CrashJournal {
 
     /** Le nom du fichier du journal (il vit dans le stockage interne). */
     private static final String FILE_NAME = "crash-journal.txt";
@@ -83,7 +83,7 @@ final class CrashJournal {
      *
      * @param section la section visible, null pour « inconnue »
      */
-    static void setSection(String section) {
+    public static void setSection(String section) {
         currentSection = section == null ? "inconnue" : section;
     }
 
