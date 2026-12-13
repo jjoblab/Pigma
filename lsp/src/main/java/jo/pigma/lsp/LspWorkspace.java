@@ -564,7 +564,15 @@ public final class LspWorkspace {
 
     /**
      * Le texte du document change (le serveur partagé s'y
-     * synchronise — la façade y pousse les frappes).
+     * synchronise — la façade y pousse les frappes). La connexion du
+     * langage court encore sa poignée de main ? La salve REJOINT LA
+     * QUEUE du didOpen (le texte intégral y remplace l'entrée en
+     * attente) : la façade croit volontiers sa liaison ouverte — le
+     * nom du serveur voisin l'y a dit (deux connexions du même nom,
+     * l'écouteur filtré par le nom seul ne les distingue pas) — et
+     * l'avis parti trop tôt mourait SANS RETOUR : le document ne se
+     * synchronisait jamais, le scénario du registre partagé échouait
+     * un passage sur deux au harnais.
      *
      * @param languageId le langage du document
      * @param uri       l'URI du document
@@ -573,7 +581,11 @@ public final class LspWorkspace {
     public synchronized void didChange(String languageId, String uri,
             String text) {
         Connection connection = servers.get(languageId);
-        if (connection == null || !connection.handshaken) {
+        if (connection == null) {
+            return;
+        }
+        if (!connection.handshaken) {
+            queueDocument(connection, uri, text, languageId);
             return;
         }
         connection.session.didChange(uri, text);
@@ -583,7 +595,9 @@ public final class LspWorkspace {
      * La SAUVEGARDE d'un document se dit au serveur de son langage
      * (didSave du protocole, le texte porté — les serveurs qui
      * rejouent l'analyse à la sauvegarde y tiennent le document
-     * exact).
+     * exact). La poignée de main court encore ? La sauvegarde
+     * rejoint la queue du didOpen (le texte intégral y remplace
+     * l'entrée en attente) — la même file qui sauve le didChange.
      *
      * @param languageId le langage du document
      * @param uri        l'URI du document sauvegardé
@@ -592,7 +606,11 @@ public final class LspWorkspace {
     public synchronized void didSave(String languageId, String uri,
             String text) {
         Connection connection = servers.get(languageId);
-        if (connection == null || !connection.handshaken) {
+        if (connection == null) {
+            return;
+        }
+        if (!connection.handshaken) {
+            queueDocument(connection, uri, text, languageId);
             return;
         }
         connection.session.didSave(uri, text);

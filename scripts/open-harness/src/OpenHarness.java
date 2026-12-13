@@ -3601,6 +3601,13 @@ public final class OpenHarness {
                 frame();
             }
         }
+        // la salve de l'avis : le registre contre la vue — la ligne
+        // dit OÙ la chaîne casse (l'avis jamais arrivé au registre,
+        // ou perdu entre le registre et la vue)
+        detail("l'avis du registre pour duo.xml : "
+                + activity.editorHost().workspace()
+                        .diagnosticsOf("file:///duo.xml").size()
+                + " — la vue en a vu : " + seen);
         check("l'avis du document XML vit au second éditeur", seen);
         check("l'avis du document XML n'atteint PAS le premier",
                 !editor.serverMenus().lineHasDiagnostics(0));
