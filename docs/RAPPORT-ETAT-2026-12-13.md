@@ -247,22 +247,46 @@ non corrigés ici, hors périmètre du jour) : `INTEGRATION.md` cite
 
 1. **Le correctif de compilation** du `FrameOdometerTest` (§5) — sans
    lui, aucune des affirmations de test du dépôt ne se vérifie au
-   clone frais.
-2. **Les READMEs corrigés** : la racine et les six modules (§7) — les
-   nombres, les listes de langages, les palettes, les satellites.
-3. Le tout est commité en français (politique du dépôt) et poussé sur
+   clone frais. (commit `dc9c519`)
+2. **Les READMEs corrigés** : la racine et les sept modules (§7) —
+   les nombres, les listes de langages, les palettes, les satellites
+   (commit `dc9c519`).
+3. **Les guides de version corrigés** (la suite de l'audit, commit
+   `b7de8f9`) : `INTEGRATION.md` dit `1.10.0` (le tag et la
+   dépendance JitPack suivaient) et `docs/PUBLICATION.md` dit
+   `1.10.0` (le groupe et la version partagés, l'étiquette, le
+   zip de chargement, la dépendance de vérification).
+4. **Le harnais d'ouverture REJOUÉ** (cache lsp4j peuplé) : 51
+   scénarios exécutés, **42/52 verts** sur trois passages — le
+   rapport initial de ce jour le disait « non rejoué » : le voici
+   rejoué et compté. Les états documentés des commits récents
+   disaient 42-43/52 (« l'oscillation connue des courses de
+   fils ») : notre bac tombe à 42, un scénario de plus en échec
+   (l'avis du document XML au second éditeur) sur les trois
+   passages. Le scénario 30 (la signature) a été rejoué ISOLÉ
+   (reproducteur à réflexion sur la même mise en place) : il
+   échoue seul aussi — l'échec est bien le sien, pas une
+   contamination du scénario d'avant.
+5. Le tout est commité en français (politique du dépôt) et poussé sur
    `origin/main` avec l'identité `jjoblab <olson12jb@gmail.com>`.
 
 ## 9. Ce qu'il reste (les trous honnêtes)
 
-- `INTEGRATION.md` et `docs/PUBLICATION.md` : les versions citées
-  (1.0.0 / 1.1.0) datent — une passe de mise à niveau des guides
-  reste à faire quand le propriétaire la demande.
 - Les 4 échecs Robolectric du bac (§6) : deux documentés au seuil du
   pixel, deux sur la barre IA — à reprendre ou à faire constater.
-- Le harnais à stubs n'a pas été exécuté à terme ce jour (cache
-  lsp4j vide au premier passage — le message du script le documente) ;
-  les 51 scénarios sont dénombrés au source, pas rejoués.
+- Les 10 échecs du harnais à stubs rejoué (42/52) : le scénario 24
+  (l'ANR du tout remplacer), le 28 (la pastille ANNULER de la
+  minimap), le 30 (la signature — NPE du `label()` null quand la
+  carte ne naît pas : le scénario échoue isolément aussi), le 37
+  (l'avis du serveur à la façade — 3 vérifs), le 38 (l'aperçu du
+  renommage — 2 vérifs) et l'oscillation du 41. La cause probable du
+  30 : la carte de signature exige `caretInsideCall` à la trame, or
+  le caret du scénario vit dans les paramètres de la DÉCLARATION —
+  la remontée `openCallParenAt` y trouve bien l'ouvrante de
+  `total(` (vérifié par simulation sur la démo Java), donc le
+  défaut est ailleurs (l'ordre trame/analyse) — à reprendre en
+  chantier, l'historique des commits le sait depuis plusieurs
+  chantiers (42-43/52 documentés).
 - La CI dort (`workflow_dispatch` seul) — le choix du propriétaire,
   tracé dans `ROADMAP.md` et le workflow même.
 - Le README racine ne dit rien de la `ROADMAP.md` (68 Ko, le journal
