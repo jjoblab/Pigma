@@ -3259,7 +3259,28 @@ public final class LspEditor {
             // décrivent le document d'APRÈS
             refreshDocumentViews();
             view.post(view::invalidate);
+        } else if (pendingDocumentSyncWanted()) {
+            // LA SALVE PERDUE (la course du premier geste : le didChange
+            // amorti partait pendant que la poignée de main COURAIT
+            // encore — documentOpened faux, l'édition ne partait jamais,
+            // l'avis du serveur ne revenait pas : le scénario du registre
+            // partagé échouait un passage sur deux) : l'envoi raté se
+            // REPROGRAMME — le document demeure sale jusqu'à ce que la
+            // liaison ouvre (la salve repart à la connexion)
+            scheduleDocumentSync();
         }
+    }
+
+    /**
+     * Une salve de synchronisation reste-t-elle à envoyer ? La voie
+     * directe attend sa liaison, la voie du registre son langage :
+     * sans elles, rien ne se reprogramme (l'éditeur débranché n'y
+     * pompe plus).
+     *
+     * @return vrai quand l'envoi raté mérite un réessai
+     */
+    private boolean pendingDocumentSyncWanted() {
+        return session != null && (workspace == null || languageId != null);
     }
 
     /**
@@ -3306,6 +3327,11 @@ public final class LspEditor {
             gotoRows = List.of();
             gotoAsked = false;
             refreshDocumentViews();
+        } else if (pendingDocumentSyncWanted()) {
+            // LA SALVE PERDUE (le dessin de pushDocumentToServer : le
+            // flush d'une requête peut lui aussi tomber sur la liaison
+            // pas encore ouverte) : l'envoi raté se REPROGRAMME
+            scheduleDocumentSync();
         }
     }
 
