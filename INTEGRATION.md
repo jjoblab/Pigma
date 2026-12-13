@@ -15,7 +15,7 @@ la feuille de mesures.*
 ## 1. La dépendance (une seule)
 
 **La voie publiée** (JitPack construit le dépôt sur demande — le tag
-`v1.0.0` vit, aucune compilation locale) :
+`v1.10.0` vit, aucune compilation locale) :
 
 `settings.gradle.kts` :
 
@@ -35,7 +35,7 @@ dependencyResolutionManagement {
 dependencies {
     // TOUT y vit : le tampon, la coloration, l'annotateur et le
     // client LSP sont exposés en api par la bibliothèque
-    implementation("com.github.jjoblab.Pigma:editor:1.0.0")
+    implementation("com.github.jjoblab.Pigma:editor:1.10.0")
 }
 ```
 

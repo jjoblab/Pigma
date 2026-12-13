@@ -10,7 +10,7 @@
 ## Ce qui est déjà en place (le bac l'a fait)
 
 - **Le groupe et la version partagés** (`gradle.properties`) :
-  `pigmaGroup=io.github.jjoblab`, `pigmaVersion=1.1.0`. Les six
+  `pigmaGroup=io.github.jjoblab`, `pigmaVersion=1.10.0`. Les six
   artefacts : `pigma-core`, `pigma-syntax`, `pigma-analysis`,
   `pigma-lsp`, `pigma-ai`, `pigma-editor` (l'AAR). Les dépendances
   entre modules du POM portent le groupe — la résolution
@@ -84,15 +84,15 @@ signingPassword=<la phrase secrète de la clef>
 ### 4. La publication (à chaque version)
 
 1. Pose la version (`gradle.properties` : `pigmaVersion`) et
-   l'étiquette git (`v1.1.0` par exemple — JitPack la lit aussi).
+   l'étiquette git (`v1.10.0` par exemple — JitPack la lit aussi).
 2. `./gradlew clean publishAllPublicationsToStagingRepository`
    — l'arbre signé vit dans `build/staging/`.
 3. Ensembler-le et le charger au portail :
    ```bash
-   cd build/staging && zip -r ../pigma-1.1.0.zip . && cd ..
+   cd build/staging && zip -r ../pigma-1.10.0.zip . && cd ..
    ```
    puis <https://central.sonatype.com> → « Publish » →
-   « Manual Upload » → le `pigma-1.1.0.zip`. Le portail valide
+   « Manual Upload » → le `pigma-1.10.0.zip`. Le portail valide
    (les POM complets, les signatures, les javadoc/jar-sources —
    attention : Central EXIGE un `-javadoc.jar` ou `-sources.jar`
    par artefact ; les modules JVM en posent déjà des sources,
@@ -105,7 +105,7 @@ signingPassword=<la phrase secrète de la clef>
 Un hôte déclare :
 
 ```kotlin
-implementation("io.github.jjoblab:pigma-editor:1.1.0")
+implementation("io.github.jjoblab:pigma-editor:1.10.0")
 ```
 
 et le tampon, la coloration, les plis, la recherche, le LSP, l'IA
