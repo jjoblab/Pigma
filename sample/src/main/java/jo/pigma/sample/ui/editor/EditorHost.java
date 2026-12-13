@@ -1174,19 +1174,22 @@ public final class EditorHost {
         String xml = "<?xml version=\"1.0\"?>\n<configuration>\n  <seuil valeur=\"12\"/>\n</configuration>\n";
         duoEditor = new EditorView(activity);
         duoEditor.setLanguage(languages.languageOf("XML"), xml);
-        // la façade du second au registre (l'URI du document XML)
+        // la façade du second au registre (l'URI du document XML —
+        // le document s'attache au LANGAGE du premier : UN seul
+        // serveur les porte, la liaison partagée du multi-documents,
+        // la poignée de main n'y court qu'une fois — deux langages
+        // y feraient DEUX serveurs, le compte du harnais n'y
+        // tiendrait que par la chance du calendrier)
         try {
+            LspWorkspace.ServerDefinition demo = LspWorkspace.inProcess(
+                    "serveur de démo", () -> new DemoLanguageServer(null));
             duo = LspEditor.attach(duoEditor);
-            duo.attachToWorkspace(workspace,
-                    LspWorkspace.inProcess("serveur de démo",
-                            () -> new DemoLanguageServer(null)),
-                    "file:///duo.xml", "xml");
+            duo.attachToWorkspace(workspace, demo,
+                    "file:///duo.xml", "java");
             // la façade du premier au registre AUSSI (le document de
             // l'onglet courant — le MÊME serveur les porte, le
             // raccrochage n'y remonte pas la liaison)
-            lsp.attachToWorkspace(workspace,
-                    LspWorkspace.inProcess("serveur de démo",
-                            () -> new DemoLanguageServer(null)),
+            lsp.attachToWorkspace(workspace, demo,
                     DOC_URI, "java");
         } catch (java.io.IOException noPipe) {
             Toast.makeText(activity, "la liaison ne monte pas : " + noPipe.getMessage(),
