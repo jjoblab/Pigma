@@ -222,7 +222,7 @@ public final class ImeReporter {
      * La composition IME vit-elle au caret ? L'hôte la distingue du
      * texte fantôme sans creuser (la demande P3 du filet : « Ghost
      * text à travers la couture IME » — le fantôme se lit par
-     * {@link #ghostText()}).
+     * {@link CompletionEngine#ghostText()}).
      *
      * @return vrai pendant la composition du clavier
      */
