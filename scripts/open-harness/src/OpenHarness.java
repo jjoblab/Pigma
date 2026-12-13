@@ -3564,8 +3564,14 @@ public final class OpenHarness {
                 activity.editorHost().duo() == null);
         click("Duo");
         // le branchement : les deux façades montent, le registre vit
+        // (la poignée de main court aux threads réels — les
+        // vérifications L'ATTENDENT, elles ne courent pas contre
+        // elle : une machine chargée y retarde le serveur, le
+        // branchement n'y est pas encore quand la vérification
+        // passerait)
         for (int wait = 0; wait < 100
-                && activity.editorHost().duo() == null; wait++) {
+                && (activity.editorHost().duo() == null
+                    || !activity.editorHost().duo().isConnected()); wait++) {
             Thread.sleep(20L);
             View.harnessDrain(50L);
         }
