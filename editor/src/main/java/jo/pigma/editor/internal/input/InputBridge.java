@@ -33,6 +33,11 @@ public final class InputBridge implements EditorContract {
     }
 
     @Override
+    public int documentRevision() {
+        return host.documentRevision();
+    }
+
+    @Override
     public int composingStart() {
         return host.composingStart();
     }
@@ -297,6 +302,9 @@ public final class InputBridge implements EditorContract {
 
         /** Le décalage du curseur. */
         int caret();
+
+        /** La révision du tampon (elle bouge à chaque édition réelle). */
+        int documentRevision();
 
         /** Le début de la zone de composition (-1 : aucune). */
         int composingStart();

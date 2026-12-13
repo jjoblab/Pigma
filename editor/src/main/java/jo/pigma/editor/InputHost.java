@@ -22,6 +22,11 @@ final class InputHost implements InputBridge.Host {
     }
 
     @Override
+    public int documentRevision() {
+        return view.buffer.getRevision();
+    }
+
+    @Override
     public int composingStart() {
         return view.composingStart;
     }

@@ -57,17 +57,29 @@ public final class EditorInputConnection extends BaseInputConnection {
                 return playVerdict(verdict);
             }
         }
+        // LA FRAPPE CAPTÉE PAR UNE CARTE NE BOUGE PAS LE CURSEUR DU
+        // DOCUMENT : le texte tapé dans une carte à champ (recherche,
+        // renommage, instruction de l'assistant) ne touche jamais le
+        // tampon — la position du clavier ne doit pas suivre des
+        // caractères que le document n'a pas reçus (le terrain du
+        // harnais : le caret glissait de la longueur tapée à chaque
+        // frappe dans la carte de renommage, le vol partait alors
+        // d'un autre mot)
+        int revisionBefore = editor.documentRevision();
         editor.applyEdit(start, end, text);
-        // LA POSITION DU CLAVIER SE JOUE : le protocole y
-        // dit — positif : relative à la FIN du texte committé ; négatif ou
-        // nul : relative à son DÉBUT (l'éditeur l'ignorait : le caret
-        // tombait toujours en fin de texte)
-        positionCaret(start, text == null ? 0 : text.length(),
-                newCursorPosition);
+        if (editor.documentRevision() != revisionBefore) {
+            // LA POSITION DU CLAVIER SE JOUE : le protocole y
+            // dit — positif : relative à la FIN du texte committé ; négatif ou
+            // nul : relative à son DÉBUT (l'éditeur l'ignorait : le caret
+            // tombait toujours en fin de texte)
+            positionCaret(start, text == null ? 0 : text.length(),
+                    newCursorPosition);
+            // la complétion ne naît que d'une VRAIE saisie (T1) : le
+            // commit du clavier l'arme — le texte capturé par une carte
+            // n'est pas une saisie du document
+            editor.armTyping();
+        }
         editor.clearComposing();
-        // la complétion ne naît que d'une VRAIE saisie (T1) : le
-        // commit du clavier l'arme
-        editor.armTyping();
         return true;
     }
 

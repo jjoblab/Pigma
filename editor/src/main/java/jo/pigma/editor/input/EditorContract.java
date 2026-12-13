@@ -14,6 +14,9 @@ public interface EditorContract {
     /** La position du curseur (décalage UTF-16). */
     int caret();
 
+    /** La révision du tampon (elle bouge à CHAQUE édition réelle du document). */
+    int documentRevision();
+
     /** Le début de la zone de composition (-1 : pas de composition). */
     int composingStart();
 

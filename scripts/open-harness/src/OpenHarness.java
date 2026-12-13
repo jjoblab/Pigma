@@ -1728,35 +1728,52 @@ public final class OpenHarness {
         SignatureCard card = editor.completionEngine().signatureCard();
         // le curseur DANS les paramètres de la déclaration : la
         // signature s'y montre — T1 : la carte ne naît que d'une
-        // VRAIE saisie, le scénario en fait une (une virgule au
-        // curseur puis son retrait : le texte revient, la saisie
-        // arme, la signature vit dans l'appel)
+        // VRAIE saisie, le scénario en fait une (la virgule frappée
+        // au nom du paramètre : la saisie arme, la signature vit
+        // dans l'appel). Le caret vit APRÈS LE NOM du paramètre
+        // (« graine ») : dans le TYPE (« int ») comme derrière un
+        // identifiant, le préfixe y nourrirait la complétion — la
+        // carte de complétion vivante tient la ligne, la signature
+        // ne naîtrait jamais (le terrain du relevé : le scénario
+        // plaçait le caret dans le type et la carte ne vivait pas) ;
+        // la virgule DEMEURE pendant les vérifs (son retrait rendrait
+        // le préfixe « graine » et la complétion re-naîtrait à la
+        // trame suivante — l'Annuler finit de rendre le texte)
         int args = original.indexOf("int graine");
-        editor.caretTo(args + 3);
+        editor.caretTo(args + "int graine".length());
         connection.commitText(",", 1);
-        pressKey(KeyEvent.KEYCODE_DEL);
         frame();
         check("la carte vit dans les paramètres de l'appel", card.isShown());
         check("la signature porte le nom et les deux paramètres",
                 card.label().contains("total") && card.label().contains("graine")
                         && card.label().contains("taille"));
-        check("le premier paramètre est actif", card.activeParameter() == 0);
-        int caretLine = editor.getBuffer().lineOfOffset(args + 3);
+        // la virgule d'armement vit dans le texte : le paramètre
+        // après elle est le DEUXIÈME (la virgule compte pour la
+        // séparation du premier)
+        check("la virgule d'armement déplace le paramètre actif",
+                card.activeParameter() == 1);
+        // les vérifs intermédiaires (la pose, les virgules, la fermante)
+        // bougent le caret dans le texte original : les positions se
+        // recalcule au tampon courant (la virgule d'armement y vit)
+        int caretLine = editor.getBuffer().lineOfOffset(editor.caretOffset());
         check("la carte se pose au-dessus de la ligne du caret, dans les murs",
                 card.poseY() + card.height() <= lineTop(caretLine) + LINE_HEIGHT
                         && card.poseX() >= 0
                         && card.poseX() + card.width() <= editor.getWidth());
-        // la virgule déplace le paramètre actif
-        int comma = original.indexOf(", int taille");
+        // la virgule déplace le paramètre actif (la virgule
+        // d'armement vit encore : après « , int taille » le curseur
+        // vit au TROISIÈME paramètre)
+        int comma = editor.getBuffer().toString().indexOf(", int taille");
         editor.caretTo(comma + 1);
         frame();
-        check("la virgule déplace le paramètre actif", card.activeParameter() == 1);
-        // le curseur avant la fermante : le deuxième reste actif
-        int closeParen = original.indexOf("taille)");
+        check("la virgule déplace le paramètre actif", card.activeParameter() == 2);
+        // le curseur avant la fermante : le troisième reste actif
+        String current = editor.getBuffer().toString();
+        int closeParen = current.indexOf("taille)");
         editor.caretTo(closeParen + "taille".length());
         frame();
         check("le curseur avant la fermante garde le paramètre",
-                card.activeParameter() == 1);
+                card.activeParameter() == 2);
         // après la fermante : la carte se range
         editor.caretTo(closeParen + "taille".length() + 1);
         frame();
@@ -1777,10 +1794,13 @@ public final class OpenHarness {
         check("la fermante frappée range la carte", !card.isShown());
         check("l'appel frappé se lit dans le texte",
                 editor.getBuffer().toString().endsWith("total(5, 2)"));
+        // la virgule d'armement est UNE unité d'annulation de plus :
+        // la quatrième Annuler rend le texte d'origine entier
         click("Annuler");
         click("Annuler");
         click("Annuler");
-        check("la triple annulation rend le texte",
+        click("Annuler");
+        check("la quadruple annulation rend le texte",
                 editor.getBuffer().toString().equals(original));
         detail("signature : " + card.label());
     }
@@ -2627,7 +2647,12 @@ public final class OpenHarness {
                 facade != null && !facade.isConnected());
         click("LSP");
         check("les diagnostics du serveur arrivent", awaitText("LSP :", 8000L));
-        editor.caretTo(editor.getBuffer().length());
+        // la parenthèse NON APPARIÉE se frappe : le caret juste après
+        // « total( » (le caractère suivant « i » refuse l'appariement
+        // intelligent — au BOUT du texte au contraire l'édition
+        // intelligente poserait le couple « () », le document
+        // demeurerait équilibré et le serveur ne dirait rien)
+        editor.caretTo(editor.getBuffer().toString().indexOf("total(") + "total(".length());
         frame();
         connection.commitText("(", 1);
         View.harnessDrain(2000L);
@@ -2671,8 +2696,18 @@ public final class OpenHarness {
         check("la fonction revenue remonte le cache",
                 editor.completionEngine().suggestions().contains("graine"));
         // la carte de complétion se range (le curseur hors mot) : le
-        // survol s'y éprouve propre
+        // survol s'y éprouve propre — le tap n'arme pas non plus la
+        // complétion (la carte au caret couvrirait la barre et le
+        // doigt du « i » tomberait dessus : le survol éprouve le
+        // survol, pas le conflit des cartes)
+        editor.completionEngine().setTapCompletionEnabled(false);
         editor.caretTo(editor.getBuffer().getLineEnd(0));
+        frame();
+        // la pompe des différés vide la carte de complétion vivante
+        // (sa mise à jour vit d'un POST du mouvement du curseur — la
+        // carte « gr » d'avant couvrait la barre et mangeait le doigt
+        // du « i » : le survol éprouve le survol)
+        View.harnessDrain(500L);
         frame();
         // le survol coupé : la réponse locale tient la place (le
         // serveur n'est plus questionné — sa formulation y disparaît)
@@ -2734,7 +2769,10 @@ public final class OpenHarness {
         check("le débranchement rend le bouton",
                 findButton(activity.harnessRootView(), "LSP") != null
                         && textOf("LSP :") == null && !facade.isConnected());
-        // le document revient (l'éprouve suivante part propre)
+        // le document revient (l'éprouve suivante part propre) — et le
+        // tap re-arme la complétion (le réglage du survol était pour
+        // CE scénario seul)
+        editor.completionEngine().setTapCompletionEnabled(true);
         openLanguage("Java", 10_000L);
     }
 
@@ -2778,7 +2816,11 @@ public final class OpenHarness {
         // le surlignage des occurrences suit le curseur : le doigt
         // pose le caret sur « MAX » (sa déclaration, la première
         // dessinée), la demande amortie part, les deux occurrences
-        // du mot se teintent (la déclaration et l'usage)
+        // du mot se teintent (la déclaration et l'usage) — une trame
+        // d'abord : le jeton y vit dessiné (la lecture du contact
+        // s'y fait, sinon le spot par défaut tomberait dans la
+        // gouttière)
+        frame();
         float[] spot = spotOfToken("MAX");
         tap(spot[0], spot[1]);
         frame();
