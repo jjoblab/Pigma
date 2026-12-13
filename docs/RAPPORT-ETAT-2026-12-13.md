@@ -256,8 +256,17 @@ non corrigés ici, hors périmètre du jour) : `INTEGRATION.md` cite
    dépendance JitPack suivaient) et `docs/PUBLICATION.md` dit
    `1.10.0` (le groupe et la version partagés, l'étiquette, le
    zip de chargement, la dépendance de vérification).
-4. **Le harnais d'ouverture REJOUÉ** (cache lsp4j peuplé) : 51
-   scénarios exécutés, **42/52 verts** sur trois passages — le
+4. **Le harnais d'ouverture REJOUÉ puis REPARÉ** (cache lsp4j
+   peuplé) : 42/52 d'abord ; le chantier du jour (commit `9847cce`)
+   en ramène TROIS (30 signature, 37 façade, 38 protocole) :
+   **49/52 — le meilleur état jamais documenté** (l'historique des
+   commits plafonnait à 43). Le vrai bug produit corrigé au passage
+   : la frappe captée par une carte à champ (recherche, renommage,
+   IA) faisait glisser le curseur du document de la longueur tapée
+   (le vol du renommage partait du mot suivant) — commitText ne
+   bouge plus le caret et n'arme plus la complétion que si le
+   tampon a réellement reçu le texte (la révision du tampon le
+   dit, `documentRevision()` au contrat du clavier) — le
    rapport initial de ce jour le disait « non rejoué » : le voici
    rejoué et compté. Les états documentés des commits récents
    disaient 42-43/52 (« l'oscillation connue des courses de
