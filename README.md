@@ -138,13 +138,17 @@ Le harnais JVM (`scripts/open-harness/`) éprouve l'application de
 démonstration sans appareil : il compile le dépôt contre des stubs
 Android minimaux (horloge virtuelle pour les différés, canevas qui
 enregistre les dessins au lieu de peindre) et déroule les scénarios —
-**51 scénarios, 502 vérifications** au source : ouverture,
+**52 scénarios, 502 vérifications** au source (50 `isolated()`
+plus les deux « Entrée + Suppr » de chaque langage) : ouverture,
 remplissage du fond, langages, thème, frappe et clavier par
 événements, sélection et poignées, appui long, recherche et
 remplacement, fichier hors normes, plis, fusion sémantique, serveur
 de langage, popups de seconde génération, pincement, minimap,
 registre partagé, cycle de connexion, état sauvegardé, copie des
-mesures :
+mesures — les trois passages du jour de la correction du clavier
+(commit `9847cce`) y rendent **49-50/52 verts** (le meilleur état
+documenté ; les échecs restants : l'ANR du tout remplacer, la
+pastille ANNULER de la minimap, l'oscillation du second éditeur) :
 
     bash scripts/open-harness/run.sh
 

@@ -34,7 +34,7 @@ chantier) tient le journal complet.
 | Lignes Java | 124 231 |
 | La vue `EditorView` | 1 973 lignes (16 satellites de paquet autour) |
 | Annotations `@Test` | 565 au total (48 + 88 + 9 + 11 + 223 + 48 + 138) |
-| Harnais d'ouverture (stubs) | 51 scénarios, 502 vérifications |
+| Harnais d'ouverture (stubs) | 52 scénarios, 502 vérifications |
 | Harnais Robolectric (`:sample`) | 26 scénarios, 175/177 vérifications |
 | APK de démonstration | 9,4 Mo (dont 6,2 Mo : le serveur natif EmmyLua arm64) |
 | CI GitHub | présente mais suspendue (`workflow_dispatch` seul) |
@@ -74,8 +74,8 @@ Le harnais d'ouverture à stubs (`scripts/open-harness/`) n'a pas pu
 finir dans ce bac : sa tâche Gradle exige le jar `lsp4j` du cache
 Gradle ; le message du script le dit lui-même (« lancer `./gradlew
 check` une fois pour peupler le cache ») et le jar manquait au moment
-du premier passage. Les 51 scénarios du harnais sont dénombrés dans
-son source (méthode `begin(`), ses 502 vérifications aussi (méthode
+du premier passage. Les 52 scénarios du harnais sont dénombrés dans
+son source (50 `isolated()` et les deux « Entrée + Suppr »), ses 502 vérifications aussi (méthode
 `check(`) — c'est un dénombrement du code, pas une exécution du jour.
 
 ## 3. Les modules, l'état réel
@@ -223,10 +223,10 @@ L'inventaire des affirmations fausses ou périmées, module par module
 | --- | --- | --- | --- |
 | racine | « Six palettes (clair, sombre, solaire, forêt, océan, **café**) » | les palettes sont `LIGHT, DARK, SOLAR, FOREST, OCEAN, COFFEE` — le « café » est la traduction du nom de code `COFFEE` | garder les six, nommer `COFFEE` |
 | racine | le tableau des langages n'existe pas (les langages cités : aucun compte) | **24 langages** (9 générés + 15 génériques) | le dire |
-| racine | « 36 scénarios » de harnais (§ Harnais) | **51 scénarios** (`begin(`), 502 vérifications (`check(`) | le dire |
+| racine | « 36 scénarios » de harnais (§ Harnais) | **52 scénarios** (50 `isolated()` + 2 stress), 502 vérifications (`check(`) | le dire |
 | racine | « 115 essais Robolectric » | 39 fichiers IT + 1 test, 135 tests exécutés | le dire |
 | racine | « la version 1.0.0 » n'est pas citée (rien) — mais les tags montent à `v1.10.0` | version 1.10.0 | le dire dans le README racine |
-| `editor/` | « 36 scénarios : … RenderCacheTest couvre le cache » | 51 scénarios ; le harnais du *sample* Robolectric compte 26 ; les tests JVM de `:editor` sont 223 sur 39 fichiers | dire les vrais nombres |
+| `editor/` | « 36 scénarios : … RenderCacheTest couvre le cache » | 52 scénarios ; le harnais du *sample* Robolectric compte 26 ; les tests JVM de `:editor` sont 223 sur 39 fichiers | dire les vrais nombres |
 | `editor/` | le tableau des paquets ne cite pas les satellites de paquet ni `internal/` | 16 satellites publics + 12 hôtes + `internal/*` | le dire |
 | `syntax/` | « la famille : Java, XML, JSON, Kotlin, Lua générés, SQL par la famille générique » | 9 lexeurs générés (Python, JavaScript, HTML, CSS en plus) + 15 langages génériques | le dire |
 | `syntax/` | « 26 tests » | 88 tests verts | le dire |
