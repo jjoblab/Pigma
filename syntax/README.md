@@ -12,8 +12,9 @@ le reste par tranches sans jamais toucher la trame.
 | `SyntaxDocument` | le moteur L1 : jetons d'une ligne, relexage des lignes remuées, la fenêtre paresseuse d'abord |
 | `StructureDocument` | le moteur L2 : profondeurs d'imbrication, plis, signes mésappariés (sans jamais rompre) |
 | `LanguageSyntax` | l'interface d'un langage (lexeur, préfixe de commentaire, bornes de mots) |
-| `Languages` | la famille : Java, XML, JSON, Kotlin, Lua générés, SQL par la famille générique |
-| `SyntaxTheme` | les couleurs par nature de jeton (clair, sombre — basculer ne retokenise rien) |
+| `Languages` | **24 langages** : neuf lexeurs générés (Java, XML, JSON, Kotlin, Lua, Python, JavaScript, HTML, CSS) et quinze par la famille générique (SQL, texte brut, TypeScript, C, C++, C#, Go, Rust, Swift, PHP, Ruby, Shell, YAML, TOML, INI) — `byFileName` devine depuis le nom, l'inconnu retombe sur la famille neutre |
+| `GenericLexer` | la famille générique : un profil par langage (commentaires, chaînes, mots-clés) interprété à la demande |
+| `SyntaxTheme` | les couleurs par portée nommée (une palette partielle ne casse jamais le rendu — basculer ne retokenise rien) |
 | `BackgroundFill` | la pompe de remplissage du fond (par tranches, postées) |
 
 Les lexeurs générés vivent dans `src/main/java/.../lexers/generated/`
@@ -48,8 +49,11 @@ int depth = structure.structureOf(3).depthOut();
 
 ## Les tests
 
-`src/test/java` — 26 tests (le lexage des langages, le redémarrage
-des états de lexeurs, la fenêtre paresseuse, le remplissage du fond,
-le hors normes, la structure). `scripts/run-syntax-tests.sh` ou
-`./gradlew :syntax:test`. Les mesures de performance se consignent
-dans `docs/perf.md`.
+`src/test/java` — **88 tests verts** sur 15 fichiers (le lexage des
+24 langages, les jetons dorés et le redémarrage des états de lexeurs,
+la fenêtre paresseuse, le remplissage du fond, le hors normes et ses
+plafonds, la structure L2, les frontières CRLF, le fuzz incrémental).
+`scripts/run-syntax-tests.sh` ou `./gradlew :syntax:test`. Les
+reproducteurs à la main vivent dans `fuzz/` (le désaccord incrémental,
+le plantage CRLF). Les mesures de performance se consignent dans
+`docs/perf.md`.

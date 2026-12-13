@@ -42,7 +42,13 @@ List<SymbolIndex.Candidate> found = symbols.queryDetailed("gr", 8);
 
 ## Les tests
 
-`src/test/java` — les déclarations du Java (l'index et les
-diagnostics), la pureté. `./gradlew :analysis:test`. Le harnais
-d'ouverture éprouve la fusion de couleur à l'écran
-(`scripts/open-harness/`).
+`src/test/java` — **9 tests verts** sur 3 fichiers : les déclarations
+du Java (l'index et les diagnostics — y compris les bâtisseurs par
+tranches et l'équivalence avec la construction d'un coup), la pureté.
+`./gradlew :analysis:test`. Le harnais d'ouverture éprouve la fusion
+de couleur à l'écran (`scripts/open-harness/`).
+
+C'est le plus petit module du dépôt (6 classes, ~750 lignes) —
+l'annotateur ne porte que la passe L3 de Java : les autres langages
+vivent de L1/L2 seuls, le serveur de langage prime toujours quand il
+est branché.

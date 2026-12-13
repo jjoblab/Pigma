@@ -27,8 +27,10 @@ journal ; les méthodes y courent sur le fil de lecture de lsp4j.
 
 | Classe | Rôle |
 | --- | --- |
-| `LspSession` | la liaison : initialisation (négociation des capacités), didOpen/didChange (l'ombre du texte porte le delta), requêtes, arrêt |
+| `LspSession` | la liaison : initialisation (négociation des capacités), didOpen/didChange (l'ombre du texte porte le delta), requêtes, arrêt — ET le câblage du client riche (`wireClient`, chantier « l'histoire des clients » : le serveur reçoit les clients TELS QU'ILS SONT, le proxy dynamique fait voyager le protocole, le serveur de forge y vit sans modification) |
+| `LspWorkspace` | le registre des serveurs d'un espace de travail : un serveur PAR LANGAGE, monté par le premier éditeur attaché (la poignée de main n'y court qu'une fois), les suivants s'y raccrochent, les avis reviennent dispatchés par URI, le dernier détaché ferme le serveur |
 | `LspCapabilities` | ce que le serveur a déclaré savoir — la façade n'y offre que le déclaré (demander une fonction non déclarée offense le protocole) |
+| `LspProgress` | la progression en direct (`$/progress` traverse : la capacité `window.workDoneProgress`, la progression se poste) |
 | `LspDiagnostic` | un diagnostic du serveur (plage, sévérité, message) |
 | `LspPosition` / `LspRange` | les positions du protocole (ligne, colonne UTF-16) |
 | `LspLocation` | une place pointée (l'aller-à la définition, les références) |
@@ -79,10 +81,12 @@ l'hôte n'y touche pas.
 
 ## Les tests
 
-`src/test/java` — 22 tests (la liaison par tubes et par processus,
-les deltas incrémentaux, les requêtes, la négociation des capacités,
-l'aller-à, les références, les corrections, le renommage, le
-surlignage, le formatage, les symboles du document, les plis, les
-indices, les jetons sémantiques à la légende, l'arrêt ; le serveur
-EmmyLua réel s'y éprouve par processus). `scripts/run-lsp-tests.sh`
-ou `./gradlew :lsp:test`.
+`src/test/java` — **48 tests verts** sur 10 fichiers (la liaison par
+tubes et par processus, les deltas incrémentaux, les requêtes, la
+négociation des capacités, l'aller-à, les références, les corrections,
+le renommage, le surlignage, le formatage, les symboles du document,
+les plis, les indices, les jetons sémantiques à la légende, le câblage
+du client, le registre de l'espace de travail, l'arrêt ; le serveur
+EmmyLua réel s'y éprouve par processus — un test s'y saute quand
+l'environnement ne porte pas le binaire, le compte ci-dessus le tient
+sans lui). `scripts/run-lsp-tests.sh` ou `./gradlew :lsp:test`.

@@ -2,10 +2,10 @@
 
 La vue d'édition et tout ce qu'un hôte touche : l'éditeur Android
 embarquable, les popups, la gouttière, la façade du serveur de
-langage, le style des popups, le pincement du zoom. **L'application
-hôte ne déclare que ce module** — il expose le cœur (`:core`), le
-moteur (`:syntax`), l'annotateur (`:analysis`) et le client LSP
-(`:lsp`) en `api`.
+langage, l'assistant IA de l'hôte, le style des popups, le pincement
+du zoom. **L'application hôte ne déclare que ce module** — il expose
+le cœur (`:core`), le moteur (`:syntax`), l'annotateur (`:analysis`),
+le contrat IA (`:ai`) et le client LSP (`:lsp`) en `api`.
 
 ## L'intégration minimale (la leçon de l'éditeur de référence)
 
@@ -68,17 +68,20 @@ démonstration, pas de l'intégration.
 
 | Paquet | Rôle |
 | --- | --- |
-| `EditorView` | la vue : rendu, gestes, clavier, curseur — le pilier |
-| `EditorThemes` | les thèmes (clair, sombre) et leurs fonds |
+| `EditorView` | la vue : rendu, gestes, clavier, curseur — le pilier (1 973 lignes, les seize satellites de paquet autour : ServerMenus, CompletionEngine, AnalysisBridge, TouchRouter, TouchActions, ImeReporter, TextGauge, SearchFlows, ChangeBars, WrapSurgery, ControllerWiring, CardsDrawer, ChromeDrawer, DocumentReturn, les hôtes) |
+| `EditorThemes` | les six thèmes (`LIGHT`, `DARK`, `SOLAR`, `FOREST`, `OCEAN`, `COFFEE`) et leurs fonds |
 | `popups/` | les vingt-neuf cartes dessinées dans la vue, le `PopupHost` (l'exclusion mutuelle, la fermeture de contexte — un seul état « popup active ») : recherche/remplacement, aller-à (ligne, symbole, fichier), complétion (candidats entiers, panneau de documentation), signature (surcharges), info/survol Markdown défilant, sélection, débordement, historique, diagnostic (correctifs), actions rapides, renommage (aperçu), usages, choix de cibles, problèmes, presse-papiers, structure (filtre), import, définition en aperçu, récents, entourer, extraits, sélecteur de couleur — `CardBase`/`ListCard` portent la pose, le style, le défilement à la traîne, le flot |
 | `popups/PopupStyle` | le style PORTÉ PAR L'HÔTE : fond translucide, encres, corps des textes, hauteur des rangées, bornes de largeur, rayon des coins |
-| `gutter/` | la gouttière : numéros, marqueurs de diagnostic, l'ampoule des intentions |
-| `lsp/LspEditor` | la façade du serveur de langage (l'étude de l'éditeur de référence — voir le README de `:lsp`) : le protocole de navigation, d'édition et de document (symboles, indices, plis du serveur, jetons sémantiques) |
+| `gutter/` | la gouttière : numéros, marqueurs de diagnostic, l'ampoule des intentions, les barres de changement |
+| `lsp/LspEditor` | la façade du serveur de langage (l'étude de l'éditeur de référence — voir le README de `:lsp`) : le protocole de navigation, d'édition et de document (symboles, indices, plis du serveur, jetons sémantiques), le registre des serveurs, le passage d'onglet sans perte |
 | `ai/AiAssistant` | la façade de l'IA DE L'HÔTE (voir le README de `:ai`) : les entrées à l'ampoule et à l'étage des correctifs, le vol ANNULABLE (la carte d'attente et son bouton), les réponses vérifiées (le texte qui se lit balisé, le remplacement et l'insertion par une unité d'annulation — un texte qui a bougé ne se pose pas) |
-| `input/` | le contrat d'entrée et la connexion IME (la frappe route vers le tampon) |
-| `folding/` | le modèle des plis et ses bornes (celles du lexer, celles du serveur de langage composées) |
+| `input/` | le contrat d'entrée et la connexion IME (la frappe route vers le tampon, la composition vaut une unité d'annulation, l'emoji se supprime entier) |
+| `folding/` | le modèle des plis et ses bornes (celles du lexer, celles du serveur de langage composées), les en-têtes épinglés au défilement |
 | `selection/` | l'état et le rendu de la sélection (poignées comprises) |
 | `render/` | le cache des plans de rendu (partage par contenu, validité par identité) |
+| `accessibility/` | le nœud éditable : la fenêtre de texte bornée, les actions, les événements |
+| `changes/` | les barres de changement (l'histoire locale d'un document, la restauration de plage) |
+| `internal/` | les contrôleurs et le rendu, hors API : la géométrie (`layout`), le dessin (`render`), le défilement (`scroll`), le toucher (`touch`), la recherche (`search`), le changement de document (`doc`), l'odomètre des trames (`diag`), les popups bas niveau (`popups`) — chacun testé en JVM seul |
 
 ## Le pincement (le zoom au deux doigts)
 
@@ -108,9 +111,14 @@ façade ne se paie pas).
 
 ## Les tests
 
-Le harnais d'ouverture (`scripts/open-harness/`) éprouve la vue à
-l'écran — 36 scénarios : l'ouverture, la frappe au clavier, les
-gestes (poignées, loupe, traîné-déposé, pincement), les popups de
-seconde génération, la gouttière, la façade LspEditor et le serveur
-de langage. `RenderCacheTest` couvre le cache de rendu.
-`./gradlew :editor:test`.
+**223 tests JVM** sur 39 fichiers de test (`./gradlew
+:editor:testDebugUnitTest`) : les contrôleurs internes (la géométrie,
+le dessin, le défilement, le toucher, la recherche, le changement de
+document, l'odomètre), le moteur de complétion, le texte fantôme,
+les popups (le gestionnaire, les cartes, le style, les chaînes
+localisées, les nœuds virtuels), les plis et la coupe, les barres de
+changement, la gouttière et la minimap, l'historique local, le cache
+de rendu (`RenderCacheTest`), la connexion d'entrée. Le harnais
+d'ouverture (`scripts/open-harness/`) ajoute 51 scénarios à stubs sur
+l'application entière, et les 39 IT Robolectric du sample couvrent le
+rendu aux pixels — voir le README de `:sample`.

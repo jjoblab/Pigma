@@ -23,7 +23,10 @@ l'hôte choisit où partent les données et qui les paie.
   aperçu, une unité d'annulation), l'insertion à une position.
 
 La pureté y vit d'un test ArchUnit (aucune dépendance à Android),
-le contrat d'un test JVM (immuable, nuls vidés, bornes vérifiées).
+le contrat d'un test JVM (immuable, nuls vidés, bornes vérifiées) —
+**11 tests verts** sur 3 fichiers (`./gradlew :ai:test`) : le
+contrat, le bâtisseur de contexte (les bornes en caractères, le
+filtre de l'hôte), la pureté.
 
 La FAÇADE côté vue vit au module `:editor`
 (`jo.pigma.editor.ai.AiAssistant`) : elle branche le moteur de

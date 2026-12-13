@@ -46,23 +46,23 @@ public class FrameOdometerTest {
         odometer.beginFrame();
         odometer.addEngineNanos(1_000_000L);
         odometer.endFrame(5_000_000L);
-        assertEquals(5_000_000L, odometer.odometer().lastFrameNanos());
-        assertEquals(1_000_000L, odometer.odometer().lastFrameEngineNanos());
-        assertEquals(5_000_000L, odometer.odometer().worstFrameNanos());
-        assertEquals(1_000_000L, odometer.odometer().worstFrameEngineNanos());
-        assertEquals(1L, odometer.odometer().frameCount());
+        assertEquals(5_000_000L, odometer.lastFrameNanos());
+        assertEquals(1_000_000L, odometer.lastFrameEngineNanos());
+        assertEquals(5_000_000L, odometer.worstFrameNanos());
+        assertEquals(1_000_000L, odometer.worstFrameEngineNanos());
+        assertEquals(1L, odometer.frameCount());
 
         // la trame suivante ouvre à part moteur nulle : la lecture de
         // la dernière ne ment pas sur la trame qui la porte
         odometer.beginFrame();
-        assertEquals(0L, odometer.odometer().lastFrameEngineNanos());
+        assertEquals(0L, odometer.lastFrameEngineNanos());
         odometer.endFrame(2_000_000L);
         // la pire ne descend pas : la pointe reste la pire, la
         // dernière la remplace
-        assertEquals(5_000_000L, odometer.odometer().worstFrameNanos());
-        assertEquals(1_000_000L, odometer.odometer().worstFrameEngineNanos());
-        assertEquals(2_000_000L, odometer.odometer().lastFrameNanos());
-        assertEquals(2L, odometer.odometer().frameCount());
+        assertEquals(5_000_000L, odometer.worstFrameNanos());
+        assertEquals(1_000_000L, odometer.worstFrameEngineNanos());
+        assertEquals(2_000_000L, odometer.lastFrameNanos());
+        assertEquals(2L, odometer.frameCount());
     }
 
     /**
@@ -75,13 +75,13 @@ public class FrameOdometerTest {
         odometer.beginFrame();
         odometer.endFrame(9_000_000L);
         odometer.resetWorstFrame();
-        assertEquals(0L, odometer.odometer().worstFrameNanos());
-        assertEquals(0L, odometer.odometer().worstFrameEngineNanos());
-        assertEquals(0L, odometer.odometer().worstFrameMemoryDelta());
-        assertEquals(1L, odometer.odometer().frameCount());
+        assertEquals(0L, odometer.worstFrameNanos());
+        assertEquals(0L, odometer.worstFrameEngineNanos());
+        assertEquals(0L, odometer.worstFrameMemoryDelta());
+        assertEquals(1L, odometer.frameCount());
         odometer.beginFrame();
         odometer.endFrame(4_000_000L);
-        assertEquals(4_000_000L, odometer.odometer().worstFrameNanos());
+        assertEquals(4_000_000L, odometer.worstFrameNanos());
     }
 
     /**
@@ -93,17 +93,17 @@ public class FrameOdometerTest {
     public void theWorstMemoryStaysUnreadOutsidePeaks() {
         FrameOdometer odometer = new FrameOdometer(8);
         // aucune trame : aucun relevé
-        assertEquals(0L, odometer.odometer().worstFrameMemoryDelta());
+        assertEquals(0L, odometer.worstFrameMemoryDelta());
         // la première trame bat la pire nulle : le relevé naît
         odometer.beginFrame();
         odometer.endFrame(5_000_000L);
         // la trame suivante ne bat pas la pire : le relevé demeure
         odometer.beginFrame();
         odometer.endFrame(1_000_000L);
-        assertEquals(0L, odometer.odometer().lastFrameEngineNanos());
+        assertEquals(0L, odometer.lastFrameEngineNanos());
         // et la remise à zéro l'efface
         odometer.resetWorstFrame();
-        assertEquals(0L, odometer.odometer().worstFrameMemoryDelta());
+        assertEquals(0L, odometer.worstFrameMemoryDelta());
     }
 
     /**
@@ -118,22 +118,22 @@ public class FrameOdometerTest {
         LinePlan first = odometer.frame(0, stamp, "", content, baker);
         // la cuisson première
         assertEquals(1, baked);
-        assertEquals(1L, odometer.odometer().renderCacheBakes());
+        assertEquals(1L, odometer.renderCacheBakes());
         // le chemin rapide : même entrée, même plan, aucune lecture
         assertSame(first, odometer.frame(0, stamp, "", content, baker));
-        assertEquals(1L, odometer.odometer().renderCacheSlotHits());
+        assertEquals(1L, odometer.renderCacheSlotHits());
         // la reprise par contenu : une autre entrée, le même texte
         LinePlan reused = odometer.frame(1, new Object(), "", content, baker);
         assertSame(first, reused);
-        assertEquals(1L, odometer.odometer().renderCacheKeyHits());
+        assertEquals(1L, odometer.renderCacheKeyHits());
         // l'invalidation : les plans recuisent à la demande, les
         // compteurs demeurent (le relevé est cumulatif)
         odometer.invalidatePlans();
         LinePlan recooked = odometer.frame(0, stamp, "", content, baker);
         assertNotSame(first, recooked);
         assertEquals(2, baked);
-        assertEquals(2L, odometer.odometer().renderCacheBakes());
-        assertEquals(1L, odometer.odometer().renderCacheKeyHits());
-        assertEquals(1L, odometer.odometer().renderCacheSlotHits());
+        assertEquals(2L, odometer.renderCacheBakes());
+        assertEquals(1L, odometer.renderCacheKeyHits());
+        assertEquals(1L, odometer.renderCacheSlotHits());
     }
 }
