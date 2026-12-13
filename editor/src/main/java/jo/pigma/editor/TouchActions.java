@@ -570,6 +570,9 @@ public final class TouchActions {
         String moved = view.buffer.getText(start, end);
         if (drop < start || drop > end) {
             view.pendingEditLabel = "déplacement";
+            // LA PORTE D'ÉDITION GROUPÉE (le dessin du tout
+            // remplacer) : la géométrie ne meurt qu'une fois
+            view.beginBatchedEdit();
             try (TextTransaction transaction = view.undoStack.newTransaction()) {
                 transaction.replace(start, end, "");
                 // un dépôt après la sélection : la suppression a
@@ -578,6 +581,8 @@ public final class TouchActions {
                     drop -= moved.length();
                 }
                 transaction.replace(drop, drop, moved);
+            } finally {
+                view.endBatchedEdit();
             }
             view.caretViewport.caretTo(Math.min(drop + moved.length(), view.buffer.length()));
             view.caretViewport.ensureCaretVisible();

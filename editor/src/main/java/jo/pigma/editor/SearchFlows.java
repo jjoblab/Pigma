@@ -148,6 +148,11 @@ public final class SearchFlows {
         // boucle doit tenir ses positions, pas celles du champ
         int count = matches.length;
         int firstStart = matches[0];
+        // LA PORTE D'ÉDITION GROUPÉE : dix mille remplacements ne
+        // rebâTENT la géométrie qu'UNE fois (le relevé : le préfixe
+        // des rangées se rebâtissait à CHAQUE remplacement — le tout
+        // remplacer tenait 756 ms, l'ANR naissait)
+        view.beginBatchedEdit();
         try (TextTransaction transaction = view.undoStack.newTransaction()) {
             for (int m = count - 1; m >= 0; m--) {
                 int start = matches[m];
@@ -157,6 +162,8 @@ public final class SearchFlows {
                 }
                 transaction.replace(start, end, replacement);
             }
+        } finally {
+            view.endBatchedEdit();
         }
         view.selection.setAnchor(-1);
         view.selection.setCaret(Math.min(firstStart + replacement.length(), view.buffer.length()));
@@ -170,6 +177,7 @@ public final class SearchFlows {
             return false;
         }
         boolean applied = false;
+        view.beginBatchedEdit();
         try (TextTransaction transaction = view.undoStack.newTransaction()) {
             for (int edit = edits.size() - 1; edit >= 0; edit--) {
                 jo.pigma.lsp.LspTextEdit change = edits.get(edit);
@@ -187,6 +195,8 @@ public final class SearchFlows {
                     applied = true;
                 }
             }
+        } finally {
+            view.endBatchedEdit();
         }
         if (applied) {
             view.selection.setAnchor(-1);

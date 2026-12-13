@@ -80,6 +80,16 @@ final class EditHost implements EditCommands.Host {
     }
 
     @Override
+    public void beginBatchedEdit() {
+        view.beginBatchedEdit();
+    }
+
+    @Override
+    public void endBatchedEdit() {
+        view.endBatchedEdit();
+    }
+
+    @Override
     public CharSequence clipboardText() {
         return view.serverMenus().clipboardText();
     }

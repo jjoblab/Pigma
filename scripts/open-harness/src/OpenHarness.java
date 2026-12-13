@@ -1318,10 +1318,13 @@ public final class OpenHarness {
         // rétablir à DROITE — la demande d'origine : les deux boutons
         // EN HAUT de la région, comme la barre d'outils de la
         // référence au-dessus de sa carte) : la pastille ANNULER vit
-        // à la moitié gauche de la barre (la bande fait 42 dp, la
-        // barre 40 dp de haut, le bouton s'y centre)
-        float bandLeft = editor.getWidth() - 42.0f * DENSITY;
-        tap(bandLeft + 10.5f * DENSITY, 20.0f * DENSITY);
+        // à la moitié gauche de la barre — la bande fait 28 dp, la
+        // barre 56 dp de haut (la relève du clavier a posé la
+        // géométrie de la référence ; l'ancienne écriture tapait la
+        // bande de 42 dp d'avant — le tap tombait hors bande, sur le
+        // texte)
+        float bandLeft = editor.getWidth() - 28.0f * DENSITY;
+        tap(bandLeft + 7.0f * DENSITY, 28.0f * DENSITY);
         frame();
         check("la pastille ANNULER de la minimap défait l'édition",
                 editor.getBuffer().toString().equals(original));

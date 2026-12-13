@@ -56,6 +56,9 @@ public final class EditCommands {
         }
         to = Math.min(to, lineCount - 1);
         host.setPendingEditLabel("commentaire");
+        // LA PORTE D'ÉDITION GROUPÉE : commenter des lignes n'y rebâtit
+        // la géométrie qu'UNE fois (le dessin du tout remplacer)
+        host.beginBatchedEdit();
         try (TextTransaction transaction = host.undoStack().newTransaction()) {
             for (int line = from; line <= to; line++) {
                 int lineStart = host.buffer().getLineStart(line);
@@ -84,6 +87,8 @@ public final class EditCommands {
                     }
                 }
             }
+        } finally {
+            host.endBatchedEdit();
         }
         host.invalidate();
     }
@@ -580,6 +585,16 @@ public final class EditCommands {
 
         /** Pose l'étiquette de l'édition qui vient. */
         void setPendingEditLabel(String label);
+
+        /**
+         * Ouvre la porte d'édition groupée : un geste
+         * multi-éditions y diffère le train final (la géométrie, la
+         * révélation du curseur) à sa fermeture.
+         */
+        void beginBatchedEdit();
+
+        /** Ferme la porte : le train final différé se joue une fois. */
+        void endBatchedEdit();
 
         /** Le texte du presse-papiers (null : rien à coller). */
         CharSequence clipboardText();

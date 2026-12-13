@@ -578,6 +578,48 @@ public final class EditorView extends View {
 
     String pendingEditLabel;
 
+    /**
+     * LA PORTE D'ÉDITION GROUPÉE : un geste multi-éditions (le tout
+     * remplacer, le commentaire par lignes, les correctifs du serveur)
+     * l'ouvre autour de sa transaction — l'écouteur du modèle y
+     * sépare les décalages PAR ÉDITION (la sélection, la composition,
+     * les plis, le wrap — le texte bouge à chaque édition) du train
+     * qui ne regarde que l'état FINAL du geste (la géométrie morte,
+     * le curseur révélé, le re-filtrage posté, le redessin) : ce
+     * train y demeure différé jusqu'à la fermeture — la géométrie ne
+     * se rebâtit plus 10 000 fois (le relevé : le tout remplacer
+     * tenait 756 ms, l'ANR naissait).
+     */
+    boolean batchedEdit;
+
+    /** Le meneur d'un geste multi-éditions ouvre la porte : le train final se diffère jusqu'à {@link #endBatchedEdit()}. */
+    void beginBatchedEdit() {
+        batchedEdit = true;
+    }
+
+    /**
+     * Ferme la porte : le train final différé se joue UNE fois — la
+     * géométrie y meurt (une lecture la rebâtit au geste suivant),
+     * le curseur se révèle, le re-filtrage se poste, le redessin se
+     * demande.
+     */
+    void endBatchedEdit() {
+        if (!batchedEdit) {
+            return;
+        }
+        batchedEdit = false;
+        layout.invalidateGeometry();
+        caretViewport.clampCaret();
+        caretViewport.ensureCaretVisible();
+        if (search != null) { search.forget(); }
+        serverMenus.dismissInfoPopup();
+        dismissDiagnosticBadge();
+        changeBars.scheduleChangeRecompute();
+        if (revertCard.isShown()) { revertCard.close(); }
+        post(() -> completionEngine.updateSuggestions(false));
+        invalidate();
+    }
+
     long clipboardProbeFrame = -1;
 
     boolean clipboardHasText;
@@ -749,8 +791,13 @@ public final class EditorView extends View {
             // LA GÉOMÉTRIE MEURT À L'ÉDITION : les
             // bornes mémoïsées et le préfixe des rangées repartent
             // nus — le défilement suivant ne lira plus des bornes
-            // d'un texte qui n'existe plus
-            layout.invalidateGeometry();
+            // d'un texte qui n'existe plus. SOUS PORTE D'ÉDITION
+            // GROUPÉE : la mort se diffère à la fermeture (le geste
+            // multi-éditions rebâtit le préfixe UNE fois — dix mille
+            // morts y mouraient chacune d'un balayage du document)
+            if (!batchedEdit) {
+                layout.invalidateGeometry();
+            }
             editCommands.shiftSelection(start, removedLength, insertedLength);
             // LA COMPOSITION SUIT L'ÉDITION (la
             // facture IME de la référence — le miroir de son
@@ -761,7 +808,9 @@ public final class EditorView extends View {
             imeReporter.shiftComposing(start, removedLength, insertedLength);
             caretViewport.clampCaret();
             shiftFolds(start);
-            caretViewport.ensureCaretVisible();
+            if (!batchedEdit) {
+                caretViewport.ensureCaretVisible();
+            }
             // une édition déplace tout ce qui suit : les positions des
             // correspondances seraient des mensonges — la recherche se
             // range (la feuille la relance), la popup d'info aussi
@@ -790,17 +839,21 @@ public final class EditorView extends View {
             // fichier) — ensureFill, en fin de trame, s'en chargera
             // LES BARRES DE CHANGEMENT suivent l'édition à distance
             // (la pause de frappe l'arme — jamais à chaque caractère) ;
-            // LA CARTE DE RETOUR meurt à l'édition (une ligne bougée
+            // LA CARTE DE RETOUR meurt à l'édité à l'édition (une ligne bougée
             // n'est plus celle d'alors)
-            changeBars.scheduleChangeRecompute();
+            if (!batchedEdit) {
+                changeBars.scheduleChangeRecompute();
+            }
             if (revertCard.isShown()) { revertCard.close(); }
             // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : le texte muté est UN ÉVÉNEMENT — mais
             // l'édition vit PLUSIEURS mutations (la transaction, PUIS la
             // pose du curseur) : le re-filtrage part APRÈS LE GESTE (un
             // post — l'état final seul y parle, comme la trame d'avant
             // ne lisait que lui)
-            post(() -> completionEngine.updateSuggestions(false));
-            invalidate();
+            if (!batchedEdit) {
+                post(() -> completionEngine.updateSuggestions(false));
+                invalidate();
+            }
         }
     };
 
@@ -1145,7 +1198,17 @@ public final class EditorView extends View {
     /** Annule la dernière unité (le bouton de l'hôte y passe : le geste */
     public void undo() {
         pendingEditLabel = "annulation";
-        undoStack.undo();
+        // LA PORTE D'ÉDITION GROUPÉE : l'annulation d'une unité
+        // multi-éditions (le tout remplacer défait) rejoue DES
+        // MILLIERS d'inverses — le train final n'y joue qu'à la fin
+        // (le relevé : dix mille inverses y rebâtissaient la
+        // géométrie chacun, l'annulation tenait 828 ms)
+        beginBatchedEdit();
+        try {
+            undoStack.undo();
+        } finally {
+            endBatchedEdit();
+        }
         // LA COMPOSITION MEURT À L'ANNULATION (la
         // facture IME de la référence) : le clavier ne poursuit
         // JAMAIS le document défait avec des offsets morts — la
@@ -1158,7 +1221,14 @@ public final class EditorView extends View {
     /** Rétablit la dernière unité annulée (le bouton de l'hôte y passe : */
     public void redo() {
         pendingEditLabel = "rétablissement";
-        undoStack.redo();
+        // LA PORTE D'ÉDITION GROUPÉE : le dessin de l'annulation
+        // (le rétablissement rejoue autant d'éditions)
+        beginBatchedEdit();
+        try {
+            undoStack.redo();
+        } finally {
+            endBatchedEdit();
+        }
         // LA COMPOSITION MEURT AU RÉTABLISSEMENT : la
         // même hygiène que l'annulation — le clavier repart neuf
         imeReporter.clearComposing();
