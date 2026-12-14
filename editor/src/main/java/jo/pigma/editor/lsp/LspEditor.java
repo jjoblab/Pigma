@@ -27,6 +27,7 @@ import jo.pigma.editor.popups.StructureCard;
 import jo.pigma.editor.popups.TargetCard;
 import jo.pigma.editor.popups.UsageCard;
 import jo.pigma.editor.selection.SelectionState;
+import jo.pigma.editor.internal.usage.OccurrenceScan;
 import jo.pigma.lsp.LspCapabilities;
 import jo.pigma.lsp.LspCompletionItem;
 import jo.pigma.lsp.LspWorkspace;
@@ -769,6 +770,12 @@ public final class LspEditor {
     private volatile ExecutorService shutdownExecutor = newExecutor();
 
     /**
+     * L'exécuteur du balayage textuel des occurrences (le fil démon
+     * du repli sans serveur — la teinte ne paie jamais le fil UI).
+     */
+    private volatile ExecutorService occurrenceExecutor = newOccurrenceExecutor();
+
+    /**
      * Un exécuteur d'arrêt neuf (le fil démon de la fermeture).
      *
      * @return l'exécuteur, jamais null
@@ -776,6 +783,19 @@ public final class LspEditor {
     private static ExecutorService newExecutor() {
         return Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "pigma-lsp-stop");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    /**
+     * Un exécuteur de balayage neuf (le fil démon du repli textuel).
+     *
+     * @return l'exécuteur, jamais null
+     */
+    private static ExecutorService newOccurrenceExecutor() {
+        return Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "pigma-occurrences");
             thread.setDaemon(true);
             return thread;
         });
@@ -1318,6 +1338,9 @@ public final class LspEditor {
                 stoppingExecutor.shutdown();
             }
         });
+        // le balayage textuel SURVIT à la liaison (il porte la teinte
+        // des fichiers SANS serveur — xml, gradle, texte) : son fil
+        // reste démon, la liaison ne l'éteint pas
         view.post(view::invalidate);
     }
 
@@ -2604,10 +2627,13 @@ public final class LspEditor {
         // résout que là, jamais à chaque déplacement)
         view.removeCallbacks(importSync);
         view.postDelayed(importSync, IMPORT_BUBBLE_MS);
-        if (session == null || !documentHighlightEnabled
-                || !capabilities.documentHighlight()) {
+        if (!documentHighlightEnabled) {
             return;
         }
+        // SANS SERVEUR NON PLUS la teinte vit : le repli textuel du
+        // mot entier y s'occupe (xml, gradle, texte simple — un
+        // serveur muet sur un mot-clé aussi) — la question partie,
+        // la réponse du serveur OU le balayage suivent leur voie
         view.removeCallbacks(highlightSync);
         view.postDelayed(highlightSync, HIGHLIGHT_SYNC_MS);
     }
@@ -2641,28 +2667,142 @@ public final class LspEditor {
     }
 
     /**
-     * Le surlignage part au serveur : la génération avance (la
-     * réponse qui reviendra trop tard se périme — le curseur a encore
-     * bougé), la réponse pose les plages à la vue (la teinte bleue,
-     * la recherche reste ambre).
+     * LE SURLIGNAGE EN DEUX TIERS (la recette de la référence) : la
+     * réponse RÉSOLUE du serveur d'abord — seule elle distingue les
+     * usages du symbole (un « x » local d'une autre fonction reste
+     * éteint) — puis, sur son silence, le BALAYAGE TEXTUEL du mot
+     * entier (sensible à la casse, frontières d'identifiant) : le
+     * mot-clé « import », le segment « android », le fichier sans
+     * serveur (xml, gradle, texte) s'illuminent quand même. Sans
+     * mot sous le caret (un blanc, une ponctuation), la sélection
+     * vivante (sauf le mot exactement choisi) et le hors norme,
+     * la teinte se range. La génération périme la réponse qui
+     * revient trop tard (le curseur a encore bougé).
      */
     private void pushHighlightToServer() {
-        if (session == null || !documentHighlightEnabled
-                || !capabilities.documentHighlight()) {
+        if (!documentHighlightEnabled) {
             return;
         }
-        // LE TEXTE D'ABORD : le didChange en attente part AVANT la
-        // question (le serveur répond sur le texte que l'œil voit — la
-        // réponse d'avant l'envoi portait des plages d'un texte périmé)
-        flushPendingDocument();
+        TextBuffer buffer = view.getBuffer();
+        int caret = Math.min(view.getCaretOffset(), buffer.length());
+        OccurrenceScan.WordRange word = OccurrenceScan.wordAt(buffer, caret);
+        if (word == null) {
+            // le blanc et la ponctuation ne portent pas de teinte
+            view.analysisBridge().setServerHighlights(List.of());
+            return;
+        }
+        // LA SÉLECTION VIVANTE ÉTEINT LA TEINTE — sauf le mot
+        // CHOISI EXACTEMENT (la leçon de la référence : la sélection
+        // du mot y survit)
+        int selectionStart = view.selectionStart();
+        int selectionEnd = view.selectionEnd();
+        if (selectionStart != selectionEnd
+                && (selectionStart != word.start()
+                        || selectionEnd != word.end())) {
+            view.analysisBridge().setServerHighlights(List.of());
+            return;
+        }
         final long generation = highlightGeneration.incrementAndGet();
-        LspPosition position = caretPosition();
-        session.documentHighlight(uri, position).whenComplete((ranges, failure) ->
-                view.post(() -> {
-                    if (generation == highlightGeneration.get()) {
-                        view.analysisBridge().setServerHighlights(ranges);
-                    }
-                }));
+        if (session != null && capabilities.documentHighlight()) {
+            // LE TEXTE D'ABORD : le didChange en attente part AVANT la
+            // question (le serveur répond sur le texte que l'œil voit — la
+            // réponse d'avant l'envoi portait des plages d'un texte périmé)
+            flushPendingDocument();
+            LspPosition position = caretPosition();
+            session.documentHighlight(uri, position).whenComplete((ranges, failure) ->
+                    view.post(() -> {
+                        if (generation != highlightGeneration.get()) {
+                            return;
+                        }
+                        if (ranges != null && !ranges.isEmpty()
+                                && coversWord(buffer, ranges, word)) {
+                            // le serveur a RÉSOLU : sa teinte prime
+                            view.analysisBridge().setServerHighlights(ranges);
+                            return;
+                        }
+                        // LE SERVEUR MUET (le mot-clé, le segment de
+                        // paquet, l'erreur aussi) : le balayage textuel
+                        pushTextualOccurrences(generation, buffer, word);
+                    }));
+            return;
+        }
+        // SANS SERVEUR (xml, gradle, texte simple) : le balayage
+        // textuel porte la teinte à lui seul
+        pushTextualOccurrences(generation, buffer, word);
+    }
+
+    /**
+     * LA RÉPONSE DU SERVEUR PARLE-T-ELLE DU MOT DU CARET ? La
+     * réponse qui ne le couvre pas n'est pas la sienne (la question
+     * d'avant, le symbole voisin) : elle ne compte pas.
+     */
+    private static boolean coversWord(TextBuffer buffer,
+            List<LspRange> ranges, OccurrenceScan.WordRange word) {
+        for (LspRange range : ranges) {
+            if (range == null) {
+                continue;
+            }
+            int start = offsetOf(buffer, range.start());
+            int end = offsetOf(buffer, range.end());
+            if (start <= word.start() && word.end() <= end) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * LE BALAYAGE TEXTUEL DES OCCURRENCES (le repli de la
+     * référence) : l'instantané part au fil de fond (le tampon à
+     * trous ne se lit pas d'un autre fil), la réponse revient
+     * périmée si le texte ou le curseur a bougé — moins de deux
+     * occurrences ne se pointent pas, le hors norme ne balaie pas.
+     */
+    private void pushTextualOccurrences(long generation, TextBuffer buffer,
+            OccurrenceScan.WordRange word) {
+        if (buffer.length() > OccurrenceScan.SCAN_CHAR_LIMIT) {
+            view.analysisBridge().setServerHighlights(List.of());
+            return;
+        }
+        // l'instantané se prend ICI (le fil UI lit le tampon), le
+        // balayage vit au fil de fond
+        final String snapshot = buffer.getText(0, buffer.length());
+        final int length = snapshot.length();
+        ExecutorService worker = occurrenceExecutor;
+        if (worker == null) {
+            return;
+        }
+        worker.execute(() -> {
+            List<OccurrenceScan.WordRange> found =
+                    OccurrenceScan.wholeWord(snapshot, word);
+            view.post(() -> {
+                if (generation != highlightGeneration.get()
+                        || view.getBuffer() != buffer
+                        || view.getBuffer().length() != length) {
+                    return;
+                }
+                view.analysisBridge().setServerHighlights(
+                        rangesOf(buffer, found));
+            });
+        });
+    }
+
+    /**
+     * Les plages du protocole des occurrences textuelles.
+     *
+     * @param buffer   le tampon portant le texte
+     * @param found    les occurrences en offsets
+     * @return les plages, jamais null
+     */
+    private static List<LspRange> rangesOf(TextBuffer buffer,
+            List<OccurrenceScan.WordRange> found) {
+        List<LspRange> ranges = new ArrayList<>();
+        for (OccurrenceScan.WordRange range : found) {
+            ranges.add(new LspRange(
+                    LspPosition.ofOffset(buffer, range.start()),
+                    LspPosition.ofOffset(buffer, range.end())));
+        }
+        return ranges;
     }
 
     /**

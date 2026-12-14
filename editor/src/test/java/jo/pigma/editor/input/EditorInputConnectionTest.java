@@ -46,7 +46,7 @@ public class EditorInputConnectionTest {
     }
 
     @Test
-    public void laToucheActionIndente() {
+    public void lActionDuCadreIndente() {
         // la touche action du clavier (le clavier Gboard sans sa
         // barre) vit PAREIL que le commit : l'Entrée s'indente
         FakeEditorContract fake = new FakeEditorContract(
@@ -79,7 +79,7 @@ public class EditorInputConnectionTest {
     }
 
     @Test
-    public void laCarteAChampPrendLeffacementDuClavier() {
+    public void laCarteAChampPrendLeffacementDabord() {
         // le chemin deleteSurroundingText des claviers (Gboard y
         // passe pour le retour arrière) : la carte à champ prend
         // l'effacement AVANT le tampon

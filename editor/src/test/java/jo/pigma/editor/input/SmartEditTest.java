@@ -182,7 +182,7 @@ public class SmartEditTest {
     }
 
     @Test
-    public void leCommentaireEnBlocContinueSonEtoile() {
+    public void leBlocDEtoilesContinue() {
         // la rangée d'étoile se continue : la nouvelle rangée garde
         // l'étoile à SA colonne
         Replacement verdict = SmartEdit.onEnter(
@@ -203,7 +203,7 @@ public class SmartEditTest {
     }
 
     @Test
-    public void leCommentaireAVantSonFermantContinueSonEtoile() {
+    public void leBlocAVantSonFermantContinueSonEtoile() {
         // « /* note |*/ » : le caret vit ENCORE dans le commentaire —
         // l'étoile se pose, le fermant ne se REpose pas
         Replacement verdict = SmartEdit.onEnter("/* note */", 8);
@@ -212,7 +212,7 @@ public class SmartEditTest {
     }
 
     @Test
-    public void leCommentaireFermeNeContinuePlus() {
+    public void leBlocFermeNeContinuePlus() {
         // « /* note */| » : le caret vit APRÈS le fermant — la rangée
         // du dessous vit au code (aucune étoile)
         Replacement verdict = SmartEdit.onEnter("/* note */", 10);
