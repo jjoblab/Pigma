@@ -492,11 +492,13 @@ final class TouchRouter {
                 // à sa place
                 view.requestFocus();
                 view.touch.forgetTap();
-            } else if (event.getX() > view.getWidth() - view.minimap.width()) {
+            } else if (event.getX() > view.getWidth() - view.minimap.barWidth()) {
                 // LA BARRE DES PASTILLES en tête de bande (le tap y
-                // joue la pile) ; la réglette dessous ne prend plus le
-                // tap — le POUCE seul la tient, le texte au bord du
-                // rail garde ses taps (l'approche de la référence)
+                // joue la pile — la barre PLUS LARGE que la bande :
+                // les deux pastilles y vivent ENTIÈREMENT) ; la
+                // réglette dessous ne prend plus le tap — le POUCE
+                // seul la tient, le texte au bord du rail garde ses
+                // taps (l'approche de la référence)
                 view.requestFocus();
                 int button = view.minimap.buttonAt(event.getX(), event.getY(),
                         view.getWidth());
@@ -888,7 +890,7 @@ final class TouchRouter {
             // une sélection), le doigt sur la POIGNÉE tient la
             // réglette : le glissé suivra, la fenêtre avec lui
             if (view.minimapEnabled
-                    && event.getX() > view.getWidth() - view.minimap.width()
+                    && event.getX() > view.getWidth() - view.minimap.barWidth()
                     && event.getY() < view.minimap.barHeight()) {
                 return;
             }

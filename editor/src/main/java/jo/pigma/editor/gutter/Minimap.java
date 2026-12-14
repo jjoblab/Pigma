@@ -245,26 +245,43 @@ public final class Minimap {
     }
 
     /**
-     * Le doigt est-il sur une PASTILLE — et laquelle ? La barre des
-     * pastilles COIFFE la bande (annuler à gauche, rétablir à droite —
-     * la zone tactile de chacune prend sa MOITIÉ de la bande, le
-     * doigt vise large sur un bouton dessiné plus étroit).
+     * La largeur de la BARRE des pastilles (px) : deux pastilles,
+     * leur écart, les marges — une VRAIE barre horizontale, PLUS
+     * LARGE que la bande de la réglette (le défaut du terrain : la
+     * paire de 60 dp se calait dans une bande de 28 — seize
+     * dip débordaient à gauche SUR LE TEXTE et la zone tactile ne
+     * coupait qu'en moitiés de 14 dp, décalées du dessin).
+     */
+    public float barWidth() {
+        return 2.0f * dp(BUTTON_DP) + dp(BUTTON_GAP_DP)
+                + 2.0f * dp(BAR_PAD_DP);
+    }
+
+    /** Le bord gauche de la BARRE (px) — le coin supérieur droit de la vue. */
+    public float barLeft(float viewWidth) {
+        return viewWidth - barWidth();
+    }
+
+    /**
+     * Le doigt est-il sur une PASTILLE — et laquelle ? LA MÊME
+     * géométrie que le dessin (le rectangle de la barre, les
+     * moitiés pour zones tactiles — le doigt vise large, chaque
+     * zone prend une pastille et sa marge).
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
+     * @param viewWidth la largeur de la vue (px)
      * @return -1 rien, 0 annuler, 1 rétablir
      */
     public int buttonAt(float x, float y, float viewWidth) {
         if (actions == null) {
             return -1;
         }
-        float left = viewWidth - width();
-        if (y < dp(BAR_PAD_DP) || y >= barHeight() - dp(BAR_PAD_DP)
-                || x < left + dp(BAR_PAD_DP)
-                || x >= viewWidth - dp(BAR_PAD_DP)) {
+        if (y < 0.0f || y >= barHeight() || x < barLeft(viewWidth)
+                || x >= viewWidth) {
             return -1;
         }
-        return x < left + width() / 2.0f ? 0 : 1;
+        return x < barLeft(viewWidth) + barWidth() / 2.0f ? 0 : 1;
     }
 
     /**
@@ -498,23 +515,29 @@ public final class Minimap {
             List<Tick> ticks, boolean dragging, String bubbleText,
             long nowMillis) {
         float left = viewWidth - width();
-        // LA BARRE des pastilles coiffe la bande (le fond translucide
-        // y vit, la réglette dessous vit sur le texte — l'approche de
-        // la référence : pas de panneau sous la réglette, le rail et
-        // ses graduations s'y dessinent seuls)
+        // LA BARRE des pastilles : une VRAIE barre horizontale PLUS
+        // LARGE que la bande (le rectangle de la barre — LA MÊME
+        // géométrie que buttonAt, une seule source de vérité), les
+        // pastilles CÔTE À CÔTE dedans, la réglette dessous vit sur
+        // la bande étroite (l'approche de la référence : pas de
+        // panneau sous la réglette, le rail et ses graduations
+        // s'y dessinent seuls)
         if (actions != null) {
-            canvas.drawRect(left, 0.0f, viewWidth, barHeight(), panelPaint);
+            float barLeft = barLeft(viewWidth);
+            canvas.drawRect(barLeft, 0.0f, viewWidth, barHeight(), panelPaint);
             lastCanUndo = actions.canUndo();
             lastCanRedo = actions.canRedo();
             float side = dp(BUTTON_DP);
             float gap = dp(BUTTON_GAP_DP);
-            float rowY = (dp(BAR_DP) - side) / 2.0f;
-            float pairW = 2.0f * side + gap;
-            float firstX = left + (width() - pairW) / 2.0f;
+            float rowY = (barHeight() - side) / 2.0f;
+            // la première pastille à SA marge, la seconde après
+            // l'écart — TOUTES DEUX DANS LA BARRE (aucun débord sur
+            // le texte)
+            float firstX = barLeft + dp(BAR_PAD_DP);
             drawUndoButton(canvas, firstX + side / 2.0f, rowY, true);
             drawUndoButton(canvas, firstX + side + gap + side / 2.0f,
                     rowY, false);
-            canvas.drawLine(left, barHeight(), viewWidth, barHeight(),
+            canvas.drawLine(barLeft, barHeight(), viewWidth, barHeight(),
                     borderPaint);
         }
         if (lineCount <= 0) {
