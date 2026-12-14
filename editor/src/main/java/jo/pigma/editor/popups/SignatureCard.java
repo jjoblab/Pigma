@@ -13,7 +13,7 @@ import java.util.List;
  * <p>LA LIGNE : la signature fenêtrée — le paramètre ACTIF à l'encre
  * d'accent ET AU GRAS (les autres à l'encre du texte, la structure
  * pareil), la fenêtre ne garde que les voisins de l'actif quand
- * l'appel en porte plus de {@value #WINDOW_THRESHOLD} (l'élision
+ * l'appel en porte beaucoup (l'élision
  * « … » vit à l'encre atténuée) ; le SÉLECTEUR « ‹ i/N › » vit
  * AU-DESSUS (les flèches à l'accent, le compte à l'encre secondaire)
  * — les surcharges s'y parcourent : le tap à gauche de la carte
@@ -44,12 +44,6 @@ public final class SignatureCard {
 
     /** Le plafond de rangées de la documentation GONFLÉE. */
     private static final int PEEK_DOC_MAX_ROWS = 8;
-
-    /** Le seuil de paramètres au-delà duquel la fenêtre s'ouvre. */
-    private static final int WINDOW_THRESHOLD = 5;
-
-    /** Le rayon de la fenêtre autour du paramètre actif (± 1 voisin). */
-    private static final int WINDOW_RADIUS = 1;
 
     /** L'écart entre le sélecteur et la ligne de signature (dp). */
     private static final int STEPPER_GAP_DP = 3;
@@ -543,82 +537,26 @@ public final class SignatureCard {
     }
 
     /**
-     * La signature FENÊTRÉE : les plages de paramètres se découpent
-     * aux virgules de profondeur nulle entre les parenthèses
-     * extérieures ; le paramètre ACTIF à l'accent ET AU GRAS, les
-     * autres à l'encre du texte (la facture de la référence) ; quand
-     * l'appel porte plus de {@value #WINDOW_THRESHOLD} paramètres, la
-     * fenêtre ne garde que les voisins de l'actif — l'élision « … »
-     * vit à l'encre atténuée. La queue qui ne tient pas la place
-     * s'abrège en « … ».
+     * La signature FENÊTRÉE : la découpe et la fenêtre vivent en
+     * SignatureLine (pures, à l'éprouve) — le paramètre ACTIF à
+     * l'accent ET AU GRAS, les autres à l'encre du texte, l'élision
+     * « … » à l'encre atténuée ; LE NOM NE S'ABRÈGE JAMAIS (le
+     * défaut du terrain : « Scaffold(...… » — l'ajustement
+     * mangeait le nom avec les paramètres ; la place qui manque
+     * ferme la fenêtre d'abord, puis abrège les paramètres SEULS).
      */
     private void drawSignature(Canvas canvas, float x, float baseline,
             float room) {
         String label = overloads.get(shownSignature).label();
-        int open = label.indexOf('(');
-        int close = label.lastIndexOf(')');
-        if (open < 0 || close <= open) {
-            cut(canvas, label, x, baseline, textPaint, false);
-            return;
-        }
-        int[][] ranges = parameterRanges(label, open, close);
-        int active = Math.max(0, Math.min(activeParameter, ranges.length - 1));
-        List<Object[]> segments = new ArrayList<>();
-        segments.add(new Object[] {label.substring(0, open + 1), textPaint, false});
-        int at = open + 1;
-        boolean windowed = ranges.length > WINDOW_THRESHOLD;
-        for (int param = 0; param < ranges.length; param++) {
-            boolean show = !windowed
-                    || Math.abs(param - active) <= WINDOW_RADIUS;
-            if (windowed && show && param > 0
-                    && Math.abs(param - 1 - active) > WINDOW_RADIUS) {
-                // le voisin d'avant n'est pas montré : l'élision le dit
-                segments.add(new Object[] {"\u2026, ", mutedPaint, false});
-            }
-            if (ranges[param][0] > at) {
-                segments.add(new Object[] {label.substring(at, ranges[param][0]),
-                        show ? textPaint : mutedPaint, false});
-            }
-            boolean isActive = param == active;
-            segments.add(new Object[] {label.substring(ranges[param][0], ranges[param][1]),
-                    isActive ? accentPaint : (show ? textPaint : mutedPaint),
-                    isActive});
-            at = ranges[param][1];
-        }
-        if (windowed && ranges.length > 0
-                && Math.abs(ranges.length - 1 - active) > WINDOW_RADIUS) {
-            segments.add(new Object[] {", \u2026", mutedPaint, false});
-        }
-        if (at < label.length()) {
-            segments.add(new Object[] {label.substring(at), textPaint, false});
-        }
-        float total = 0.0f;
-        for (Object[] segment : segments) {
-            total += ((Paint) segment[1]).measureText((String) segment[0]);
-        }
-        if (total > room) {
-            // la fenêtre ne tient pas : la queue s'abrège (l'élision
-            // d'avant garde la première coupe)
-            Object[] last = segments.get(segments.size() - 1);
-            String tail = (String) last[0];
-            while (segments.size() > 1 && (total
-                    - ((Paint) last[1]).measureText(tail)
-                    + ((Paint) last[1]).measureText(tail + "\u2026")) > room) {
-                if (tail.length() <= 1) {
-                    segments.remove(segments.size() - 1);
-                    last = segments.get(segments.size() - 1);
-                    tail = (String) last[0];
-                    continue;
-                }
-                tail = tail.substring(0, tail.length() - 1);
-            }
-            segments.set(segments.size() - 1,
-                    new Object[] {tail + "\u2026", last[1], last[2]});
-        }
+        List<SignatureLine.Segment> segments = SignatureLine.of(label,
+                activeParameter,
+                text -> textPaint.measureText(text), room);
         float cursor = x;
-        for (Object[] segment : segments) {
-            cursor = cut(canvas, (String) segment[0], cursor, baseline,
-                    (Paint) segment[1], (Boolean) segment[2]);
+        for (SignatureLine.Segment segment : segments) {
+            cursor = cut(canvas, segment.text(), cursor, baseline,
+                    segment.active() ? accentPaint
+                            : segment.muted() ? mutedPaint : textPaint,
+                    segment.active());
         }
     }
 
@@ -640,45 +578,6 @@ public final class SignatureCard {
             canvas.drawText(row, x, baseline, textPaint);
             baseline += lineH();
             drawn++;
-        }
-    }
-
-    /**
-     * Les plages des paramètres [début, fin) — séparées par les
-     * virgules de profondeur nulle entre les parenthèses
-     * extérieures, sans leurs espaces de bord ; les plages vides
-     * (l'appel sans argument) s'ignorent.
-     */
-    private int[][] parameterRanges(String label, int open, int close) {
-        java.util.ArrayList<int[]> ranges = new java.util.ArrayList<>();
-        int depth = 0;
-        int start = open + 1;
-        for (int at = open + 1; at < close; at++) {
-            char c = label.charAt(at);
-            if (c == '(' || c == '[' || c == '{') {
-                depth++;
-            } else if (c == ')' || c == ']' || c == '}') {
-                depth--;
-            } else if (c == ',' && depth == 0) {
-                addTrimmed(ranges, label, start, at);
-                start = at + 1;
-            }
-        }
-        addTrimmed(ranges, label, start, close);
-        return ranges.toArray(new int[0][]);
-    }
-
-    /** Ajoute la plage sans ses espaces de bord — une plage vide s'ignore. */
-    private void addTrimmed(java.util.ArrayList<int[]> ranges, String label,
-            int start, int end) {
-        while (start < end && Character.isWhitespace(label.charAt(start))) {
-            start++;
-        }
-        while (end > start && Character.isWhitespace(label.charAt(end - 1))) {
-            end--;
-        }
-        if (start < end) {
-            ranges.add(new int[] {start, end});
         }
     }
 

@@ -39,7 +39,8 @@ public final class SuggestionController {
      * curseur) : un appel se lit dans un voisinage borné, JAMAIS le
      * document entier pour un gate de trame.
      */
-    private static final int CALL_WINDOW_CHARS = 256;
+    /** La fenêtre de la porte (celle de la référence — 4000 caractères). */
+    private static final int CALL_WINDOW_CHARS = CallGate.WINDOW_CHARS;
 
     /**
      * Un contrôleur neuf.
@@ -277,36 +278,18 @@ public final class SuggestionController {
     }
 
     /**
-     * L'ouvrante de l'appel qui porte le curseur : en remontant du
-     * curseur (fenêtre bornée — jamais le document pour un appel),
-     * l'ouvrante non fermée à profondeur nulle est celle de l'appel ;
-     * un finisseur d'instruction avant elle coupe la recherche. -1
-     * quand le curseur ne vit pas dans un appel.
+     * L'ouvrante de l'appel qui porte le curseur (LA PORTE PARTAGÉE
+     * avec la naissance de la carte) : la porte locale de la
+     * référence vit en CallGate — les signes hors code n'y comptent
+     * pas, l'indexeur et le finisseur d'instruction à profondeur
+     * nulle y coupent, la fenêtre y prend
+     * {@value CallGate#WINDOW_CHARS} caractères.
      *
      * @param caret le décalage du curseur dans le tampon
      * @return la position de l'ouvrante non fermée, -1 hors appel
      */
     private int openCallParenAt(int caret) {
-        TextBuffer buffer = host.buffer();
-        if (caret <= 0 || caret > buffer.length()) {
-            return -1;
-        }
-        int windowStart = Math.max(0, caret - CALL_WINDOW_CHARS);
-        int depth = 0;
-        for (int at = caret - 1; at >= windowStart; at--) {
-            char c = buffer.charAt(at);
-            if (c == ')') {
-                depth++;
-            } else if (c == '(') {
-                if (depth == 0) {
-                    return at;
-                }
-                depth--;
-            } else if (c == ';' || c == '{' || c == '}') {
-                return -1;
-            }
-        }
-        return -1;
+        return CallGate.openParenAt(host.buffer(), caret);
     }
 
     /**
@@ -363,19 +346,9 @@ public final class SuggestionController {
             return null;
         }
         String callName = buffer.getText(nameStart, nameEnd).toString();
-        // le paramètre actif : les virgules de profondeur nulle
-        int active = 0;
-        int nested = 0;
-        for (int at = openParen + 1; at < caret; at++) {
-            char c = buffer.charAt(at);
-            if (c == '(' || c == '[' || c == '{') {
-                nested++;
-            } else if (c == ')' || c == ']' || c == '}') {
-                nested--;
-            } else if (c == ',' && nested == 0) {
-                active++;
-            }
-        }
+        // le paramètre actif : les virgules de profondeur nulle HORS
+        // CODE (une virgule dans une chaîne ne sépare rien)
+        int active = CallGate.activeParameterAt(buffer, openParen, caret);
         // la déclaration du nom : sa ligne devient la signature
         for (SymbolIndex.Symbol symbol : index.symbols()) {
             if (symbol.name().equals(callName)) {
