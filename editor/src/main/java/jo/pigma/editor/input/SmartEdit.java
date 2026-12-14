@@ -120,6 +120,16 @@ public final class SmartEdit {
         String indent = leadingIndent(doc, lineStart, caret);
         String unit = detectIndentUnit(doc);
 
+        // LE COMMENTAIRE EN BLOC SE CONTINUE (le KDoc de la référence)
+        // : le caret vit dans un commentaire en bloc ouvert — l'ouverture
+        // d'un commentaire pose SON étoile et son fermant, la rangée
+        // d'étoile se répète à SA colonne
+        Replacement comment = blockCommentContinuation(doc, lineStart,
+                caret, indent);
+        if (comment != null) {
+            return comment;
+        }
+
         // LA PAIRE VIDE S'ÉTALE (le terrain du terrain : « quand
         // j'appuie sur enter… les espaces ne sont pas ajoutés ») : le
         // caret entre « { » et « } » ouvre les trois lignes de la
@@ -192,9 +202,14 @@ public final class SmartEdit {
         } else if (deeper) {
             extra = unit;
         }
+        // L'OUVRANT AVALE SA QUEUE DE BLANCS : « { | » ne garde pas
+        // son espace traînant — la pose du cran repart du dernier
+        // signe utile (la rangée ouverte ne traîne rien)
+        int bodyStart = deeper
+                ? swallowBlanksBack(doc, caret, lineStart) : caret;
         String insert = "\n" + indent + extra;
-        return new Replacement(caret, caret, insert,
-                caret + insert.length());
+        return new Replacement(bodyStart, caret, insert,
+                bodyStart + insert.length());
     }
 
     /**
@@ -386,6 +401,8 @@ public final class SmartEdit {
     /**
      * La fin du code de la ligne pend-t-elle sur un opérateur (ou une
      * virgule de liste ouverte) : la continuation s'indente d'un cran.
+     * Le fermant d'un commentaire (l'étoile suivie de sa barre)
+     * n'y compte pas (ce n'est pas un opérateur de continuation).
      */
     private static boolean lineEndsDanglingOperator(CharSequence doc, int lineStart, int pos) {
         int end = Math.min(pos, doc.length());
@@ -402,6 +419,9 @@ public final class SmartEdit {
             return false;
         }
         char sign = doc.charAt(last);
+        if (sign == '/' && last > lineStart && doc.charAt(last - 1) == '*') {
+            return false;
+        }
         return "+-*/%=&|<>.,(?:".indexOf(sign) >= 0;
     }
 
@@ -464,5 +484,137 @@ public final class SmartEdit {
      */
     private static boolean firstNonBlankIsAt(CharSequence doc, int lineStart, int pos) {
         return nextNonBlankOnLine(doc, lineStart) == pos;
+    }
+
+    /** Le plafond du scan d'un commentaire ouvert avant le caret. */
+    private static final int COMMENT_SCAN_LIMIT = 10_000;
+
+    /**
+     * LA CONTINUATION DU COMMENTAIRE EN BLOC (la recette de la
+     * référence) : la rangée du caret porte une ouverture « /* »
+     * non fermée avant lui — l'ouverture d'un KDoc pose SON
+     * étoile ET son fermant sur la rangée du dessous (quand aucun
+     * fermant ne suit le caret) ; la rangée d'étoile se répète à
+     * SA colonne. Le balayage de la rangée saute les chaînes et la
+     * fin de ligne de code (« // ») ; l'appartenance au commentaire
+     * se prouve en remontant à la dernière ouverture sans fermant
+     * avant la rangée. Null hors commentaire.
+     */
+    private static Replacement blockCommentContinuation(CharSequence doc,
+            int lineStart, int caret, String indent) {
+        int opener = lineCommentOpener(doc, lineStart, caret);
+        if (opener >= 0) {
+            int lineEnd = lineEndOf(doc, caret);
+            boolean closerAhead = hasCloserBetween(doc, caret, lineEnd);
+            String mid = "\n" + indent + " * ";
+            if (!closerAhead) {
+                return new Replacement(caret, caret,
+                        mid + "\n" + indent + " */",
+                        caret + mid.length());
+            }
+            return new Replacement(caret, caret, mid,
+                    caret + mid.length());
+        }
+        int star = lineStarColumn(doc, lineStart, caret);
+        if (star >= 0 && lineInsideComment(doc, lineStart)) {
+            String mid = "\n" + " ".repeat(star) + "* ";
+            return new Replacement(caret, caret, mid,
+                    caret + mid.length());
+        }
+        return null;
+    }
+
+    /**
+     * L'ouverture de commentaire de LA RANGÉE du caret : l'indice du
+     * « / » d'une ouverture non fermée avant le caret (les chaînes
+     * et le code après « // » ne comptent pas), -1 sans ouverture
+     * vivante.
+     */
+    private static int lineCommentOpener(CharSequence doc, int lineStart, int caret) {
+        boolean inString = false;
+        int at = lineStart;
+        int opener = -1;
+        int end = Math.min(caret, doc.length());
+        while (at < end) {
+            char sign = doc.charAt(at);
+            if (inString) {
+                if (sign == '\\') {
+                    at++;
+                } else if (sign == '"') {
+                    inString = false;
+                }
+            } else if (sign == '"') {
+                inString = true;
+            } else if (sign == '/' && at + 1 < doc.length()) {
+                char next = doc.charAt(at + 1);
+                if (next == '*') {
+                    if (opener >= 0) {
+                        return opener;
+                    }
+                    opener = at;
+                    at++;
+                } else if (next == '/') {
+                    return opener;
+                }
+            } else if (sign == '*' && opener >= 0
+                    && at + 1 < doc.length() && doc.charAt(at + 1) == '/') {
+                opener = -1;
+                at++;
+            }
+            at++;
+        }
+        return opener;
+    }
+
+    /**
+     * La rangée vit-elle dans un commentaire ouvert AVANT elle : la
+     * dernière ouverture avant la rangée est-elle sans fermant ? Le
+     * regard remonte borné ({@value #COMMENT_SCAN_LIMIT}).
+     */
+    private static boolean lineInsideComment(CharSequence doc, int lineStart) {
+        int opener = -1;
+        int floor = Math.max(0, lineStart - COMMENT_SCAN_LIMIT);
+        for (int at = floor; at < lineStart; at++) {
+            char sign = doc.charAt(at);
+            if (sign == '/' && at + 1 < doc.length()
+                    && doc.charAt(at + 1) == '*') {
+                opener = at;
+                at++;
+            } else if (sign == '*' && opener >= 0
+                    && at + 1 < doc.length() && doc.charAt(at + 1) == '/') {
+                opener = -1;
+                at++;
+            }
+        }
+        return opener >= 0;
+    }
+
+    /** La colonne de l'étoile de tête de la rangée (-1 sans étoile). */
+    private static int lineStarColumn(CharSequence doc, int lineStart, int caret) {
+        int at = lineStart;
+        int end = Math.min(caret, doc.length());
+        while (at < end && (doc.charAt(at) == ' ' || doc.charAt(at) == '\t')) {
+            at++;
+        }
+        return at < end && doc.charAt(at) == '*' ? at - lineStart : -1;
+    }
+
+    /** La fin de la rangée qui porte la position. */
+    private static int lineEndOf(CharSequence doc, int pos) {
+        int at = Math.min(pos, doc.length());
+        while (at < doc.length() && doc.charAt(at) != '\n') {
+            at++;
+        }
+        return at;
+    }
+
+    /** Un fermant de commentaire vit-il entre les deux bornes ? */
+    private static boolean hasCloserBetween(CharSequence doc, int from, int to) {
+        for (int at = Math.max(0, from); at < Math.min(to, doc.length()) - 1; at++) {
+            if (doc.charAt(at) == '*' && doc.charAt(at + 1) == '/') {
+                return true;
+            }
+        }
+        return false;
     }
 }

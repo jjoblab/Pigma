@@ -146,4 +146,77 @@ public class SmartEditTest {
         assertNotNull(verdict);
         assertEquals("\n    ", verdict.text());
     }
+
+    @Test
+    public void louvrantSuiviDeBlancsAvaleSaQueue() {
+        // LE SYMPTÔME DU TERRAIN : « class MainActivity : ComponentActivity() { | »
+        // (l'accolade suivie d'un espace, le caret après l'espace) — les
+        // blancs de queue se suppriment, le cran s'ouvre NET
+        Replacement verdict = SmartEdit.onEnter(
+                "class MainActivity : ComponentActivity() { ", 43);
+        assertNotNull(verdict);
+        assertEquals(42, verdict.start());
+        assertEquals(43, verdict.end());
+        assertEquals("\n    ", verdict.text());
+        assertEquals(47, verdict.caret());
+    }
+
+    @Test
+    public void louvrantSansBlancsGardeSaPose() {
+        // sans queue de blancs, la pose reste au caret (aucun retour
+        // en arrière du remplacement)
+        Replacement verdict = SmartEdit.onEnter("if (x) {", 8);
+        assertNotNull(verdict);
+        assertEquals(8, verdict.start());
+        assertEquals("\n    ", verdict.text());
+    }
+
+    @Test
+    public void leKDocSouvreSonEtoileEtSonFermant() {
+        // « /**| » ouvre le commentaire de documentation : l'étoile
+        // se pose, le fermant « */ » descend sous lui
+        Replacement verdict = SmartEdit.onEnter("/**", 3);
+        assertNotNull(verdict);
+        assertEquals("\n * \n */", verdict.text());
+        assertEquals(7, verdict.caret());
+    }
+
+    @Test
+    public void leCommentaireEnBlocContinueSonEtoile() {
+        // la rangée d'étoile se continue : la nouvelle rangée garde
+        // l'étoile à SA colonne
+        Replacement verdict = SmartEdit.onEnter(
+                "/**\n * le premier", 17);
+        assertNotNull(verdict);
+        assertEquals("\n * ", verdict.text());
+        assertEquals(21, verdict.caret());
+    }
+
+    @Test
+    public void leKDocImbriqueGardeLAlignement() {
+        // l'étoile indentée (le commentaire dans une fonction) :
+        // la suite garde SA colonne d'étoile
+        Replacement verdict = SmartEdit.onEnter(
+                "fun a() {\n    /**\n     * note", 29);
+        assertNotNull(verdict);
+        assertEquals("\n     * ", verdict.text());
+    }
+
+    @Test
+    public void leCommentaireAVantSonFermantContinueSonEtoile() {
+        // « /* note |*/ » : le caret vit ENCORE dans le commentaire —
+        // l'étoile se pose, le fermant ne se REpose pas
+        Replacement verdict = SmartEdit.onEnter("/* note */", 8);
+        assertNotNull(verdict);
+        assertEquals("\n * ", verdict.text());
+    }
+
+    @Test
+    public void leCommentaireFermeNeContinuePlus() {
+        // « /* note */| » : le caret vit APRÈS le fermant — la rangée
+        // du dessous vit au code (aucune étoile)
+        Replacement verdict = SmartEdit.onEnter("/* note */", 10);
+        assertNotNull(verdict);
+        assertEquals("\n", verdict.text());
+    }
 }

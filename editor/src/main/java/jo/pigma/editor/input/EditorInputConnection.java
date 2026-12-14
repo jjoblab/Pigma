@@ -6,8 +6,6 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 
-import jo.pigma.editor.input.SmartEdit.Replacement;
-
 /**
  * Connexion IME (le paquet input, l'arborescence du prompt) : chaque
  * retour du clavier est une transaction, donc une unité d'annulation.
@@ -26,6 +24,9 @@ public final class EditorInputConnection extends BaseInputConnection {
 
     private final EditorContract editor;
 
+    /** LA FRAPPE PROGRAMMATIQUE : le clavier y délègue ses verdicts — la barre de symboles de l'hôte et le clavier partagent LA MÊME recette d'édition intelligente. */
+    private final SmartTyper typer;
+
     /**
      * Une connexion neuve.
      *
@@ -35,6 +36,7 @@ public final class EditorInputConnection extends BaseInputConnection {
     public EditorInputConnection(View target, EditorContract contract) {
         super(target, false);
         editor = contract;
+        typer = new SmartTyper(contract);
     }
 
     @Override
@@ -44,18 +46,13 @@ public final class EditorInputConnection extends BaseInputConnection {
         int end = editor.composingEnd() >= 0 ? editor.composingEnd()
                 : editor.hasSelection() ? editor.selectionEnd() : editor.caret();
         // L'ÉDITION INTELLIGENTE (la refonte du clignotement, la recette de la
-        // référence) : la frappe d'UN caractère, au caret, hors
-        // composition et hors sélection — la paire se ferme (« ( »
-        // pose « () »), le fermant déjà présent se SAUTE, la citation
-        // s'apparie ; le verdict nul laisse la frappe ordinaire
-        if (editor.composingStart() < 0 && !editor.hasSelection()
-                && text != null && text.length() == 1
-                && start == end) {
-            Replacement verdict = SmartEdit.onChar(editor.document(),
-                    start, text.charAt(0));
-            if (verdict != null) {
-                return playVerdict(verdict);
-            }
+        // référence) : la frappe d'UN caractère, hors composition, passe par
+        // LA MÊME recette que la barre de symboles (la paire se ferme « ( »
+        // pose « () », le fermant déjà présent se SAUTE, la citation
+        // s'apparie) ; le verdict nul laisse la frappe ordinaire
+        if (editor.composingStart() < 0 && text != null && text.length() == 1) {
+            typer.typeChar(text.charAt(0));
+            return true;
         }
         // LA FRAPPE CAPTÉE PAR UNE CARTE NE BOUGE PAS LE CURSEUR DU
         // DOCUMENT : le texte tapé dans une carte à champ (recherche,
@@ -102,30 +99,6 @@ public final class EditorInputConnection extends BaseInputConnection {
         editor.setSelection(clamped, clamped);
     }
 
-    /**
-     * LE VERDICT SE JOUE : la plage se remplace (une unité d'annulation),
-     * le curseur se pose À SA position — l'auto-closing le laisse ENTRE
-     * les deux signes, jamais au bout ; le verdict au texte vide ne
-     * touche pas au tampon (le saut du fermant), seul le curseur bouge.
-     *
-     * @param verdict le verdict de l'édition intelligente
-     * @return vrai (la frappe est servie)
-     */
-    private boolean playVerdict(Replacement verdict) {
-        if (verdict.text().isEmpty() && verdict.start() == verdict.end()) {
-            // le saut du fermant déjà présent : le curseur avance d'une
-            // case, le tampon ne bouge pas
-            editor.moveCaret(1);
-            editor.armTyping();
-            return true;
-        }
-        editor.applyEdit(verdict.start(), verdict.end(), verdict.text());
-        editor.setSelection(verdict.caret(), verdict.caret());
-        editor.clearComposing();
-        editor.armTyping();
-        return true;
-    }
-
     @Override
     public boolean setComposingText(CharSequence text, int newCursorPosition) {
         int start = editor.composingStart() >= 0 ? editor.composingStart()
@@ -146,20 +119,14 @@ public final class EditorInputConnection extends BaseInputConnection {
 
     @Override
     public boolean deleteSurroundingText(int leftLength, int rightLength) {
-        // LA PAIRE VIDE S'EFFACE ENTIÈRE (la refonte du clignotement) : le retour
-        // arrière d'un caractère sur « (|) » retire l'ouvrant ET son
-        // fermant auto-posé — la même unité d'annulation
+        // LE RETOUR ARRIÈRE D'UN CARACTÈRE prend LA MÊME voie que la
+        // barre et l'événement clavier (la carte à champ d'abord, la
+        // paire vide s'efface ENTIÈRE ensuite — la même unité
+        // d'annulation)
         if (leftLength == 1 && rightLength == 0
-                && editor.composingStart() < 0 && !editor.hasSelection()) {
-            Replacement verdict = SmartEdit.onBackspace(
-                    editor.document(), editor.caret());
-            if (verdict != null) {
-                editor.applyEdit(verdict.start(), verdict.end(),
-                        verdict.text());
-                editor.setSelection(verdict.caret(), verdict.caret());
-                editor.armTyping();
-                return true;
-            }
+                && editor.composingStart() < 0) {
+            typer.pressBackspace();
+            return true;
         }
         editor.deleteAround(leftLength, rightLength);
         // la suppression est une saisie (T1) : le préfixe qui
@@ -248,11 +215,11 @@ public final class EditorInputConnection extends BaseInputConnection {
                     // LA CARTE OUVERTE PREND LE RETOUR ARRIÈRE AVANT LA
                     // PAIRE INTELLIGENTE (les chiffres de l'aller-à
                     // s'y effacent — le verdict, lui, déplacerait le
-                    // curseur derrière une édition déjà servie)
-                    if (editor.backspaceTaken()) {
-                        return true;
-                    }
-                    return smartBackspace();
+                    // curseur derrière une édition déjà servie) : la
+                    // même recette que la barre, la carte d'abord, la
+                    // paire intelligente ensuite
+                    typer.pressBackspace();
+                    return true;
                 case KeyEvent.KEYCODE_FORWARD_DEL:
                     editor.deleteAround(0, 1);
                     // la Suppression avant est une saisie (T1)
@@ -260,22 +227,17 @@ public final class EditorInputConnection extends BaseInputConnection {
                     return true;
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
-                    // la composition se clôt D'ABORD (le défaut du
-                    // terrain : l'Entrée d'un clavier par événements
-                    // laissait le texte composé fantôme derrière le
-                    // saut de ligne — l'IME croyait sa composition
-                    // vivante)
-                    editor.clearComposing();
-                    // LA CARTE OUVERTE PREND LA VALIDATION AVANT
-                    // L'INDENTATION INTELLIGENTE (l'aller-à se valide,
-                    // le saut de ligne ne se pose jamais dans le
-                    // tampon derrière une carte vivante — le verdict,
-                    // lui, posait le curseur après le saut qu'il
-                    // croyait avoir écrit)
-                    if (editor.enterTaken()) {
-                        return true;
-                    }
-                    return smartEnter();
+                    // TOUS LES CHEMINS D'ENTRÉE vivent pareil (le
+                    // clavier par événements, la touche action du
+                    // clavier, le « \n » committé, la barre de
+                    // symboles) : la composition se clôt, la carte à
+                    // champ prend la validation, la carte de
+                    // complétion ensuite, puis l'Entrée s'indente —
+                    // UNE seule recette (le terrain : le « \n » du
+                    // clavier logiciel s'insérait NU, le clavier par
+                    // événements indentait)
+                    typer.pressEnter();
+                    return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT:
                     editor.moveCaret(-1);
                     return true;
@@ -304,73 +266,14 @@ public final class EditorInputConnection extends BaseInputConnection {
     }
 
     /**
-     * La touche action du clavier (Entrée) : un saut de ligne —
-     * l'éditeur ne déclare pas d'action spéciale. La composition en
-     * cours se clôt d'abord (le même fantôme que l'Entrée par
-     * événements s'y posait).
+     * La touche action du clavier (Entrée) : LA MÊME voie commune que
+     * les événements et le commit (l'éditeur ne déclare pas d'action
+     * spéciale) — la carte à champ d'abord, la carte de complétion,
+     * puis l'Entrée qui s'indente.
      */
     @Override
     public boolean performEditorAction(int actionCode) {
-        editor.clearComposing();
-        // LA CARTE OUVERTE PREND LA VALIDATION d'abord (la touche
-        // d'action du clavier — même facture que l'Entrée par
-        // événement)
-        if (editor.enterTaken()) {
-            return true;
-        }
-        return smartEnter();
-    }
-
-    /**
-     * LE RETOUR ARRIÈRE INTELLIGENT : la paire vide (« (|) ») s'efface
-     * ENTIÈRE — l'ouvrant et son fermant auto-posé se retirent d'une
-     * même unité d'annulation ; sans paire, la suppression ordinaire
-     * d'un caractère.
-     *
-     * @return vrai (la touche est servie)
-     */
-    private boolean smartBackspace() {
-        if (editor.composingStart() < 0 && !editor.hasSelection()) {
-            Replacement verdict = SmartEdit.onBackspace(
-                    editor.document(), editor.caret());
-            if (verdict != null) {
-                editor.applyEdit(verdict.start(), verdict.end(),
-                        verdict.text());
-                editor.setSelection(verdict.caret(), verdict.caret());
-                editor.armTyping();
-                return true;
-            }
-        }
-        editor.deleteAround(1, 0);
-        // le Suppr est une saisie (T1)
-        editor.armTyping();
-        return true;
-    }
-
-    /**
-     * L'ENTRÉE S'INDENTE (la refonte du clignotement — le terrain du terrain :
-     * « le caret se place à la première colonne, les espaces ne sont
-     * pas ajoutés ») : l'indentation de la ligne se continue, la paire
-     * vide s'étale sur trois lignes, l'ouvrant ouvre son cran, le
-     * fermant devant le caret s'aligne à son ouvreur — la recette de
-     * la référence.
-     *
-     * @return vrai (l'Entrée est servie)
-     */
-    private boolean smartEnter() {
-        if (editor.composingStart() < 0 && !editor.hasSelection()) {
-            Replacement verdict = SmartEdit.onEnter(
-                    editor.document(), editor.caret());
-            if (verdict != null) {
-                editor.applyEdit(verdict.start(), verdict.end(),
-                        verdict.text());
-                editor.setSelection(verdict.caret(), verdict.caret());
-                editor.armTyping();
-                return true;
-            }
-        }
-        editor.applyEdit(editor.caret(), editor.caret(), "\n");
-        editor.armTyping();
+        typer.pressEnter();
         return true;
     }
 

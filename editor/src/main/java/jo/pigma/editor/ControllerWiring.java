@@ -11,6 +11,7 @@ import jo.pigma.editor.gutter.GutterColumns;
 import jo.pigma.editor.gutter.Minimap;
 import jo.pigma.editor.input.EditorContract;
 import jo.pigma.editor.input.EditorInputConnection;
+import jo.pigma.editor.input.SmartTyper;
 import jo.pigma.editor.selection.SelectionState;
 import jo.pigma.editor.ai.GhostTextState;
 import jo.pigma.editor.popups.GotoBar;
@@ -387,6 +388,9 @@ final class ControllerWiring {
             }
         });
         view.inputContract = view.createInputContract();
+        // la barre de symboles de l'hôte tape par la MÊME recette que le
+        // clavier (le typer partage le contrat de la connexion)
+        view.smartTyper = new SmartTyper(view.inputContract);
         view.trackedLineCount = view.buffer.getLineCount();
         view.buffer.addListener(view.modelListener);
         // LA MIGRATION ÉVÉNEMENTIELLE (P0-4) : le mouvement du curseur est UN ÉVÉNEMENT

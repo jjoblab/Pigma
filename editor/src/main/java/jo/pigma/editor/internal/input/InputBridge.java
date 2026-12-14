@@ -240,6 +240,19 @@ public final class InputBridge implements EditorContract {
     }
 
     /**
+     * LA CARTE DE COMPLÉTION PREND L'ENTRÉE : le candidat choisi se
+     * pose (la validation lui revient avant le tampon, la sélection
+     * vivante aussi — la même facture que la frappe du clavier : le
+     * commit y interroge la carte AVANT la pose).
+     *
+     * @return vrai quand la carte a pris la validation
+     */
+    @Override
+    public boolean completionEnterTaken() {
+        return host.completionCard().onEnter();
+    }
+
+    /**
      * LA CARTE OUVERTE PREND LE RETOUR ARRIÈRE : le champ s'y efface
      * (les chiffres de l'aller-à, la requête de la recherche) — le
      * tampon n'y perd rien tant que la carte vit. La touche y passe

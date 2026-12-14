@@ -116,6 +116,16 @@ public interface EditorContract {
     boolean enterTaken();
 
     /**
+     * LA CARTE DE COMPLÉTION PREND-ELLE L'ENTRÉE ? (le candidat
+     * choisi se pose — la validation lui revient AVANT le tampon,
+     * la sélection vivante aussi : la même facture que la frappe
+     * du clavier).
+     *
+     * @return vrai quand la carte a pris la validation
+     */
+    boolean completionEnterTaken();
+
+    /**
      * LA CARTE OUVERTE PREND-ELLE LE RETOUR ARRIÈRE ? (le champ
      * s'y efface — les chiffres de l'aller-à, la requête de la
      * recherche ; le tampon n'y perd rien tant que la carte vit).

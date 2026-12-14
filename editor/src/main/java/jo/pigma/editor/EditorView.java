@@ -11,6 +11,7 @@ import jo.pigma.editor.gutter.GutterColumns;
 import jo.pigma.editor.gutter.Minimap;
 import jo.pigma.editor.input.EditorContract;
 import jo.pigma.editor.input.EditorInputConnection;
+import jo.pigma.editor.input.SmartTyper;
 import jo.pigma.editor.selection.SelectionState;
 
 import jo.pigma.editor.ai.GhostTextState;
@@ -749,6 +750,9 @@ public final class EditorView extends View {
     final LayoutModel layout;
 
     EditorContract inputContract;
+
+    /** LA FRAPPE PROGRAMMATIQUE de l'hôte (la barre de symboles) : la même recette que le clavier. */
+    SmartTyper smartTyper;
 
     int trackedLineCount;
 
@@ -1701,6 +1705,57 @@ public final class EditorView extends View {
 
     /** Pose un texte au curseur (la sélection vivante se remplace). */
     public void insertAtCaret(String text) { editCommands.insertAtCaret(text); }
+
+    /**
+     * TAPE UN TEXTE COMME LE CLAVIER (la barre de symboles de
+     * l'hôte y passe) : l'édition intelligente y vit — la paire se
+     * ferme, le fermant déjà présent se SAUTE, la citation
+     * s'apparie, le retour arrière d'une paire vide l'efface
+     * ENTIÈRE — une unité d'annulation par geste, la même recette
+     * que la connexion du clavier (l'insertion directe d'un hôte
+     * contournait tout cela : elle ne passe plus par ici sans le
+     * vouloir).
+     *
+     * @param text le texte tapé (null ou vide : rien)
+     */
+    public void typeText(String text) { smartTyper.typeText(text); }
+
+    /**
+     * TAPE UN CARACTÈRE comme le clavier (la barre de symboles) :
+     * la frappe intelligente d'abord, l'insertion ordinaire
+     * ensuite — la sélection vivante se remplace.
+     *
+     * @param ch le caractère tapé
+     */
+    public void typeChar(char ch) { smartTyper.typeChar(ch); }
+
+    /**
+     * LE RETOUR ARRIÈRE comme le clavier (la barre de symboles) :
+     * la paire vide s'efface ENTIÈRE, sinon la suppression
+     * ordinaire d'un caractère — la carte à champ vivante prend la
+     * touche avant le tampon.
+     */
+    public void pressBackspace() { smartTyper.pressBackspace(); }
+
+    /**
+     * L'ENTRÉE comme le clavier (la barre de symboles) : la carte à
+     * champ vivante prend la validation avant le tampon, la carte
+     * de complétion ensuite ; la sélection vivante se remplace PUIS
+     * l'Entrée s'indente (une seule unité d'annulation) ; le
+     * curseur nu prend l'Entrée qui s'indente (l'ouvrant ouvre son
+     * cran, la paire vide s'étale, le KDoc continue son étoile) —
+     * la même recette que les trois voies du clavier.
+     */
+    public void pressEnter() { smartTyper.pressEnter(); }
+
+    /**
+     * LA TABULATION comme le clavier (la barre de symboles) : la
+     * proposition fantôme se pose entière d'abord, sinon l'unité
+     * d'espaces se pose au curseur.
+     *
+     * @param columns les colonnes de l'unité d'espaces
+     */
+    public void pressTab(int columns) { smartTyper.pressTab(columns); }
 
     /** Inscrit un extrait au caret (le champ s'y pose sélectionné). */
     public void insertSnippet(String body, int fieldAt, int fieldEnd) {
