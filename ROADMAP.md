@@ -203,7 +203,7 @@ l'ampoule.
   attend son ADR).
 - 2026-12-12 (jour trois) — chantier 162 fermé : LA FACTURE IME DE
   LA RÉFÉRENCE (le terrain du jour trois : « l'IME n'est pas aussi
-  bien géré que Sora editor », l'analyse croisée sora-editor ↔
+  bien géré que Sora editor », l'analyse croisée de l'éditeur tiers ↔
   Pigma) : LE BATCH D'ANNULATION (UndoStack.beginBatchEdit/
   endBatchEdit + editTransaction — la composition entière de Gboard
   vaut UNE unité d'annulation, la facture MultiAction de la
@@ -226,7 +226,7 @@ l'ampoule.
 - 2026-12-12 (jour trois) — chantier 161 fermé : LA GLISSADE DU
   DOIGT (le terrain du jour trois : « Pigma manque fluidité,
   parfois quand je fais scroller je ressens des lags », l'analyse
-  croisée sora-editor ↔ Pigma) : L'INERTIE de la référence
+  croisée de l'éditeur tiers ↔ Pigma) : L'INERTIE de la référence
   (VelocityTracker + OverScroller, la boucle computeScroll
   rebouclée au VSYNC par postInvalidateOnAnimation — le doigt qui
   lâche, le texte CONTINUE ; le contact neuf la tue) ; LE DRAG

@@ -628,8 +628,8 @@ public final class Languages {
      * <p>LA FRONTIÈRE (le terrain : «
      * l'ouverture d'un type de fichier non supporté crashe ») : une
      * extension inconnue sert la famille NEUTRE ({@link #PLAIN}),
-     * JAMAIS {@code null} — la recette de la référence (sora-editor :
-     * la langue introuvable devient l'EmptyLanguage, le fichier
+     * JAMAIS {@code null} — la recette de la référence (la
+     * langue introuvable devient l'EmptyLanguage, le fichier
      * s'ouvre sans couleur plutôt que de tuer l'application). Un
      * hôte qui veut DISTINGUER l'inconnu teste
      * {@code byFileName(name) == PLAIN} ou tient sa propre table.</p>

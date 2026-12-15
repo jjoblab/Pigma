@@ -27,7 +27,7 @@ import jo.pigma.syntax.Languages;
  * devient du mojibake à caractères de contrôle), la langue se résout
  * par le nom de fichier (inconnu → la famille neutre). L'éditeur doit
  * TOUJOURS ouvrir, mesurer et dessiner — la recette de la référence
- * (sora-editor) : n'importe quel fichier s'ouvre sans crash.</p>
+ * (le retour du terrain) : n'importe quel fichier s'ouvre sans crash.</p>
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)

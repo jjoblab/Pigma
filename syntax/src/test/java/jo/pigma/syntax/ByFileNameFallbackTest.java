@@ -9,7 +9,7 @@ import static org.junit.Assert.assertSame;
  * LA FRONTIÈRE (le terrain : « l'ouverture
  * d'un type de fichier non supporté crashe l'application ») : le registre
  * rend JAMAIS null — une extension inconnue sert la famille neutre, la
- * recette de la référence (sora-editor : la langue introuvable devient
+ * recette de la référence (la langue introuvable devient
  * l'EmptyLanguage, le fichier s'ouvre sans couleur plutôt que de tuer
  * l'atelier).
  */
