@@ -108,4 +108,86 @@ public class CompletionCardTest {
         assertEquals("la documentation du CHOISI se montre", "La doc du second.",
                 card.entries().get(card.highlighted()).documentation());
     }
+
+    /**
+     * LE ⓘ DU CANDIDAT DOCUMENTÉ : le tap sur
+     * l'emplacement d'info SÉLECTIONNE la rangée (le choix explicite
+     * s'y arme — l'Entrée peut valider) et n'INSÈRE PAS le candidat
+     * (le relâchement d'une rangée nue insère, celui du ⓘ documente).
+     */
+    @Test
+    public void theInfoSlotSelectsAndDocuments() {
+        // la rangée NUE d'abord : le relâchement n'arme PAS le choix
+        // (l'insertion vit, pas la documentation)
+        card.set(List.of(
+                new CompletionCard.Entry("premiere", "",
+                        CompletionCard.KIND_WORD),
+                new CompletionCard.Entry("seconde", "", CompletionCard.KIND_WORD)),
+                "pre");
+        PopupMetrics metrics = new PopupMetrics(78.0f, 16.0f, 16.0f, 16.0f,
+                1080.0f, 1920.0f, 60.0f, 20.0f, 1.0f, 120.0f, 500.0f);
+        card.draw(new android.graphics.Canvas(), metrics);
+        assertTrue("le tap sur la rangée nue se consomme",
+                card.onTouchArea(card.poseX() + 40.0f, card.rowCenterY(0)));
+        assertTrue("le relâchement de la rangée nue se joue", card.onRelease());
+        assertFalse("la rangée nue n'arme pas le choix", card.chosen());
+        // LE ⓘ du candidat documenté : le tap sur l'emplacement
+        // d'info SÉLECTIONNE la rangée (le choix explicite s'y arme —
+        // l'Entrée peut valider) et n'INSÈRE PAS le candidat
+        card.set(List.of(
+                new CompletionCard.Entry("premiere", "", "Int",
+                        CompletionCard.KIND_FIELD, false, "La doc.", false,
+                        "", -1, -1),
+                new CompletionCard.Entry("seconde", "", CompletionCard.KIND_WORD)),
+                "pre");
+        card.draw(new android.graphics.Canvas(), metrics);
+        float rowY = card.rowCenterY(0);
+        // l'emplacement d'info : le bord droit de la rangée
+        float infoX = card.poseX() + card.width() - 20.0f;
+        assertTrue("le tap sur l'emplacement d'info se consomme",
+                card.onTouchArea(infoX, rowY));
+        assertEquals("la rangée du ⓘ se sélectionne", 0, card.highlighted());
+        assertTrue("le relâchement du ⓘ se joue", card.onRelease());
+        assertTrue("le ⓘ arme le CHOIX explicite (l'Entrée peut valider)",
+                card.chosen());
+    }
+
+    /**
+     * LA BASCULE LISTE ↔ DOCUMENTATION (le petit écran de
+     * la référence) : la place manquante à droite y REMPLACE la liste
+     * par la documentation du candidat courant (plein cadre) ; le tap
+     * joue le « ‹ Retour » — la liste renaît, l'écart ne survit pas à
+     * un autre candidat.
+     */
+    @Test
+    public void theDocumentationFlipsOnSmallScreens() {
+        card.set(List.of(new CompletionCard.Entry("premiere", "", "",
+                CompletionCard.KIND_WORD, false, "La doc du candidat.", false,
+                "", -1, -1)), "pre");
+        // PETIT ÉCRAN : la place manque à droite (moins de 150 dp au
+        // bord droit de la carte)
+        PopupMetrics narrow = new PopupMetrics(78.0f, 16.0f, 16.0f, 16.0f,
+                300.0f, 640.0f, 60.0f, 20.0f, 1.0f, 120.0f, 500.0f);
+        card.draw(new android.graphics.Canvas(), narrow);
+        assertTrue("la documentation remplace la liste (petit écran)",
+                card.docFlipped());
+        // le tap joue le retour — la documentation s'écarte
+        assertTrue("le tap se consomme (le retour prime)",
+                card.onTouchArea(card.poseX() + 40.0f, card.poseY() + 40.0f));
+        assertTrue("le relâchement joue le retour", card.onRelease());
+        assertEquals("l'écart se pose sur le candidat", "premiere",
+                card.docDismissedFor());
+        card.draw(new android.graphics.Canvas(), narrow);
+        assertFalse("la liste renaît (l'écart tient)", card.docFlipped());
+        // GRAND ÉCRAN : la place vit à droite — la documentation y
+        // reste à CÔTÉ, jamais plein cadre
+        PopupMetrics wide = new PopupMetrics(78.0f, 16.0f, 16.0f, 16.0f,
+                1080.0f, 1920.0f, 60.0f, 20.0f, 1.0f, 120.0f, 500.0f);
+        card.set(List.of(new CompletionCard.Entry("premiere", "", "",
+                CompletionCard.KIND_WORD, false, "La doc du candidat.", false,
+                "", -1, -1)), "pre");
+        card.draw(new android.graphics.Canvas(), wide);
+        assertFalse("la documentation vit à côté (grand écran)",
+                card.docFlipped());
+    }
 }

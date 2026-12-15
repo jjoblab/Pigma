@@ -994,20 +994,33 @@ public final class LspSession {
                 Either<List<CompletionItem>, CompletionList>> wire;
         private final java.util.concurrent.CompletableFuture<
                 List<LspCompletionItem>> items;
+        private final java.util.concurrent.CompletableFuture<Boolean> incomplete;
 
         private CompletionRequest(
                 java.util.concurrent.CompletableFuture<
                         Either<List<CompletionItem>, CompletionList>> wire,
                 java.util.concurrent.CompletableFuture<
-                        List<LspCompletionItem>> items) {
+                        List<LspCompletionItem>> items,
+                java.util.concurrent.CompletableFuture<Boolean> incomplete) {
             this.wire = wire;
             this.items = items;
+            this.incomplete = incomplete;
         }
 
         /** Le futur des candidats (la réponse y arrive). */
         public java.util.concurrent.CompletableFuture<
                 List<LspCompletionItem>> items() {
             return items;
+        }
+
+        /**
+         * La réponse annonce-t-elle sa liste RACCOURCIE
+         * ({@code isIncomplete} du protocole) ? Le client y sait
+         * qu'une frappe qui ÉTEND le mot doit RE-QUESTIONNER (la
+         * liste tronquée ne se rétrécit pas honnêtement).
+         */
+        public java.util.concurrent.CompletableFuture<Boolean> incomplete() {
+            return incomplete;
         }
 
         /**
@@ -1019,6 +1032,7 @@ public final class LspSession {
         public boolean cancel() {
             boolean cancelled = wire.cancel(true);
             items.cancel(true);
+            incomplete.cancel(true);
             return cancelled;
         }
     }
@@ -1041,8 +1055,28 @@ public final class LspSession {
         java.util.concurrent.CompletableFuture<
                 Either<List<CompletionItem>, CompletionList>> raw = launcher
                 .getRemoteProxy().getTextDocumentService().completion(params);
-        return new CompletionRequest(raw,
-                raw.thenApply(LspSession::completionItems));
+        // la COUPE se dit AVANT les candidats (l'écouteur du drapeau y
+        // court le premier — le client tient l'honnêteté de sa liste
+        // avant de la remplir)
+        java.util.concurrent.CompletableFuture<Boolean> shortened =
+                raw.thenApply(LspSession::listIncomplete);
+        java.util.concurrent.CompletableFuture<List<LspCompletionItem>> candidates =
+                raw.thenApply(LspSession::completionItems);
+        return new CompletionRequest(raw, candidates, shortened);
+    }
+
+    /**
+     * La réponse annonce-t-elle sa liste RACCOURCIE (le
+     * {@code isIncomplete} du protocole — une enveloppe nue ne
+     * l'annonce jamais : sa liste y vit entière).
+     *
+     * @param answer la réponse du serveur (liste nue ou enveloppe)
+     * @return vrai quand le serveur avoue sa coupe
+     */
+    private static boolean listIncomplete(
+            Either<List<CompletionItem>, CompletionList> answer) {
+        return answer != null && answer.getRight() != null
+                && answer.getRight().isIncomplete();
     }
 
     /**

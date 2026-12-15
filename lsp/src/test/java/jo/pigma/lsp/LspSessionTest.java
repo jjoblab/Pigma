@@ -39,6 +39,7 @@ import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
+import org.eclipse.lsp4j.CompletionItemLabelDetails;
 import org.eclipse.lsp4j.CompletionList;
 import org.eclipse.lsp4j.CompletionOptions;
 import org.eclipse.lsp4j.CompletionParams;
@@ -120,6 +121,12 @@ public class LspSessionTest {
 
         /** Vrai : l'aide aux paramètres se tait (le serveur ne sait pas). */
         volatile boolean signatureSilent;
+
+        /**
+         * Vrai : la réponse de complétion se déclare RACCOURCIE (l'enveloppe
+         * isIncomplete — le client y re-questionne à la frappe).
+         */
+        volatile boolean completionShortened;
 
         /** Vrai : l'initialisation déclare toutes les fonctions (l'essai des capacités). */
         volatile boolean declareAll;
@@ -340,6 +347,13 @@ public class LspSessionTest {
             first.setInsertText("premiere");
             first.setDocumentation(new MarkupContent("markdown",
                     "La **première** fonction."));
+            // LE LABELDETAILS DU PROTOCOLE : la FORME à
+            // droite (les paramètres), le FQN/paquet SOUS le nom
+            CompletionItemLabelDetails details =
+                    new CompletionItemLabelDetails();
+            details.setDetail("(nom: String)");
+            details.setDescription("demo.premiere");
+            first.setLabelDetails(details);
             CompletionItem second = new CompletionItem("poids");
             second.setKind(CompletionItemKind.Class);
             second.setDeprecated(Boolean.TRUE);
@@ -351,8 +365,15 @@ public class LspSessionTest {
             TextEdit edit = new TextEdit(
                     new Range(new Position(0, 0), new Position(0, 0)), "prime");
             third.setTextEdit(Either.forLeft(edit));
+            List<CompletionItem> items = List.of(first, second, third);
+            if (completionShortened) {
+                // l'enveloppe qui avoue sa coupe (le isIncomplete du
+                // protocole — le client y re-questionne à la frappe)
+                return CompletableFuture.completedFuture(
+                        Either.forRight(new CompletionList(true, items)));
+            }
             return CompletableFuture.completedFuture(
-                    Either.forLeft(List.of(first, second, third)));
+                    Either.forLeft(items));
         }
 
         @Override
@@ -924,6 +945,48 @@ public class LspSessionTest {
                 third.textEdit() != null);
         assertEquals("le remplacement porte son texte", "prime",
                 third.textEdit().newText());
+        session.shutdown();
+    }
+
+    /**
+     * LE LABELDETAILS ET LA COUPE AVOUÉE : la seconde
+     * colonne du protocole (description = le FQN/paquet sous le nom,
+     * detail = la forme à droite) survit à l'adaptation ; la requête
+     * ANNULABLE porte l'honnêteté de la liste (l'enveloppe
+     * isIncomplete — le client y sait re-questionner à la frappe,
+     * la liste complète se rétrécit au client seul).
+     */
+    @Test
+    public void completionCarriesLabelDetailsAndHonesty() throws Exception {
+        TrialServer server = new TrialServer();
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        // LA LISTE COMPLÈTE : la coupe se déclare fausse
+        LspSession.CompletionRequest complete = session.completionCancellable(
+                "file:///demo.java", new LspPosition(0, 2));
+        List<LspCompletionItem> candidates = complete.items()
+                .get(5, TimeUnit.SECONDS);
+        assertFalse("la liste entière se déclare entière",
+                complete.incomplete().get(5, TimeUnit.SECONDS));
+        LspCompletionItem first = candidates.get(0);
+        assertEquals("la forme survit (le labelDetails.detail)",
+                "(nom: String)", first.labelShape());
+        assertEquals("le FQN sous le nom survit (le labelDetails.description)",
+                "demo.premiere", first.packageHint());
+        // le candidat NU ne porte ni forme ni paquet
+        LspCompletionItem second = candidates.get(1);
+        assertEquals("le candidat nu ne porte pas de forme", "",
+                second.labelShape());
+        assertEquals("le candidat nu ne porte pas de paquet", "",
+                second.packageHint());
+        // LA LISTE RACCOURCIE : l'enveloppe avoue sa coupe
+        server.completionShortened = true;
+        LspSession.CompletionRequest shortened = session.completionCancellable(
+                "file:///demo.java", new LspPosition(0, 2));
+        assertEquals("les candidats raccourcis vivent quand même", 3,
+                shortened.items().get(5, TimeUnit.SECONDS).size());
+        assertTrue("la coupe se déclare (le isIncomplete du protocole)",
+                shortened.incomplete().get(5, TimeUnit.SECONDS));
         session.shutdown();
     }
 

@@ -16,6 +16,7 @@ import jo.pigma.core.TextBuffer;
 import jo.pigma.core.TextListener;
 import jo.pigma.editor.CompletionEngine;
 import jo.pigma.editor.EditorView;
+import jo.pigma.editor.internal.suggest.CompletionRank;
 import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.editor.popups.DiagnosticCard;
 import jo.pigma.editor.popups.GotoCard;
@@ -358,6 +359,12 @@ public final class LspEditor {
      * porte le panneau adjacent, le REMPLACEMENT propre porte la
      * plage (la plage du protocole devient décalages du tampon).
      *
+     * <p>LE labelDetails DU PROTOCOLE PRIME : sa
+     * description porte le FQN/paquet SOUS le nom (l'origine), son
+     * détail porte la FORME (paramètres, lambda, type) — sans lui, la
+     * recette d'avant vit : un détail de serveur QUALIFIÉ se lit
+     * comme l'origine, une signature ou un type demeure à droite.</p>
+     *
      * @param candidate le candidat du serveur
      * @return la rangée de la carte
      */
@@ -390,18 +397,20 @@ public final class LspEditor {
                 insert = candidate.textEdit().newText();
             }
         }
-        // LA SECONDE LIGNE (le terrain du terrain : « le fqn sous le
-        // mot en cours comme codeassist, pas à son opposé ») : le détail
-        // du serveur se PARTAGE — un CHEMIN QUALIFIÉ (le fqcn d'un type
-        // du classpath, « java.util.ArrayList ») vit sous le nom comme
-        // l'ORIGINE ; une signature ou un type (« (E) -> Boolean », « int »)
-        // demeure le TYPE à droite de la seconde ligne — la facture de
-        // la référence (l'origine à gauche, le type à droite)
-        String origin = "";
-        String type = candidate.detail();
-        if (isQualifiedName(type)) {
-            origin = type;
-            type = "";
+        // LA SECONDE LIGNE ET LA COLONNE DE DROITE : le labelDetails du
+        // protocole (description = le FQN sous le mot, detail = la
+        // forme à droite) ; sans lui, le détail du serveur se PARTAGE —
+        // un CHEMIN QUALIFIÉ (le fqcn d'un type du classpath,
+        // « java.util.ArrayList ») vit sous le nom comme l'ORIGINE ;
+        // une signature ou un type (« (E) -> Boolean », « int »)
+        // demeure le TYPE à droite — la facture de la référence
+        String origin = candidate.packageHint();
+        String type = candidate.labelShape();
+        if (origin.isEmpty() && isQualifiedName(candidate.detail())) {
+            origin = candidate.detail();
+        }
+        if (type.isEmpty() && !isQualifiedName(candidate.detail())) {
+            type = candidate.detail();
         }
         return new CompletionCard.Entry(candidate.label(), origin, type,
                 kindOf(candidate.kind()), candidate.deprecated(),
@@ -435,36 +444,77 @@ public final class LspEditor {
     }
 
     /**
-     * Le candidat répond-il au préfixe tapé ? Le texte de FILTRAGE du
-     * serveur d'abord (le nom nu), le libellé ensuite ; quand la
-     * plage du serveur commence AVANT le mot (un import qualifié —
-     * {@code java.ut} — le mot tapé n'est que « ut »), le texte de la
-     * plage entière au curseur est le préfixe.
+     * LE PALIER du candidat au mot tapé (la recette de la
+     * référence) : la correspondance EXACTE d'abord, le préfixe
+     * SENSIBLE à la casse, le préfixe PLIÉ, les BOSSONS DU CHAMEAU
+     * (« CS » y attrape « ColumnScope »), la SOUS-SÉQUENCE dans
+     * l'ordre. Le texte de FILTRAGE du serveur d'abord (le nom nu),
+     * le libellé ensuite ; quand la plage du serveur commence AVANT
+     * le mot (un import qualifié — {@code java.ut|} — le mot tapé
+     * n'est que « ut »), le palier du texte de la plage entière au
+     * curseur répond à sa place.
      */
-    private boolean candidateMatches(jo.pigma.lsp.LspCompletionItem candidate,
+    private static int completionTier(jo.pigma.lsp.LspCompletionItem candidate,
             String prefix, TextBuffer buffer, int caret) {
         if (prefix.isEmpty()) {
+            return CompletionRank.TIER_PREFIX_FOLDED;
+        }
+        int best = CompletionRank.tier(prefix, candidate.filterKey());
+        if (best == CompletionRank.TIER_NONE) {
+            best = CompletionRank.tier(prefix, candidate.label());
+        }
+        if (best != CompletionRank.TIER_NONE) {
+            return best;
+        }
+        String typed = qualifiedTypedText(candidate, buffer, caret);
+        if (typed != null && !typed.isEmpty()) {
+            int viaEdit = CompletionRank.tier(typed, candidate.filterKey());
+            if (viaEdit == CompletionRank.TIER_NONE) {
+                viaEdit = CompletionRank.tier(typed, candidate.label());
+            }
+            return viaEdit;
+        }
+        return CompletionRank.TIER_NONE;
+    }
+
+    /**
+     * Le candidat répond-il à la FAUTE BORNÉE (le dernier recours de
+     * la référence : « Colunm » y attrape « Column », jamais quand un
+     * palier d'avant répond) ? Le nom nu, le libellé, puis la plage
+     * qualifiée du serveur.
+     */
+    private static boolean completionTypo(jo.pigma.lsp.LspCompletionItem candidate,
+            String prefix, TextBuffer buffer, int caret) {
+        if (prefix.isEmpty()) {
+            return false;
+        }
+        if (CompletionRank.typoNear(prefix, candidate.filterKey())
+                || CompletionRank.typoNear(prefix, candidate.label())) {
             return true;
         }
-        String key = candidate.filterKey();
-        if (key.regionMatches(true, 0, prefix, 0, prefix.length())
-                || candidate.label().regionMatches(true, 0, prefix, 0,
-                        prefix.length())) {
-            return true;
-        }
+        String typed = qualifiedTypedText(candidate, buffer, caret);
+        return typed != null && !typed.isEmpty()
+                && (CompletionRank.typoNear(typed, candidate.filterKey())
+                        || CompletionRank.typoNear(typed, candidate.label()));
+    }
+
+    /**
+     * Le texte tapé de la PLAGE du serveur quand elle commence avant
+     * le mot (l'import qualifié) : le texte entre l'ouverture de la
+     * plage et le curseur, null quand la plage ne couvre pas le mot.
+     */
+    private static String qualifiedTypedText(jo.pigma.lsp.LspCompletionItem candidate,
+            TextBuffer buffer, int caret) {
         jo.pigma.lsp.LspTextEdit edit = candidate.textEdit();
         if (edit == null || caret > buffer.length()) {
-            return false;
+            return null;
         }
         int start = edit.range().start().toOffset(buffer);
         if (start < 0 || start >= caret
                 || buffer.lineOfOffset(start) != buffer.lineOfOffset(caret)) {
-            return false;
+            return null;
         }
-        String typed = buffer.getText(start, caret).toString();
-        return key.regionMatches(true, 0, typed, 0, typed.length())
-                || candidate.label().regionMatches(true, 0, typed, 0,
-                        typed.length());
+        return buffer.getText(start, caret).toString();
     }
 
     /**
@@ -871,6 +921,16 @@ public final class LspEditor {
      * à l'annulation du futur) — UNE requête en vol, jamais deux.
      */
     private volatile LspSession.CompletionRequest completionInFlight;
+
+    /**
+     * La dernière réponse du serveur était-elle COMPLÈTE ? Une liste
+     * raccourcie ({@code isIncomplete} du protocole — le plafond
+     * d'affichage des serveurs forge) se RE-QUESTIONNE à la frappe
+     * qui ÉTEND le mot ; une liste complète se rétrécit seule au
+     * client (la liste locale filtrée quand la réponse
+     * est complète).
+     */
+    private volatile boolean completionCacheComplete = true;
 
     /** L'ancre du mot de la requête en vol (ligne:colonne de son début). */
     private volatile String inFlightAnchor;
@@ -3328,14 +3388,19 @@ public final class LspEditor {
                     inFlightAnchor = null;
                     flying.cancel();
                 }
-                if (!extendsCache || !flyingSameWord) {
+                if (!extendsCache || !flyingSameWord || !completionCacheComplete) {
                     armCompletionRequest();
                 }
             }
-            // le filtrage CÔTÉ CLIENT : le texte de filtrage du serveur,
-            // le libellé, puis le texte de la plage entière (l'import
-            // qualifié) ; l'ORDRE du serveur y demeure (le sortText
-            // prime, l'ordre d'arrivée sinon)
+            // LE FILTRAGE ET LE RANG CÔTÉ CLIENT (la
+            // recette de la référence) : le PALIER de la
+            // correspondance d'abord (exacte > préfixe casse >
+            // préfixe plié > bosselles du chameau > sous-séquence),
+            // l'ordre du serveur ensuite (le sortText prime, l'ordre
+            // d'arrivée sinon — le tri STABLE garde l'ordre du serveur
+            // DANS chaque palier) ; LA FAUTE BORNÉE en DERNIER RECOURS
+            // (elle ne s'ouvre QUE quand aucun candidat ne répond aux
+            // paliers d'avant)
             int caret = Math.min(view.getCaretOffset(), text.length());
             List<CompletionCard.Entry> filtered = new ArrayList<>();
             List<jo.pigma.lsp.LspCompletionItem> sorted;
@@ -3343,12 +3408,38 @@ public final class LspEditor {
                 sorted = new ArrayList<>(completionCache);
             }
             sorted.sort(LspEditor::completionOrder);
-            for (jo.pigma.lsp.LspCompletionItem candidate : sorted) {
-                if (candidateMatches(candidate, prefix, text, caret)) {
-                    filtered.add(entryOf(candidate));
-                    if (filtered.size() >= MAX_COMPLETION_ROWS) {
-                        break;
+            List<int[]> matched = new ArrayList<>();
+            boolean any = false;
+            for (int index = 0; index < sorted.size(); index++) {
+                int tier = completionTier(sorted.get(index), prefix, text, caret);
+                if (tier != CompletionRank.TIER_NONE) {
+                    matched.add(new int[] {tier, index});
+                    any = true;
+                }
+            }
+            if (!any) {
+                // LA FAUTE EN DERNIER RECOURS : « Colunm » y attrape
+                // « Column » — jamais tant qu'un palier honnête répond
+                matched.clear();
+                for (int index = 0; index < sorted.size(); index++) {
+                    if (completionTypo(sorted.get(index), prefix, text, caret)) {
+                        matched.add(new int[] {
+                                CompletionRank.TIER_TYPO,
+                                index});
                     }
+                }
+            }
+            // le tri par PALIER : stable — l'ordre du serveur vit
+            // au sein de chaque palier (le second nombre départage)
+            matched.sort(java.util.Comparator
+                    .<int[]>comparingInt(pair -> pair[0])
+                    .thenComparingInt(pair -> pair[1]));
+            int at = 0;
+            for (int[] pair : matched) {
+                filtered.add(entryOf(sorted.get(pair[1])));
+                at++;
+                if (at >= MAX_COMPLETION_ROWS) {
+                    break;
                 }
             }
             return filtered;
@@ -3822,6 +3913,13 @@ public final class LspEditor {
                     alive.completionCancellable(uri, new LspPosition(line, column));
             completionInFlight = request;
             inFlightAnchor = askedAnchor;
+            // LA COUPE SE DIT AVANT LE REMPLISSAGE : une
+            // liste raccourcie se re-questionne à la frappe qui étend
+            // le mot, une liste complète se rétrécit au client seul —
+            // l'écouteur du drapeau court le PREMIER (la réponse du
+            // protocole y déroule ses dérivés dans l'ordre)
+            request.incomplete().whenComplete((shortened, error) ->
+                    completionCacheComplete = Boolean.TRUE.equals(shortened));
             request.items().whenComplete((candidates, failure) -> {
                 if (completionInFlight == request) {
                     completionInFlight = null;

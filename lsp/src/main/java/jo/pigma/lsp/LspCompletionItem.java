@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
+import org.eclipse.lsp4j.CompletionItemLabelDetails;
 import org.eclipse.lsp4j.InsertReplaceEdit;
 import org.eclipse.lsp4j.InsertTextFormat;
 import org.eclipse.lsp4j.MarkupContent;
@@ -62,6 +63,18 @@ public final class LspCompletionItem {
     /** Le candidat est-il obsolète (le barré de la carte) ? */
     private final boolean deprecated;
 
+    /**
+     * La FORME du candidat (le labelDetails.detail du protocole — les
+     * paramètres d'une fonction, sa lambda, le type d'un champ).
+     */
+    private final String labelShape;
+
+    /**
+     * Le FQN/paquet du candidat (le labelDetails.description du
+     * protocole — la seconde ligne de la rangée à la référence).
+     */
+    private final String packageHint;
+
     /** Le billet du protocole — la résolution le renverra (jamais rendu). */
     private final CompletionItem raw;
 
@@ -69,6 +82,7 @@ public final class LspCompletionItem {
             String documentation, boolean markdownDoc, String insertText,
             LspTextEdit textEdit, List<LspTextEdit> additionalTextEdits,
             String sortText, String filterText, boolean deprecated,
+            String labelShape, String packageHint,
             CompletionItem raw) {
         this.label = label;
         this.kind = kind;
@@ -81,6 +95,8 @@ public final class LspCompletionItem {
         this.sortText = sortText;
         this.filterText = filterText;
         this.deprecated = deprecated;
+        this.labelShape = labelShape;
+        this.packageHint = packageHint;
         this.raw = raw;
     }
 
@@ -105,6 +121,7 @@ public final class LspCompletionItem {
                 && doc.getRight() != null && "markdown".equals(doc.getRight().getKind());
         String documentation = documentationText(doc);
         LspTextEdit edit = editOf(item);
+        CompletionItemLabelDetails details = item.getLabelDetails();
         return new LspCompletionItem(
                 item.getLabel(),
                 nature == null ? 0 : nature.getValue(),
@@ -117,6 +134,8 @@ public final class LspCompletionItem {
                 text(item.getSortText()),
                 text(item.getFilterText()),
                 Boolean.TRUE.equals(item.getDeprecated()),
+                details == null ? "" : text(details.getDetail()),
+                details == null ? "" : text(details.getDescription()),
                 item);
     }
 
@@ -158,6 +177,8 @@ public final class LspCompletionItem {
                 sortText,
                 filterText,
                 deprecated,
+                labelShape,
+                packageHint,
                 raw);
     }
 
@@ -219,6 +240,22 @@ public final class LspCompletionItem {
     /** Le candidat est-il obsolète ? */
     public boolean deprecated() {
         return deprecated;
+    }
+
+    /**
+     * La FORME du candidat (le labelDetails.detail du protocole —
+     * vide quand le serveur n'en porte pas).
+     */
+    public String labelShape() {
+        return labelShape;
+    }
+
+    /**
+     * Le FQN/paquet du candidat (le labelDetails.description du
+     * protocole — vide quand le serveur n'en porte pas).
+     */
+    public String packageHint() {
+        return packageHint;
     }
 
     /** Le billet du protocole (la résolution le renvoie — package seul). */

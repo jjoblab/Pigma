@@ -56,6 +56,20 @@ public final class CompletionCard {
     /** Le filet d'accent de la rangée courante (dp). */
     private static final int ACCENT_BAR_DP = 4;
 
+    /**
+     * L'EMPLACEMENT RÉSERVÉ DE L'INFO (dp) : la colonne de droite de
+     * chaque rangée — le ⓘ d'un candidat documenté y vit, l'espace y
+     * demeure vide sinon (l'alignement des types à droite y tient,
+     * la facture de la référence).
+     */
+    private static final int INFO_SLOT_DP = 18;
+
+    /** Le rayon du glyphe d'info (dp). */
+    private static final int INFO_RADIUS_DP = 6;
+
+    /** La hauteur de la bande de RETOUR de la documentation plein écran (dp). */
+    private static final int DOC_BACK_DP = 40;
+
     /** La nature inconnue : le carré neutre, aucune lettre dedans. */
     public static final int KIND_UNKNOWN = 0;
 
@@ -339,6 +353,10 @@ public final class CompletionCard {
         entries = fresh;
         prefix = typedPrefix == null ? "" : typedPrefix;
         if (changed) {
+            // le mot neuf range l'écart de documentation d'avant (le
+            // « ‹ Retour » du plein cadre ne survit pas à la liste
+            // qui re-naît)
+            docDismissedFor = null;
             // la carte qui RE-NAÎT re-choisit son côté (le mot
             // d'avant a rangé son côté — le clavier a pu bouger
             // entre-temps) ; la carte vivante garde le sien
@@ -470,9 +488,38 @@ public final class CompletionCard {
         return chosen;
     }
 
+    /** Le nom du candidat dont la documentation est ÉCARTÉE (le « ‹ Retour » du plein cadre). */
+    private String docDismissedFor;
+
+    /**
+     * La documentation REMPLACE-T-ELLE la liste ? (petit écran sans
+     * place à droite : le panneau y vit PLEIN CADRE avec son retour,
+     * la facture de la référence — la bascule liste ↔ documentation).
+     */
+    private boolean docFlippedNow;
+
+    /** La rangée dont le ⓘ est ARMÉ (le relâchement y demande la documentation). */
+    private int armedInfoRow = -1;
+
+    /** Le relâchement rangera le panneau plein cadre (le « ‹ Retour » armé). */
+    private boolean armedDismissDoc;
+
     /** La première rangée de la fenêtre courante. */
     public int topRow() {
         return topRow;
+    }
+
+    /**
+     * La documentation remplace-t-elle la liste ? (la décision de la
+     * DERNIÈRE trame — le harnais le lit).
+     */
+    boolean docFlipped() {
+        return docFlippedNow;
+    }
+
+    /** Le nom dont la documentation est écartée (le harnais le lit). */
+    String docDismissedFor() {
+        return docDismissedFor;
     }
 
     /** Le nombre de rangées montrées. */
@@ -584,7 +631,7 @@ public final class CompletionCard {
      * @return vrai quand la fenêtre a bougé (le résidu se peint)
      */
     public boolean dragRows(float dy) {
-        if (!isShown()) {
+        if (!isShown() || docFlippedNow) {
             return false;
         }
         dragRemainder += dy;
@@ -633,16 +680,34 @@ public final class CompletionCard {
                 || y < poseY || y >= poseY + cardH) {
             return false;
         }
+        // LA DOCUMENTATION PLEIN CADRE (petit écran) : tout tap y
+        // RANGÉ le panneau — le retour prime, la liste renaît
+        if (docFlippedNow) {
+            armedRow = -1;
+            armedInfoRow = -1;
+            armedDismissDoc = true;
+            return true;
+        }
         float rowH = rowHeight();
         float rowsBottom = poseY + dp(PAD_DP) + shownRows * rowH;
         armedRow = -1;
+        armedInfoRow = -1;
         if (y < rowsBottom) {
             // le hit-test suit le défilement FLUIDE (le résidu y se
             // déduit — la rangée visée est celle peinte sous le doigt)
             int row = (int) ((y - poseY - dp(PAD_DP) - rowOffset()) / rowH) + topRow;
             if (row >= topRow && row < topRow + shownRows && row < entries.size()) {
-                armedRow = row;
-                highlighted = row;
+                // LE ⓘ DU CANDIDAT : le tap sur
+                // l'emplacement d'info SÉLECTIONNE la rangée et y
+                // demande SA documentation — l'insertion n'y vit pas
+                float infoLeft = typeColumnEnd() - dp(6);
+                if (x >= infoLeft && !entries.get(row).documentation().isEmpty()) {
+                    armedInfoRow = row;
+                    highlighted = row;
+                } else {
+                    armedRow = row;
+                    highlighted = row;
+                }
             }
         }
         return true;
@@ -656,6 +721,29 @@ public final class CompletionCard {
      * @return vrai quand la rangée armée s'est jouée
      */
     public boolean onRelease() {
+        // LE RETOUR DU PLEIN CADRE : la documentation s'écarte, la
+        // liste renaît (le tap y joue le « ‹ Retour »)
+        if (armedDismissDoc) {
+            armedDismissDoc = false;
+            if (highlighted >= 0 && highlighted < entries.size()) {
+                docDismissedFor = entries.get(highlighted).name();
+            }
+            return true;
+        }
+        // LE ⓘ DU CANDIDAT : la rangée se SÉLECTIONNE et SA
+        // documentation se demande (la résolution du serveur y
+        // répond — le panneau naît à son retour) ; l'insertion n'y
+        // vit pas
+        if (armedInfoRow >= 0 && armedInfoRow < entries.size()) {
+            Entry info = entries.get(armedInfoRow);
+            armedInfoRow = -1;
+            chosen = true;
+            if (editor != null) {
+                editor.completionEngine().cardChosenDocumentation();
+            }
+            keepCurrentVisible();
+            return true;
+        }
         if (armedRow < 0) {
             return false;
         }
@@ -742,10 +830,40 @@ public final class CompletionCard {
         float rowH = rowHeight();
         float pad = dp(PAD_DP);
         float rowsBottom = poseY + pad + shownRows * rowH;
+        // LA BASCULE LISTE ↔ DOCUMENTATION (la facture de
+        // de la référence sur petit écran) : quand la place manque à
+        // droite, la documentation du candidat courant REMPLACE la
+        // liste (plein cadre avec son « ‹ Retour ») ; la place y vit —
+        // le panneau revient à côté
+        docFlippedNow = wantsFlippedDoc(metrics);
         // LE CONTENEUR CLIPPE LES RANGÉES (la leçon de la référence) : le
-        // défilement fluide y peint sous la fenêtre, jamais au-delà
+        // défilement fluide y peint sous la fenêtre, jamais au-delà —
+        // la documentation PLEIN CADRE y vit sur la carte ENTIÈRE
+        // (jusqu'au pied, la bande de retour y demande sa place)
         int clipSave = canvas.save();
-        canvas.clipRect(poseX, poseY, poseX + cardW, rowsBottom);
+        canvas.clipRect(poseX, poseY, poseX + cardW,
+                docFlippedNow ? poseY + cardH : rowsBottom);
+        if (docFlippedNow) {
+            drawFlippedDoc(canvas, metrics, rowsBottom);
+        } else {
+            drawRows(canvas, metrics, rowH, pad, rowsBottom, radius);
+        }
+        drawScrollbar(canvas, rowsBottom);
+        canvas.restoreToCount(clipSave);
+        drawFooter(canvas, rowsBottom);
+        if (!docFlippedNow) {
+            drawDocumentation(canvas, metrics);
+        }
+        canvas.restore();
+        canvas.restore();
+    }
+
+    /**
+     * Les rangées de la liste (le nom, le type à droite de la première
+     * ligne, l'origine dessous, l'emplacement d'info).
+     */
+    private void drawRows(Canvas canvas, PopupMetrics metrics, float rowH,
+            float pad, float rowsBottom, float radius) {
         for (int at = topRow; at < topRow + shownRows && at < entries.size(); at++) {
             float top = poseY + pad + (at - topRow) * rowH + rowOffset();
             if (at == highlighted) {
@@ -769,12 +887,14 @@ public final class CompletionCard {
                         first ? Math.min(selRadius, dp(ACCENT_BAR_DP)) : 0.0f);
             }
             drawIcon(canvas, entries.get(at).kind(),
-                    poseX + dp(10), top + rowH / 2.0f);
-            // LA RANGÉE À DEUX LIGNES (le terrain du terrain : « le fqn
-            // sous le mot en cours comme codeassist, pas à son opposé ») :
-            // le NOM sur la première ligne, l'ORIGINE (le FQN, le paquet,
-            // la classe déclarante) SOUS le mot à gauche, le TYPE à droite
-            // — la facture exacte de la référence (12 sp / 11 sp outline)
+                    poseX + dp(10), top + rowH * 0.40f);
+            // LA RANGÉE À LA FACTURE DE LA RÉFÉRENCE : le
+            // NOM sur la première ligne, le TYPE à SA DROITE (la forme
+            // de la fonction, le type de retour), l'ORIGINE (le FQN,
+            // le paquet, la classe déclarante) SOUS le mot à gauche —
+            // et L'EMPLACEMENT D'INFO à droite de toute rangée : le ⓘ
+            // d'un candidat documenté y vit, l'espace y demeure vide
+            // sinon (l'alignement des types à droite y tient)
             String name = ellipsize(entries.get(at).name(), nameColumnWidth());
             float nameX = poseX + dp(ICON_DP) + dp(8);
             drawLabel(canvas, name, nameX, top + rowH * 0.42f, at == highlighted);
@@ -789,6 +909,20 @@ public final class CompletionCard {
                         nameX + nameW,
                         top + rowH * 0.34f, strikePaint);
             }
+            // LE TYPE À DROITE DE LA PREMIÈRE LIGNE : la forme ou le
+            // type de retour, juste avant l'emplacement d'info
+            String detail = entries.get(at).detail();
+            if (!detail.isEmpty()) {
+                String shownDetail = shrink(detail, detailPaint, detailColumnWidth());
+                canvas.drawText(shownDetail,
+                        typeColumnEnd() - detailPaint.measureText(shownDetail),
+                        top + rowH * 0.42f, detailPaint);
+            }
+            // LE ⓘ DE LA DOCUMENTATION : l'emplacement demeure, le
+            // glyphe vit seul sur les candidats documentés
+            if (!entries.get(at).documentation().isEmpty()) {
+                drawInfoGlyph(canvas, infoColumnCenter(), top + rowH * 0.42f);
+            }
             String origin = entries.get(at).origin();
             if (!origin.isEmpty()) {
                 String shownOrigin = shrink(origin, detailPaint,
@@ -796,19 +930,80 @@ public final class CompletionCard {
                 canvas.drawText(shownOrigin, nameX,
                         top + rowH * 0.82f, detailPaint);
             }
-            String detail = entries.get(at).detail();
-            if (!detail.isEmpty()) {
-                String shownDetail = shrink(detail, detailPaint, detailColumnWidth());
-                canvas.drawText(shownDetail,
-                        poseX + cardW - dp(14) - detailPaint.measureText(shownDetail),
-                        top + rowH * 0.82f, detailPaint);
+        }
+    }
+
+    /**
+     * La documentation REMPLACE-T-ELLE la liste ? La place manque à
+     * droite (le petit écran de la référence), le candidat courant
+     * PORTE une documentation, et son « ‹ Retour » ne l'a pas écartée.
+     *
+     * @param metrics la géométrie courante de la vue
+     * @return vrai quand le panneau vit PLEIN CADRE à la place des rangées
+     */
+    private boolean wantsFlippedDoc(PopupMetrics metrics) {
+        if (highlighted < 0 || highlighted >= entries.size()) {
+            return false;
+        }
+        Entry entry = entries.get(highlighted);
+        if (entry.documentation().isEmpty()) {
+            return false;
+        }
+        if (entry.name().equals(docDismissedFor)) {
+            return false;
+        }
+        float margin = dp(MARGIN_DP);
+        float roomRight = metrics.viewWidth() - margin
+                - (poseX + cardW + dp(DOC_GAP_DP));
+        return roomRight < dp(DOC_MIN_DP);
+    }
+
+    /**
+     * La documentation PLEIN CADRE (petit écran — la bascule de la
+     * référence) : la bande « ‹ Retour » en tête, le nom du candidat
+     * à son opposé, le corps dessous — la liste y dort le temps de
+     * la lecture.
+     */
+    private void drawFlippedDoc(Canvas canvas, PopupMetrics metrics,
+            float rowsBottom) {
+        Entry entry = entries.get(highlighted);
+        float pad = dp(PAD_DP);
+        float backH = dp(DOC_BACK_DP);
+        // LA BANDE DE RETOUR (le « ‹ Retour » de la référence)
+        canvas.drawText("‹", poseX + dp(14), poseY + pad + backH * 0.62f,
+                footerPaint);
+        canvas.drawText("Retour", poseX + dp(24), poseY + pad + backH * 0.62f,
+                footerPaint);
+        String label = ellipsize(entry.name(),
+                cardW - dp(90) - 2 * dp(14));
+        canvas.drawText(label,
+                poseX + cardW - dp(14) - footerPaint.measureText(label),
+                poseY + pad + backH * 0.62f, footerPaint);
+        // le filet sous la bande
+        canvas.drawLines(new float[] {
+                poseX + dp(8), poseY + pad + backH,
+                poseX + cardW - dp(8), poseY + pad + backH }, footerRulePaint);
+        // LE CORPS (la documentation balisée ou nue du candidat)
+        boolean rich = entry.markdownDoc()
+                || MarkdownDoc.isRich(entry.documentation());
+        List<MarkdownDoc.Block> blocks = rich
+                ? MarkdownDoc.parse(entry.documentation())
+                : plainBlocks(entry.documentation());
+        float contentX = poseX + dp(8);
+        float contentW = cardW - 2 * dp(8);
+        float contentTop = poseY + pad + backH + dp(4);
+        float avail = poseY + cardH - dp(FOOTER_DP) - dp(4) - contentTop;
+        List<MarkdownPane.Row> laid = docPane.layout(blocks, contentW, 1);
+        for (int rows = DOC_MAX_ROWS; rows > 0; rows--) {
+            laid = docPane.layout(blocks, contentW, rows);
+            if (docPane.height(laid) <= avail) {
+                break;
             }
         }
-        drawScrollbar(canvas, rowsBottom);
-        canvas.restoreToCount(clipSave);
-        drawFooter(canvas, rowsBottom);
-        drawDocumentation(canvas, metrics);
-        canvas.restore();
+        canvas.save();
+        canvas.clipRect(contentX, contentTop, contentX + contentW,
+                poseY + cardH - dp(FOOTER_DP));
+        docPane.draw(canvas, laid, contentX, contentTop, contentW);
         canvas.restore();
     }
 
@@ -816,9 +1011,9 @@ public final class CompletionCard {
      * Le panneau de documentation du candidat CHOISI (la référence
      * documente son candidat retenu — la documentation du serveur
      * y vit, la résolution y répond) : À DROITE de la carte quand
-     * la place y vit (la hauteur s'y accorde), DESSOUS sinon (la
-     * largeur de la carte y sert, la hauteur s'y borne) ; le candidat
-     * sans documentation n'y peint RIEN.
+     * la place y vit (la hauteur s'y accorde) ; la place manquante y
+     * bascule la documentation PLEIN CADRE à la place de la liste
+     * (voir {@link #wantsFlippedDoc}).
      */
     private void drawDocumentation(Canvas canvas, PopupMetrics metrics) {
         if (highlighted < 0 || highlighted >= entries.size()) {
@@ -836,29 +1031,23 @@ public final class CompletionCard {
         float margin = dp(MARGIN_DP);
         float gap = dp(DOC_GAP_DP);
         float roomRight = metrics.viewWidth() - margin - (poseX + cardW + gap);
-        float paneW;
-        float paneX;
-        float paneY;
-        float paneH;
-        if (roomRight >= dp(DOC_MIN_DP)) {
-            paneW = Math.min(roomRight, dp(DOC_MAX_DP));
-            paneX = poseX + cardW + gap;
-            paneY = poseY;
-            paneH = cardH;
-        } else {
-            paneW = cardW;
-            paneX = poseX;
-            paneY = poseY + cardH + gap;
-            paneH = Math.min(dp(220),
-                    metrics.viewHeight() - margin - paneY);
-        }
-        if (paneH < dp(40)) {
+        // la place manquante y bascule la documentation PLEIN CADRE
+        // (wantsFlippedDoc l'a déjà décidé — le panneau à côté ne
+        // s'y peint pas)
+        if (roomRight < dp(DOC_MIN_DP)) {
             return;
         }
+        float paneW = Math.min(roomRight, dp(DOC_MAX_DP));
+        float paneX = poseX + cardW + gap;
+        float paneY = poseY;
+        float paneH = cardH;
         List<MarkdownPane.Row> rows = docPane.layout(blocks,
                 paneW - 2 * dp(8), DOC_MAX_ROWS);
         float contentH = docPane.height(rows);
         paneH = Math.min(paneH, contentH + 2 * dp(8));
+        if (paneH < dp(40)) {
+            return;
+        }
         canvas.drawRoundRect(paneX, paneY, paneX + paneW, paneY + paneH,
                 dp(style.cornerRadiusDp()), dp(style.cornerRadiusDp()), cardPaint);
         canvas.drawRoundRect(paneX, paneY, paneX + paneW, paneY + paneH,
@@ -1029,50 +1218,86 @@ public final class CompletionCard {
     }
 
     /**
-     * La largeur qu'il faut pour le plus large nom + l'icône, la plus
-     * large ORIGINE et le plus large type de la seconde ligne,
-     * respirations comprises.
+     * La largeur qu'il faut : le plus large nom SA colonne de type
+     * (ligne 1), la plus large ORIGINE (ligne 2), l'emplacement
+     * d'info, respirations comprises.
      */
     private float measuredWidth() {
         float widestName = 0.0f;
-        float widestSecond = 0.0f;
+        float widestOrigin = 0.0f;
+        float widestDetail = 0.0f;
         for (Entry entry : entries) {
             widestName = Math.max(widestName, textPaint.measureText(entry.name()));
-            float second = 0.0f;
             if (!entry.origin().isEmpty()) {
-                second += detailPaint.measureText(entry.origin());
+                widestOrigin = Math.max(widestOrigin,
+                        detailPaint.measureText(entry.origin()));
             }
             if (!entry.detail().isEmpty()) {
-                second += dp(16) + detailPaint.measureText(entry.detail());
+                widestDetail = Math.max(widestDetail,
+                        detailPaint.measureText(entry.detail()));
             }
-            widestSecond = Math.max(widestSecond, second);
         }
-        return dp(ICON_DP) + dp(8) + Math.max(widestName, widestSecond)
-                + 2 * dp(14);
+        float firstLine = widestName + dp(16) + widestDetail;
+        return dp(ICON_DP) + dp(8) + Math.max(firstLine, widestOrigin)
+                + dp(INFO_SLOT_DP) + 2 * dp(14);
     }
 
-    /** La largeur de la colonne du nom (LA LIGNE ENTIÈRE — le type
-     * vit sur la seconde ligne, plus jamais à droite du nom). */
+    /** La largeur de la colonne du nom (le type réclame la sienne sur SA ligne). */
     private float nameColumnWidth() {
+        return cardW - dp(ICON_DP) - dp(8) - detailReserved() - dp(INFO_SLOT_DP)
+                - 2 * dp(14);
+    }
+
+    /**
+     * La largeur de la colonne de la seconde ligne (l'origine y vit
+     * seule, à gauche, à l'opposé du type).
+     */
+    private float secondLineColumnWidth() {
         return cardW - dp(ICON_DP) - dp(8) - 2 * dp(14);
     }
 
-    /** La largeur de la colonne de la seconde ligne (l'origine à
-     * gauche, le type à droite). */
-    private float secondLineColumnWidth() {
-        return cardW - dp(ICON_DP) - dp(8) - detailReserved() - 2 * dp(14);
-    }
-
-    /** La largeur de la colonne du détail. */
+    /** La largeur de la colonne du type (la première ligne). */
     private float detailColumnWidth() {
         return detailReserved() - dp(8);
     }
 
-    /** La largeur réservée au détail (nulle sans aucun détail). */
+    /**
+     * Le bord DROIT de la colonne du type (la première ligne) — le
+     * type s'y aligne à droite, juste avant l'emplacement d'info.
+     */
+    private float typeColumnEnd() {
+        return poseX + cardW - dp(14) - dp(INFO_SLOT_DP);
+    }
+
+    /** Le centre de l'emplacement d'info (le ⓘ d'un candidat documenté). */
+    private float infoColumnCenter() {
+        return typeColumnEnd() + dp(INFO_SLOT_DP) / 2.0f;
+    }
+
+    /**
+     * Le ⓘ DE LA DOCUMENTATION : le petit rond barré d'un i — la
+     * couleur neutre de la carte, jamais l'accent (le candidat parle,
+     * l'information chuchote).
+     */
+    private void drawInfoGlyph(Canvas canvas, float cx, float baseline) {
+        iconStrokePaint.setColor(style.hintArgb());
+        iconStrokePaint.setStrokeWidth(1.2f * density);
+        canvas.drawCircle(cx, baseline - dp(4), dp(INFO_RADIUS_DP),
+                iconStrokePaint);
+        iconLetterPaint.setColor(style.hintArgb());
+        String glyph = "i";
+        canvas.drawText(glyph,
+                cx - iconLetterPaint.measureText(glyph) / 2.0f,
+                baseline - dp(1), iconLetterPaint);
+    }
+
+    /**
+     * La largeur réservée au détail (nulle sans aucun détail) : un
+     * tiers de la carte, plafonné au plus large détail.
+     */
     private float detailReserved() {
         for (Entry entry : entries) {
             if (!entry.detail().isEmpty()) {
-                // un tiers de la carte, plafonné au plus large détail
                 return Math.min(dp(140), measuredDetailWidth() + dp(8));
             }
         }
