@@ -2837,10 +2837,32 @@ public final class LspEditor {
      */
     private void askCodeActions(int line) {
         final int asked = line;
+        // LA PLAGE DU PREMIER DIAGNOSTIC de la ligne porte la question
+        // quand elle vit (le retour du terrain : les correctifs
+        // d'import du moteur naissent à la position du nom diagnostiqué
+        // — le début de ligne ne le dit jamais) ; sans diagnostic, la
+        // ligne du CURSEUR y tient lieu (la carte des actions vit au
+        // caret, non au mot d'un diagnostic)
         LspRange range = lineRange(asked);
+        List<LspDiagnostic> context = diagnosticsOf(asked);
+        if (!context.isEmpty()) {
+            range = new LspRange(context.get(0).range().start(),
+                    context.get(0).range().end());
+        } else {
+            TextBuffer text = view.getBuffer();
+            int caret = Math.min(view.getCaretOffset(), text.length());
+            int caretLine = text.lineOfOffset(caret);
+            if (caretLine == asked) {
+                int lineStart = text.getLineStart(caretLine);
+                range = new LspRange(
+                        new LspPosition(asked, 0),
+                        new LspPosition(asked,
+                                Math.max(0, caret - lineStart)));
+            }
+        }
         final long change = documentChangeGeneration.get();
         flushPendingDocument();
-        session.codeActions(uri, range, diagnosticsOf(asked))
+        session.codeActions(uri, range, context)
                 .whenComplete((answer, failure) -> view.post(() -> {
                     if (change != documentChangeGeneration.get()) {
                         return; // le document a changé : la réponse parle de l'ancien
@@ -3660,7 +3682,7 @@ public final class LspEditor {
         if (cached != null) {
             return cached;
         }
-        askDiagnosticFixes(line, cacheKey);
+        askDiagnosticFixes(line, message, cacheKey);
         return List.of();
     }
 
@@ -3671,12 +3693,35 @@ public final class LspEditor {
      * les correctifs arrivent dessous — la popup de la référence
      * s'habille pareillement en deux temps).
      *
+     * <p>LA PLAGE DU DIAGNOSTIC porte la question (le retour du
+     * terrain : « dans le Quick fix du popupview diagnostic il
+     * devrait y avoir un fix pour add import ») : la demande au
+     * DÉBUT DE LIGNE ne disait jamais au moteur le MOT diagnostiqué
+     * — ses candidats d'import vivent à la position du nom non
+     * résolu, pas à la colonne zéro. LA SUGGESTION D'IMPORT vit
+     * DANS L'ÉTAGE des correctifs (la facture de la référence : sa
+     * popup d'erreur mêle le message ET ses correctifs — l'import
+     * manquant s'y corrige d'un clic).</p>
+     *
      * @param line     la ligne du diagnostic
+     * @param message  le message du diagnostic (sa plage s'y cherche)
      * @param cacheKey la clef du cache (ligne et message)
      */
-    private void askDiagnosticFixes(int line, String cacheKey) {
+    private void askDiagnosticFixes(int line, String message, String cacheKey) {
         diagnosticFixCache.put(cacheKey, List.of());
+        // LA PLAGE DU DIAGNOSTIC : le début du MOT diagnostiqué porte
+        // la question (le moteur y lit le nom non résolu — ses plans
+        // d'import y naissent) ; sans plage trouvée, la ligne entière
+        // y tient lieu
         LspRange range = lineRange(line);
+        for (LspDiagnostic diagnostic : diagnostics) {
+            if (diagnostic.range().start().line() == line
+                    && message.equals(diagnostic.message())) {
+                range = new LspRange(diagnostic.range().start(),
+                        diagnostic.range().end());
+                break;
+            }
+        }
         final long change = documentChangeGeneration.get();
         flushPendingDocument();
         session.codeActions(uri, range, diagnosticsOf(line))
@@ -3691,18 +3736,8 @@ public final class LspEditor {
                         return;
                     }
                     List<DiagnosticCard.Fix> fixes = new ArrayList<>();
-                    List<ImportBubbleCard.Import> imports = new ArrayList<>();
                     for (LspCodeAction action : answer) {
-                        // LA SUGGESTION D'IMPORT se détourne à SA
-                        // bulle ici aussi (l'étage des correctifs garde
-                        // les correctifs ordinaires — l'import se lit à
-                        // la bulle au-dessus du mot)
-                        if (action.kind() != null
-                                && action.kind().endsWith("import")) {
-                            imports.add(new ImportBubbleCard.Import(
-                                    action.title(),
-                                    () -> runCodeAction(action)));
-                        } else if (isDependencyKind(action.kind())
+                        if (isDependencyKind(action.kind())
                                 && dependencyFixListener != null) {
                             // LE COLIS MANQUANT dans LA CARTE DE DIAGNOSTIC
                             // aussi : l'hôte qui tient le build y ajoute
@@ -3713,14 +3748,16 @@ public final class LspEditor {
                                     () -> runDependencyFix(action),
                                     QuickActionCard.Glyph.PACKAGE));
                         } else {
+                            // L'IMPORT MANQUANT vit DANS L'ÉTAGE (le retour
+                            // du terrain : « il devrait y avoir un fix pour
+                            // add import ») : le correctif d'import se lit
+                            // ET se joue dans la carte — la facture de la
+                            // référence
                             fixes.add(new DiagnosticCard.Fix(
                                     view.serverMenus().popupStrings().fixTitle(
                                             action.title()),
                                     () -> runCodeAction(action)));
                         }
-                    }
-                    if (!imports.isEmpty()) {
-                        view.serverMenus().showImportPopup(view.searchFlows().wordAtCaret(), imports);
                     }
                     diagnosticFixCache.put(cacheKey, List.copyOf(fixes));
                     // la carte de diagnostic VIVANTE sur cette ligne se
