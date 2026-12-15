@@ -139,7 +139,46 @@ l'ampoule.
 
 | 163 | LE GOTO RICHE (le chantier B du prompt de mission — « Goto : super manquant, cibles de bibliothèque, onglets, usages ») : LE CONTRAT EXPERIMENTAL DES SERVEURS ASSEMBLÉS côté client (forge-lsp le porte : `textDocument/superDefinition` ROUTE au moteur du langage, `textDocument/decompiledSource` passe les moteurs vivants tourn à tour — ADR 0016 ; la CLÉ DU FIL : le typage des RÉPONSES se résout dans le LANCEUR par ses INTERFACES DISTANTES, un proxy d'interface seul laisse la réponse NULLE en silence) ; LA CAPACITÉ `experimental.superDefinitionProvider` SE LIT (la forme du fil : JsonObject Gson) ; LA CIBLE RICHE D'AILLEURS (`NavigationListener.onExternalTarget` — l'URI normalisée, les OFFSETS du nom, le LIBELLÉ picker) ; LE MENU DU SUPER (la rangée du débordement, l'annonce la conditionne ; la cible unique SAUTE, la CARTE DU CHOIX ouvre sinon) ; L'APERÇU DE DÉFINITION EXTERNE (`setExternalTextProvider` — les lignes du document cible se lisent, plus de « vit dans un autre document » mensonger) ; LES USAGES GROUPÉS PAR FICHIER (les places d'ailleurs vivent dans la CARTE — fichier, ligne, EXTRAIT — plus d'onglet ouvert PAR FICHIER ; le surlignage ne peint que le document courant) ; LA DÉCOMPILATION DU REGISTRE (`LspWorkspace.decompile` — l'onglet LECTURE SEULE de l'hôte s'y nourrit) | — | **fait** | `docs/chantiers/163.md` | `6f8ffad` |
 
+| 164 | LA COMPLÉTION À LA FACTURE DE LA RÉFÉRENCE (le chantier F du prompt de mission — « Complétion à la CodeAssist ») : LE RANG PAR PALIERS (`CompletionRank`, filtre pur — l'exacte, le préfixe sensible à la casse, le préfixe plié, les BOSSONS DU CHAMEAU « CS » y attrape « ColumnScope », la sous-séquence dans l'ordre ; la FAUTE BORNÉE « Colunm » y attrape « Column », la transposition y vaut UNE, en DERNIER RECOURS seulement — jamais tant qu'un palier honnête répond) ; LA RANGÉE à la facture de la référence (le TYPE à DROITE de la première ligne, le FQN/paquet SOUS le mot — le labelDetails du protocole y PRIME : `LspCompletionItem` porte `labelShape`/`packageHint`, sans lui la recette d'avant vit) ; LE ⓘ DE LA DOCUMENTATION (l'emplacement RÉSERVÉ à droite de toute rangée tient l'alignement des types, le glyphe vit sur les candidats documentés — le tap SÉLECTIONNE la rangée et demande SA documentation, l'insertion n'y vit pas) ; LA BASCULE LISTE ↔ DOCUMENTATION (petit écran : la place manquant à droite, la documentation REMPLACE la liste plein cadre avec son « ‹ Retour », le tap range le panneau, le panneau à côté demeure sur grand écran, le mode « dessous » meurt) ; LA COUPE AVOUÉE (`isIncomplete` — la requête annulable porte le drapeau, une liste RACCOURCIE se re-questionne à la frappe qui étend le mot, une liste complète se rétrécit au client seul) ; FORGE-LSP ÉMET LE CONTRAT (moteur Kotlin : `labelDetails` — le FQN en description, la forme en detail — et le `sortText` de portée, l'importé et le local devant le classpath) | — | **fait** | `docs/chantiers/164.md` | `v1.14.0` |
+
 ## Journal des mises à jour
+- 2026-12-15 — chantier 164 fermé : LA COMPLÉTION À LA FACTURE DE
+  LA RÉFÉRENCE (le chantier F du prompt de mission — le dernier du
+  plan, « après B si le temps manque »). L'état réel d'abord (la
+  leçon du rapport : beaucoup vivait déjà — le candidat ENTIER, la
+  résolution documentation, l'import automatique à l'acceptation, la
+  rangée à deux lignes, la survie du choix au re-filtre, le panneau à
+  côté) ; les manques seuls se livrent : LE RANG vivait du préfixe
+  plié seul (l'ordre du serveur tel quel) — les paliers de la
+  référence naissent (CompletionRank pur : exacte > préfixe casse >
+  préfixe plié > bosselures > sous-séquence, la faute bornée en
+  dernier recours — la transposition y vaut UNE) ; LE TYPE vivait sur
+  la seconde ligne — il vit À DROITE de la première à la facture de
+  la référence, le FQN seul sous le mot ; LE labelDetails DU PROTOCOLE
+  (LSP 3.17) y PRIME (description = le FQN, detail = la forme — le
+  serveur forge l'émet désormais, le champ detail historique demeure
+  en miroir pour les clients d'avant) ; LE ⓘ DE LA DOCUMENTATION
+  vivait nulle part — l'emplacement réservé tient l'alignement, le
+  tap sélectionne la rangée et demande sa documentation sans insérer ;
+  LA BASCULE liste ↔ documentation naît sur petit écran (plein cadre
+  avec son « ‹ Retour », le panneau « dessous » meurt — la référence
+  ne l'a pas) ; LA COUPE AVOUÉE (`isIncomplete`) se lit ENFIN (la
+  requête annulable porte le drapeau — la liste raccourcie des
+  serveurs forge se re-questionne à la frappe qui étend le mot, la
+  liste complète se rétrécit au client seul). Côté serveur, forge-lsp
+  émet le labelDetails et le sortText de portée (moteur Kotlin ;
+  le moteur Java garde ses poids d'arrivée — ADR de la feuille forge
+  à venir). Preuves : :editor:testDebugUnitTest 321 verts (+10 —
+  CompletionRankTest [9], CompletionCardTest [+2]), :lsp:test verts
+  (le labelDetails et la coupe avouée y survivent à l'adaptation),
+  :editor:check / javadocRelease / check-code-policy verts,
+  forge-lsp :engine-kotlin tests verts (le contrat ChantierFRangee
+  CompletionTest [2]), la compilation du sample et de ses ITs
+  vérifiée. RESTE honnête : les commitCharacters du protocole ne se
+  consomment pas encore (le geste du clavier qui valide — à venir
+  avec l'éprouve appareil), le panneau de documentation ne défile pas
+  au doigt (plafonné à ses rangées), et l'éprouve visuelle (360/411
+  dp, AMOLED, clavier réel) attend l'appareil.
 - 2026-12-15 — chantier 163 fermé : LE GOTO RICHE (le chantier B du
   prompt de mission). La CLÉ DU FIL d'abord (le diagnostic du jour) :
   le fil PORTE la bonne réponse, le client la PERDAIT — le typage des
