@@ -137,7 +137,31 @@ l'ampoule.
 | 144 | L'HISTOIRE DES CLIENTS (la demande du propriétaire pour JoIDE) : LE CÂBLAGE DU CLIENT (`LspSession.wireClient` — `LanguageClientAware`, la méthode `connect`, le setter `setClient`, LE CLIENT RICHE en proxy dynamique : les notifications propres au serveur se taisent, le protocole voyage — forge-lsp s'y reçoit TEL QUEL, sans le modifier) ; LE REGISTRE DE L'IDÉ À UNE VUE (`setKeepAlive`/`shutdown`/`shutdownAll`, le catalogue `register`/`registered`, la racine du projet `setWorkspaceRoot`) ; LE PASSAGE D'ONGLET SANS MEURTRE (`switchDocument` attache le neuf AVANT de détacher l'ancien, la définition vient du catalogue, `uri()`/`languageId()`) ; l'écouteur du registre entend L'URI COURANTE (l'URI figée muait les diagnostics du document arrivant) ; la bulle d'import reconnaît les genres réels (`quickfix.import.fqn`) | — | **fait** | `docs/chantiers/144.md` | à pousser |
 | 146 | LA PROGRESSION EN DIRECT ET LE COLIS MANQUANT (le retour du terrain JoIDE sur forge-lsp 0.1.2) : `$/progress` TRAVERSE (la capacité `window.workDoneProgress` se déclare dès que l'hôte pose son écouteur — `LspSession.Listener.onProgress`/`wantsProgress`, le jeton et les trois phases décodées en `LspProgress`, le registre dispatche avec le NOM du serveur `LspWorkspace.addProgressListener`) ; LE GENRE `quickfix.dependency` ROUTE VERS L'HÔTE (`LspCodeAction.data` voyage, `LspEditor.setDependencyFixListener` — sans écouteur le correctif ne s'affiche pas, avec lui l'ampoule ET la carte de diagnostic le portent au glyphe du COLIS) ; LA FAÇADE NE MUTE PLUS LES ÉCOUTEURS (`addSelectionListener` au lieu de la pose remplaçante) ; LA POLITIQUE REDEVIENT VERTE (31 violations préexistantes corrigées, la course du test de fenêtre rendue déterministe) | — | **fait** | `docs/chantiers/146.md` | à pousser |
 
+| 163 | LE GOTO RICHE (le chantier B du prompt de mission — « Goto : super manquant, cibles de bibliothèque, onglets, usages ») : LE CONTRAT EXPERIMENTAL DES SERVEURS ASSEMBLÉS côté client (forge-lsp le porte : `textDocument/superDefinition` ROUTE au moteur du langage, `textDocument/decompiledSource` passe les moteurs vivants tourn à tour — ADR 0016 ; la CLÉ DU FIL : le typage des RÉPONSES se résout dans le LANCEUR par ses INTERFACES DISTANTES, un proxy d'interface seul laisse la réponse NULLE en silence) ; LA CAPACITÉ `experimental.superDefinitionProvider` SE LIT (la forme du fil : JsonObject Gson) ; LA CIBLE RICHE D'AILLEURS (`NavigationListener.onExternalTarget` — l'URI normalisée, les OFFSETS du nom, le LIBELLÉ picker) ; LE MENU DU SUPER (la rangée du débordement, l'annonce la conditionne ; la cible unique SAUTE, la CARTE DU CHOIX ouvre sinon) ; L'APERÇU DE DÉFINITION EXTERNE (`setExternalTextProvider` — les lignes du document cible se lisent, plus de « vit dans un autre document » mensonger) ; LES USAGES GROUPÉS PAR FICHIER (les places d'ailleurs vivent dans la CARTE — fichier, ligne, EXTRAIT — plus d'onglet ouvert PAR FICHIER ; le surlignage ne peint que le document courant) ; LA DÉCOMPILATION DU REGISTRE (`LspWorkspace.decompile` — l'onglet LECTURE SEULE de l'hôte s'y nourrit) | — | **fait** | `docs/chantiers/163.md` | `6f8ffad` |
+
 ## Journal des mises à jour
+- 2026-12-15 — chantier 163 fermé : LE GOTO RICHE (le chantier B du
+  prompt de mission). La CLÉ DU FIL d'abord (le diagnostic du jour) :
+  le fil PORTE la bonne réponse, le client la PERDAIT — le typage des
+  RÉPONSES de lsp4j se résout dans le LANCEUR DU CLIENT par ses
+  INTERFACES DISTANTES ; le contrat `ExperimentalService` vit
+  DÉSORMAIS à côté du standard dans le lanceur de la liaison (le
+  miroir exact côté forge-lsp : l'ADR 0016, l'interface
+  `ExperimentalRequests` du serveur assemblé, le routage par langage).
+  LE SUPER sert ses cibles (membre-puis-type du moteur Kotlin,
+  libellés picker, l'unique saute, la carte du choix ouvre sinon),
+  LA CIBLE RICHE D'AILLEURS part à l'hôte (offsets + libellé), LA
+  DÉCOMPILATION DU REGISTRE nourrit l'onglet lecture seule, L'APERÇU
+  EXTERNE lit les lignes du document cible, LES USAGES se groupent
+  PAR FICHIER dans la carte (plus d'onglet ouvert par fichier — le
+  terrain : « les usages ne fonctionnent pas correctement »). Preuves :
+  forge-lsp :lsp-core/:engine-java/:engine-kotlin tests verts,
+  checkArchitecture vert ; :lsp:test 53 verts (5 neufs),
+  :editor:testDebugUnitTest 311 verts, checkstyle et politique verts,
+  javadocRelease vert ; joide compile sur pigma v1.13.0, 36 échecs
+  préexistants du bac inchangés. La décompilation KOTLIN reste honnête
+  (nulle — l'étage 1 n'a pas de décompilateur, le choix embarquable
+  attend son ADR).
 - 2026-12-12 (jour trois) — chantier 162 fermé : LA FACTURE IME DE
   LA RÉFÉRENCE (le terrain du jour trois : « l'IME n'est pas aussi
   bien géré que Sora editor », l'analyse croisée sora-editor ↔
