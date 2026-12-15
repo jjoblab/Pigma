@@ -144,6 +144,14 @@ public final class PopupStrings {
 
     /** La rangée « Tout sélectionner ». */
     private final String selectAllRow;
+
+    // LES CHAÎNES DE LA CARTE DE SIGNATURE ( la facture
+    // de la référence : l'indice tappable de l'aperçu gonflé)
+
+    /** L'indice « Toucher pour voir la définition complète » de la carte repliée. */
+    private final String signaturePeekHint;
+    /** L'indice « Toucher pour replier » de la carte gonflée. */
+    private final String signatureCollapseHint;
     /** La rangée « Quitter la sélection ». */
     private final String quitSelectionRow;
     /** La rangée « Historique du presse-papiers… ». */
@@ -279,6 +287,8 @@ public final class PopupStrings {
         recentFilesRow = builder.recentFilesRow;
         cutRow = builder.cutRow;
         selectAllRow = builder.selectAllRow;
+        signaturePeekHint = builder.signaturePeekHint;
+        signatureCollapseHint = builder.signatureCollapseHint;
         definitionRow = builder.definitionRow;
         definitionPreviewRow = builder.definitionPreviewRow;
         declarationRow = builder.declarationRow;
@@ -590,6 +600,16 @@ public final class PopupStrings {
         return selectAllRow;
     }
 
+    /** L'indice « Toucher pour voir la définition complète » de la carte repliée. */
+    public String signaturePeekHint() {
+        return signaturePeekHint;
+    }
+
+    /** L'indice « Toucher pour replier » de la carte gonflée. */
+    public String signatureCollapseHint() {
+        return signatureCollapseHint;
+    }
+
     /** La rangée « Aller à la définition ». */
     public String definitionRow() {
         return definitionRow;
@@ -893,6 +913,8 @@ public final class PopupStrings {
         private String recentFilesRow = "Fichiers récents…";
         private String cutRow = "Couper";
         private String selectAllRow = "Tout sélectionner";
+        private String signaturePeekHint = "Toucher pour voir la définition complète";
+        private String signatureCollapseHint = "Toucher pour replier";
         private String definitionRow = "Aller à la définition";
         private String definitionPreviewRow = "Aperçu de la définition";
         private String declarationRow = "Aller à la déclaration";
@@ -1243,6 +1265,18 @@ public final class PopupStrings {
         /** Pose la rangée « Tout sélectionner ». */
         public Builder selectAllRow(String value) {
             selectAllRow = value;
+            return this;
+        }
+
+        /** Pose l'indice d'aperçu de la carte de signature (repliée). */
+        public Builder signaturePeekHint(String value) {
+            signaturePeekHint = value;
+            return this;
+        }
+
+        /** Pose l'indice de repli de la carte de signature (gonflée). */
+        public Builder signatureCollapseHint(String value) {
+            signatureCollapseHint = value;
             return this;
         }
 

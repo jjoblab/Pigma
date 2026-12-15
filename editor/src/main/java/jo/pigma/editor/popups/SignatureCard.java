@@ -23,7 +23,17 @@ import java.util.List;
  * <p>L'APERÇU : le LONG-APPUI n'importe où sur la carte la GONFLE —
  * la signature ENTIÈRE repliée à la largeur (l'encre du texte, sans
  * fenêtre), un filet, puis la documentation du paramètre actif sans
- * abréviation ; le tap la replie.</p>
+ * abréviation ; le tap la replie. L'INDICE TAPPABLE (
+ * la facture de la référence : « Tap to peek full definition ») vit
+ * en bas de la carte repliée quand l'aperçu vaut la peine (la
+ * documentation existe OU la fenêtre éliderait des paramètres) — le
+ * tap y GONFLE, le tap sur la carte GONFLÉE y REPLIE ; la carte
+ * gonflée porte « Toucher pour replier ».</p>
+ *
+ * <p>LA COHABITATION  : la carte vit AU-DESSUS de la
+ * ligne frappée — la complétion vit EN DESSOUS, elles cohabitent ;
+ * quand la complétion vit et que la signature ne tient pas
+ * au-dessus, elle se RANGE (elle ne tomberait pas sur la liste).</p>
  */
 public final class SignatureCard {
 
@@ -53,19 +63,32 @@ public final class SignatureCard {
 
     /**
      * Une surcharge : sa ligne de signature (le nom appelé, ses
-     * paramètres entre parenthèses) et les documentations de ses
+     * paramètres entre parenthèses), les documentations de ses
      * paramètres (celle du paramètre ACTIF se montre — le serveur la
-     * porte par paramètre).
+     * porte par paramètre) et les PLAGES de chacun DANS la ligne (la
+     * forme {@code [start, end]} du protocole — le surlignage de
+     * l'actif y vit SANS re-découper la ligne, la virgule des
+     * génériques {@code Function1<A, B>} ne trompe plus la découpe ;
+     * vide : la découpe locale par virgules reprend).
      *
      * @param label          la ligne de la signature
      * @param parameterDocs  la documentation de chaque paramètre (vide
      *                       pour aucune — la rangée se tait)
+     * @param parameterRanges les plages [début, fin) de chaque paramètre
+     *                       dans le libellé (vide pour aucune)
      */
-    public record Overload(String label, List<String> parameterDocs) {
+    public record Overload(String label, List<String> parameterDocs,
+            List<int[]> parameterRanges) {
 
-        /** La surcharge normalisée : la liste jamais nulle. */
+        /** La surcharge normalisée : les listes jamais nulles. */
         public Overload {
             parameterDocs = parameterDocs == null ? List.of() : List.copyOf(parameterDocs);
+            parameterRanges = parameterRanges == null ? List.of() : List.copyOf(parameterRanges);
+        }
+
+        /** La surcharge SANS plages (la compatibilité d'avant). */
+        public Overload(String label, List<String> parameterDocs) {
+            this(label, parameterDocs, List.of());
         }
     }
 
@@ -80,6 +103,30 @@ public final class SignatureCard {
 
     /** La carte gonflée par le long-appui (la signature entière + la documentation). */
     private boolean peek;
+
+    /**
+     * LE SÉLECTEUR MANUEL TIENT ( la discipline de la
+     * référence : son index montré SUIT le serveur tant que celui-ci
+     * ne change pas SA signature active — le pas manuel y colle
+     * sinon, la trame suivante ne le ramène plus au serveur).
+     */
+    private int lastServedActive;
+
+    /**
+     * LA COHABITATION  : la complétion vit en dessous de
+     * la ligne — la carte qui ne tient pas AU-DESSUS se range au lieu
+     * d'y tomber (le drapeau se pose à chaque trame par le moteur).
+     */
+    private boolean completionAlive;
+
+    /** L'indice tappable de la carte repliée (« Toucher pour voir la définition complète »). */
+    private String peekHint = "Toucher pour voir la définition complète";
+
+    /** L'indice de la carte gonflée (« Toucher pour replier »). */
+    private String collapseHint = "Toucher pour replier";
+
+    /** Le haut de la bande de l'indice (px, coordonnées de la vue ; -1 : l'indice ne vit pas). */
+    private float hintBandTop = -1.0f;
 
     /** LE POP D'ENTRÉE (la recette de la référence : fondu + échelle 0,8 + montée, 180 ms — la même que les autres cartes). */
     private final PopupAnimation entryPop = new PopupAnimation();
@@ -161,10 +208,17 @@ public final class SignatureCard {
 
     /**
      * Pose l'aide aux paramètres ENTIÈRE : les surcharges du serveur,
-     * l'index de la signature ACTIVE (le sélecteur y naît — le tap
-     * y déplace, la carte suivante y revient) et le paramètre actif.
-     * Une liste vide ou nulle range la carte — et REPLIE l'aperçu
-     * (la signature fraîche se lit repliée).
+     * l'index de la signature ACTIVE (le sélecteur y naît — le tap y
+     * déplace, la carte suivante y revient) et le paramètre actif.
+     * Une liste vide ou nulle range la carte.
+     *
+     * <p>LA RE-FUSION DU MÊME APPEL ( le moteur repose
+     * l'aide à CHAQUE TRAME) ne range plus l'aperçu ni le pas manuel :
+     * le GONFLEMENT survit tant que le MÊME appel vit (ses libellés
+     * demeurent — l'actif avance, l'aperçu reste), le SÉLECTEUR MANUEL
+     * tient tant que le serveur ne change pas SA signature active (le
+     * miroir de la référence : « a manual chevron step sticks until
+     * the backend changes the active overload again »).</p>
      *
      * @param served          les surcharges, jamais null
      * @param activeSignature l'index de la signature active (0 sans
@@ -173,24 +227,82 @@ public final class SignatureCard {
      */
     public void set(List<Overload> served, int activeSignature, int active) {
         boolean wasShown = !overloads.isEmpty();
+        List<Overload> previous = overloads;
         overloads = served == null ? List.of() : List.copyOf(served);
         activeParameter = Math.max(0, active);
-        peek = false;
-        peekedByHold = false;
         if (overloads.isEmpty()) {
             shownSignature = 0;
+            lastServedActive = 0;
+            peek = false;
+            peekedByHold = false;
             return;
         }
+        // LE MÊME APPEL vit (ses libellés demeurent) : l'aperçu et le
+        // pas manuel survivent à la re-fusion ; l'appel QUI CHANGE
+        // range l'aperçu (la signature fraîche se lit repliée).
+        boolean sameCall = wasShown && sameOverloads(previous, overloads);
+        if (!sameCall) {
+            peek = false;
+            peekedByHold = false;
+        }
         // l'index du serveur peut dériver (hors bornes) : la PREMIÈRE
-        // y vit — jamais l'effondrement
-        shownSignature = activeSignature >= 0 && activeSignature < overloads.size()
-                ? activeSignature : 0;
+        // y vit — jamais l'effondrement ; le pas MANUEL tient tant
+        // que le serveur ne change pas d'active (le miroir de la
+        // référence), la liste qui RACCOURCIT y ramène
+        boolean servedChanged = activeSignature != lastServedActive;
+        if (!wasShown || servedChanged || shownSignature >= overloads.size()) {
+            shownSignature = activeSignature >= 0 && activeSignature < overloads.size()
+                    ? activeSignature : 0;
+        }
+        lastServedActive = activeSignature;
         // LA NAISSANCE joue le pop d'entrée (la carte qui se RE-FUSIONNE
         // — l'actif avance, la surcharge change — ne le rejoue pas :
         // la carte vivante reste stable à la frappe)
         if (!wasShown) {
             entryPop.open();
         }
+    }
+
+    /**
+     * Les deux listes portent-elles le MÊME appel (mêmes libellés,
+     * même ordre — les documentations et plages peuvent y fraîchir) ?
+     */
+    private static boolean sameOverloads(List<Overload> first, List<Overload> second) {
+        if (first.size() != second.size()) {
+            return false;
+        }
+        for (int at = 0; at < first.size(); at++) {
+            if (!first.get(at).label().equals(second.get(at).label())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Pose les libellés de l'indice d'aperçu (la source unique
+     * localisée — l'hôte les rend, les défauts portent le français
+     * courant).
+     *
+     * @param peek     l'indice de la carte repliée
+     * @param collapse l'indice de la carte gonflée
+     */
+    public void setPeekLabels(String peek, String collapse) {
+        this.peekHint = peek == null || peek.isEmpty()
+                ? "Toucher pour voir la définition complète" : peek;
+        this.collapseHint = collapse == null || collapse.isEmpty()
+                ? "Toucher pour replier" : collapse;
+    }
+
+    /**
+     * Pose la présence de la complétion (la cohabitation : la
+     * carte qui ne tient pas AU-DESSUS de la ligne se range
+     * au lieu d'y tomber sur la liste qui vit en dessous).
+     *
+     * @param alive la complétion vit-elle à cette trame ?
+     */
+    public void setCompletionAlive(boolean alive) {
+        completionAlive = alive;
     }
 
     /** La carte vit-elle ? (au moins une surcharge) */
@@ -259,10 +371,17 @@ public final class SignatureCard {
     /** Le côté armé au DOWN (0 : rien, −1 gauche, +1 droite) — l'UP joue. */
     private int armedSide = 0;
 
+    /** L'INDICE armé au DOWN ( l'UP y gonfle l'aperçu). */
+    private boolean armedPeek;
+
     /**
-     * Le doigt tombé sur la carte lui appartient : le CÔTÉ s'ARME au
-     * DOWN (l'UP le joue) ; le reste consomme sans agir. Hors de la
-     * carte : faux — le geste poursuit sa vie vers l'éditeur.
+     * Le doigt tombé sur la carte lui appartient : la RANGÉE DU
+     * SÉLECTEUR (le compte « ‹ i/N › » y vit — la moitié gauche
+     * recule, la droite avance, 36 dp de zone, le doigt vise large)
+     * d'abord, l'INDICE D'APERÇU ensuite (le tap y gonfle — la
+     * facture de la référence), le reste de la carte arme le côté du
+     * sélecteur pareil (le geste poursuit sa vie vers l'éditeur hors
+     * de la carte — elle ne prend jamais le focus).
      *
      * @param x l'abscisse du doigt (px, coordonnées de la vue)
      * @param y l'ordonnée du doigt (px, coordonnées de la vue)
@@ -273,11 +392,25 @@ public final class SignatureCard {
                 || y < poseY || y >= poseY + cardH) {
             return false;
         }
-        // LE SÉLECTEUR INTERACTIF (le terrain du terrain : « le i/N
-        // impossible d'interagir ») : la flèche ‹ vit dans la MOITIÉ
-        // GAUCHE de la carte, › dans la moitié droite — la zone tactile
-        // y prend 36 dp au moins (le doigt vise large) ; SANS surcharges
-        // le tap ne fait rien (la carte ne prend jamais le focus)
+        // LA RANGÉE DU SÉLECTEUR (elle vit AUSSI gonflée — les flèches y
+        // parcourent les surcharges pendant l'aperçu, la discipline de
+        // la référence : ses chevrons y consomment le tap avant la carte)
+        float stepperBandBottom = poseY + dp(PAD_Y_DP) + stepperH()
+                + (stepperH() > 0.0f ? dp(STEPPER_GAP_DP) : 0.0f);
+        if (stepperH() > 0.0f && y < stepperBandBottom) {
+            armedPeek = false;
+            armedSide = x < poseX + cardW / 2.0f ? -1 : 1;
+            return true;
+        }
+        // L'INDICE D'APERÇU (la bande du bas — le tap y GONFLE)
+        if (!peek && hintBandTop >= 0.0f && y >= hintBandTop) {
+            armedPeek = true;
+            armedSide = 0;
+            return true;
+        }
+        armedPeek = false;
+        // LE SÉLECTEUR AU CORPS DE LA CARTE : la moitié gauche recule,
+        // la droite avance ; SANS surcharges le tap ne fait rien
         armedSide = overloads.size() > 1
                 ? (x < poseX + cardW / 2.0f ? -1 : 1) : 0;
         return true;
@@ -286,8 +419,8 @@ public final class SignatureCard {
     /**
      * Le relâchement joue le côté armé : la carte GONFLÉE d'abord —
      * le geste qui tient le gonflement le GARDE, le tap qui suit le
-     * REPLIE (la discipline de la référence) ; sans aperçu, la
-     * surcharge y bascule.
+     * REPLIE (la discipline de la référence) ; l'INDICE armé gonfle
+     * ensuite ; sans aperçu, la surcharge y bascule.
      *
      * @return vrai quand le côté armé s'est joué
      */
@@ -296,19 +429,29 @@ public final class SignatureCard {
             peekedByHold = false;
             return true;
         }
-        // la carte GONFLÉE se REPLIE au tap AVANT la surcharge (le tap
+        // LE SÉLECTEUR D'ABORD (il vit AUSSI gonflée — les flèches y
+        // parcourent les surcharges pendant l'aperçu)
+        if (armedSide != 0) {
+            int side = armedSide;
+            armedSide = 0;
+            armedPeek = false;
+            cycle(side);
+            return true;
+        }
+        // la carte GONFLÉE se REPLIE au tap AVANT l'indice (le tap
         // replie d'abord — la discipline de la référence)
         if (peek) {
             peek = false;
             return true;
         }
-        if (armedSide == 0) {
-            return false;
+        // L'INDICE armé GONFLE ( le tap sur « Toucher
+        // pour voir la définition complète » y répond)
+        if (armedPeek) {
+            armedPeek = false;
+            peek = true;
+            return true;
         }
-        int side = armedSide;
-        armedSide = 0;
-        cycle(side);
-        return true;
+        return false;
     }
 
     /**
@@ -346,10 +489,14 @@ public final class SignatureCard {
             return;
         }
         place(metrics);
-        // LE POP D'ENTRÉE (la recette de la référence — fondu, échelle
-        // 0,8 au centre de la carte, montée) : la carte qui naît le
-        // joue, celle qui se re-fusionne (l'actif avance à la frappe)
-        // ne le rejoue pas
+        // LA COHABITATION  : la carte rangée par le
+        // calcul (la complétion vit en dessous, l'au-dessus manque) ne
+        // peint RIEN — la carte LOGIQUE vit (le moteur la re-pose à la
+        // trame suivante), l'écran n'y voit qu'un absence discrète
+        if (cardH <= 0.0f) {
+            hintBandTop = -1.0f;
+            return;
+        }
         float popShift = entryPop.shiftPx(density);
         float popScale = entryPop.scaleFactor();
         int popAlpha = Math.max(0, Math.min(255,
@@ -381,11 +528,12 @@ public final class SignatureCard {
             drawStepper(canvas, poseX + padX, cursorY + stepperH * 0.9f);
             cursorY += stepperH + dp(STEPPER_GAP_DP);
         }
+        hintBandTop = -1.0f;
         if (peek) {
             // BORNES DU GONFLEMENT : la carte est plafonnée aux murs — la
             // signature entière et la documentation ne peignent JAMAIS
             // au-delà du bord (les rangées qui ne tiennent pas se taisent)
-            float peekBottom = poseY + cardH - padY;
+            float peekBottom = poseY + cardH - padY - hintH();
             int rowsFit = Math.max(1, (int) ((peekBottom - cursorY - dp(8)) / lineH));
             drawFullSignature(canvas, poseX + padX, cursorY + lineH * 0.9f,
                     cardW - 2 * padX, rowsFit);
@@ -402,8 +550,19 @@ public final class SignatureCard {
             drawSignature(canvas, poseX + padX, cursorY + lineH * 0.9f,
                     cardW - 2 * padX);
             cursorY += lineH;
-            drawParameterDocumentation(canvas, poseX + padX, cursorY,
-                    cardW - 2 * padX, poseY + cardH);
+            cursorY = drawParameterDocumentation(canvas, poseX + padX, cursorY,
+                    cardW - 2 * padX, poseY + cardH - (hintH() > 0.0f
+                            ? hintH() + dp(2) : 0.0f));
+        }
+        // L'INDICE TAPPABLE ( la facture de la référence :
+        // « Tap to peek full definition » sous la ligne repliée quand
+        // l'aperçu vaut la peine, « Toucher pour replier » sur la carte
+        // gonflée) — la bande se pose à la trame, le tap s'y arme
+        if (hintH() > 0.0f) {
+            hintBandTop = Math.max(cursorY, poseY + cardH - padY - hintH());
+            mutedPaint.setFakeBoldText(false);
+            canvas.drawText(peek ? collapseHint : peekHint,
+                    poseX + padX, hintBandTop + secondaryPx() * 0.8f, mutedPaint);
         }
         canvas.restoreToCount(popSave);
     }
@@ -475,8 +634,13 @@ public final class SignatureCard {
      * paramètres vit au-dessus de la ligne frappée — sous elle sans la
      * place), l'abscisse du caret bornée aux murs ; la hauteur suit
      * le contenu (le sélecteur, la ligne — fenêtrée ou entière —,
-     * la documentation du paramètre actif), bornée aux murs de la
-     * vue.
+     * la documentation du paramètre actif, l'indice d'aperçu), bornée
+     * aux murs de la vue.
+     *
+     * <p>LA COHABITATION  : quand la complétion vit en
+     * dessous, la carte qui ne tient pas AU-DESSUS se RANGE (hauteur
+     * nulle — elle ne tombera pas sur la liste) ; elle revient dès
+     * que la place revient.</p>
      */
     private void place(PopupMetrics metrics) {
         float margin = dp(MARGIN_DP);
@@ -500,21 +664,85 @@ public final class SignatureCard {
         float bodyH = peek
                 ? fullSignatureRows() * lineH + dp(7) + docH
                 : lineH + docH;
+        float hint = hintH();
         float maxH = peek
                 ? Math.max(dp(160), Math.min(dp(420), metrics.viewHeight() * 0.6f))
                 : Math.max(dp(120), Math.min(dp(240), metrics.viewHeight() * 0.38f));
         cardH = Math.min(2 * padY + stepperH + (stepperH > 0.0f
-                ? dp(STEPPER_GAP_DP) : 0.0f) + bodyH, maxH);
+                ? dp(STEPPER_GAP_DP) : 0.0f) + bodyH + hint, maxH);
         float aboveBottom = metrics.caretY() - gap;
         float aboveTop = aboveBottom - cardH;
         if (aboveTop >= margin) {
             poseY = aboveTop;
+        } else if (completionAlive) {
+            // LA COHABITATION : le dessous vit à la complétion — la
+            // carte se RANGE (elle ne tombera pas sur la liste)
+            cardH = 0.0f;
+            return;
         } else {
             poseY = Math.min(metrics.caretY() + metrics.lineHeight() + gap,
                     Math.max(margin, metrics.viewHeight() - cardH - margin));
         }
         poseX = Math.max(margin,
                 Math.min(metrics.caretX(), metrics.viewWidth() - cardW - margin));
+    }
+
+    /**
+     * L'INDICE D'APERÇU vaut-il la peine ? (la facture de la référence
+     * : l'indice ne vit que si l'aperçu APPORTE — la documentation du
+     * paramètre actif existe OU la fenêtre éliderait des paramètres).
+     */
+    private boolean peekWorthwhile() {
+        if (overloads.isEmpty()) {
+            return false;
+        }
+        if (!parameterDocumentation().isEmpty()) {
+            return true;
+        }
+        return SignatureLine.parameterCount(overloads.get(shownSignature).label(),
+                rangesOf(shownSignature)) > SignatureLine.WINDOW_THRESHOLD;
+    }
+
+    /**
+     * La hauteur de la rangée de l'INDICE D'APERÇU (0 : l'indice ne
+     * vit pas — la carte gonflée le porte TOUJOURS, la repliée ne le
+     * porte que quand l'aperçu vaut la peine).
+     */
+    private float hintH() {
+        if (overloads.isEmpty() || (peek ? false : !peekWorthwhile())) {
+            return 0.0f;
+        }
+        return secondaryPx() + dp(4);
+    }
+
+    /**
+     * Les PLAGES du serveur de la surcharge montrée (null : le serveur
+     * n'en porte pas, ou elles dérivent — la découpe locale reprend).
+     */
+    private int[][] rangesOf(int index) {
+        List<int[]> ranges = overloads.get(index).parameterRanges();
+        if (ranges.isEmpty()) {
+            return null;
+        }
+        String label = overloads.get(index).label();
+        int open = label.indexOf('(');
+        int close = label.lastIndexOf(')');
+        if (open < 0 || close <= open) {
+            return null;
+        }
+        int[][] plain = ranges.toArray(new int[0][]);
+        // LES BORNES DE CONFIANCE (le miroir de la référence : des
+        // plages hors bornes ou désordonnées retombent sur la découpe
+        // locale — jamais un surlignage faux)
+        int previousEnd = open;
+        for (int[] range : plain) {
+            if (range.length != 2 || range[0] < previousEnd
+                    || range[1] <= range[0] || range[1] > close) {
+                return null;
+            }
+            previousEnd = range[1];
+        }
+        return plain;
     }
 
     /** Le nombre de rangées de la signature ENTIÈRE repliée à la largeur. */
@@ -544,12 +772,15 @@ public final class SignatureCard {
      * plafond d'abréviation quand l'aperçu est gonflé ; les rangées
      * ne peignent JAMAIS au-delà du bord bas (la carte plafonnée aux
      * murs y coupe).
+     *
+     * @return l'ordonnée APRÈS la dernière rangée peinte (la bande de
+     * l'indice s'y pose)
      */
-    private void drawParameterDocumentation(Canvas canvas, float x, float top,
+    private float drawParameterDocumentation(Canvas canvas, float x, float top,
             float width, float bottom) {
         String documentation = parameterDocumentation();
         if (documentation.isEmpty()) {
-            return;
+            return top;
         }
         float rowH = secondaryPx();
         List<String> rows = wrap(documentation, mutedPaint, width);
@@ -571,6 +802,7 @@ public final class SignatureCard {
             canvas.drawText(row, x, baseline, mutedPaint);
             baseline += rowH;
         }
+        return Math.min(baseline - rowH * 0.2f, bottom);
     }
 
     /**
@@ -586,7 +818,7 @@ public final class SignatureCard {
             float room) {
         String label = overloads.get(shownSignature).label();
         List<SignatureLine.Segment> segments = SignatureLine.of(label,
-                activeParameter,
+                activeParameter, rangesOf(shownSignature),
                 text -> textPaint.measureText(text), room);
         float cursor = x;
         for (SignatureLine.Segment segment : segments) {

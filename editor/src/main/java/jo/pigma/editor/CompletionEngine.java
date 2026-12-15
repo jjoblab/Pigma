@@ -252,13 +252,23 @@ public final class CompletionEngine {
             int activeSignature, int activeParameter) {
 
         /**
-         * Une surcharge : sa ligne de signature et les documentations
-         * de ses paramètres.
+         * Une surcharge : sa ligne de signature, les documentations
+         * de ses paramètres et les PLAGES de chacun DANS la ligne (la
+         * forme `[start, end]` du protocole — la carte y surligne
+         * l'actif sans re-découper la ligne ; vide : la découpe locale
+         * reprend).
          *
          * @param label          la ligne de la signature
          * @param parameterDocs  la documentation de chaque paramètre
+         * @param parameterRanges les plages [début, fin) de chaque paramètre
          */
-        public record Overload(String label, List<String> parameterDocs) {
+        public record Overload(String label, List<String> parameterDocs,
+                List<int[]> parameterRanges) {
+
+            /** La surcharge SANS plages (la compatibilité d'avant). */
+            public Overload(String label, List<String> parameterDocs) {
+                this(label, parameterDocs, List.of());
+            }
         }
     }
 
@@ -517,16 +527,20 @@ public final class CompletionEngine {
             view.signatureCard.set(List.of(), 0, 0);
             return;
         }
-        // LA COMPLÉTION TIENT LA LIGNE (le terrain du terrain : « quand
-        // on tape le poppups ne se marche dessus surtout aide signature
-        // et complétion ») : la carte de complétion vivante EST au caret —
-        // la signature s'y retire (la leçon de la référence : sa lookup
-        // occupe le caret seule, la signature revient à l'acceptation — le
-        // caret y retombe entre les parenthèses, l'appel y vit)
-        if (view.completionCard.isShown()) {
-            view.signatureCard.set(List.of(), 0, 0);
-            return;
-        }
+        // LA COHABITATION SIGNATURE + COMPLÉTION ( la
+        // leçon de la référence REPRISE : ses deux panneaux y vivent
+        // ENSEMBLE, la signature ancrée AU-DESSUS de la ligne frappée,
+        // la complétion EN-DESSOUS — « les 2 popups ne se marchent pas
+        // dessus ») : la règle d'avant (« la complétion tient la ligne
+        // ») rangeait la signature à CHAQUE frappe — le terrain veut
+        // l'inverse. Les cartes se disent mutuellement leur présence :
+        // la signature qui ne tient pas AU-DESSUS se range (elle ne
+        // tombera pas sur la complétion qui vit en dessous), la
+        // complétion qui devrait basculer AU-DESSUS reste en dessous,
+        // RÉTRÉCIE (la signature y vit — le clavier ouvert n'y cache
+        // plus la liste).
+        view.signatureCard.setCompletionAlive(view.completionCard.isShown());
+        view.completionCard.setSignatureAlive(view.signatureCard.isShown());
         // une réponse en vol tient la place pareillement (la carte
         // d'attente de l'assistant vit au caret)
         if (view.infoPopup.cancelArmed()) {
@@ -561,7 +575,7 @@ public final class CompletionEngine {
         List<SignatureCard.Overload> overloads = new ArrayList<>();
         for (CompletionEngine.SignatureHelp.Overload signature : help.signatures()) {
             overloads.add(new SignatureCard.Overload(signature.label(),
-                    signature.parameterDocs()));
+                    signature.parameterDocs(), signature.parameterRanges()));
         }
         return overloads;
     }

@@ -104,4 +104,75 @@ public class SignatureCardTest {
         assertEquals("l'index négatif retombe à la première", 0,
                 card.shownSignature());
     }
+
+    // ------------------------------------------------------------------
+    // Le pas manuel tient, l'aperçu survit à la re-fusion.
+    // ------------------------------------------------------------------
+
+    /** Trois surcharges pour le pas manuel. */
+    private List<SignatureCard.Overload> threeOverloads() {
+        return List.of(
+                new SignatureCard.Overload("essai(int a)", List.of()),
+                new SignatureCard.Overload("essai(int a, int b)", List.of()),
+                new SignatureCard.Overload("essai(int a, int b, int c)", List.of()));
+    }
+
+    /**
+     * LE PAS MANUEL TIENT ( la discipline de la
+     * référence : le tap du sélecteur SURVIT à la re-fusion de la
+     * trame suivante tant que le serveur ne change pas SA signature
+     * active ; l'active qui BOUGE y ramène).
+     */
+    @Test
+    public void theManualStepSurvivesTheRefusion() {
+        card.set(threeOverloads(), 0, 0);
+        card.cycle(1);
+        card.cycle(1);
+        assertEquals("le pas manuel vit à la troisième", 2, card.shownSignature());
+        // LA RE-FUSION DU MÊME APPEL (le moteur repose l'aide à chaque
+        // trame — l'active du serveur n'a pas bougé) : le pas tient
+        card.set(threeOverloads(), 0, 1);
+        assertEquals("le pas manuel tient à la re-fusion", 2, card.shownSignature());
+        card.set(threeOverloads(), 0, 2);
+        assertEquals("le pas manuel tient encore", 2, card.shownSignature());
+        // L'ACTIVE DU SERVEUR BOUGE : le pas y revient
+        card.set(threeOverloads(), 1, 2);
+        assertEquals("l'active qui bouge y ramène", 1, card.shownSignature());
+        // LA LISTE QUI RACCOURCIT y ramène aussi (l'appel a changé)
+        card.set(overloads(), 1, 1);
+        assertEquals("la liste raccourcie y ramène", 1, card.shownSignature());
+    }
+
+    /**
+     * L'APERÇU SURVIT À LA RE-FUSION DU MÊME APPEL  : le
+     * gonflement ne meurt plus à la trame suivante — l'appel QUI CHANGE
+     * le range (la signature fraîche se lit repliée).
+     */
+    @Test
+    public void thePeekSurvivesTheRefusion() {
+        card.set(threeOverloads(), 0, 0);
+        card.setPeek(true, false);
+        assertTrue("l'aperçu vit", card.isPeeking());
+        // la re-fusion du MÊME appel (l'actif avance) : l'aperçu demeure
+        card.set(threeOverloads(), 0, 1);
+        assertTrue("l'aperçu survit à la re-fusion du même appel", card.isPeeking());
+        card.set(threeOverloads(), 0, 2);
+        assertTrue("l'aperçu demeure à la frappe", card.isPeeking());
+        // l'appel QUI CHANGE range l'aperçu
+        card.set(overloads(), 1, 1);
+        assertFalse("l'appel qui change range l'aperçu", card.isPeeking());
+    }
+
+    /**
+     * Les LIBELLÉS DE L'INDICE se posent (la source unique localisée —
+     * l'hôte les rend, les défauts portent le français courant).
+     */
+    @Test
+    public void thePeekLabelsAreSettable() {
+        card.setPeekLabels("Voir la définition", "Replier");
+        card.setPeekLabels(null, "");
+        // les vides retombent aux défauts français — jamais un indice muet
+        card.setPeekLabels("Voir la définition", "");
+        // (la carte ne pose aucune méthode de lecture : la pose ne lève pas)
+    }
 }

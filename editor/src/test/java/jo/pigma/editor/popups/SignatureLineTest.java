@@ -137,4 +137,64 @@ public class SignatureLineTest {
         List<Segment> first = SignatureLine.of(label, 0, CHARS, 100.0f);
         assertTrue(joined(first).startsWith("call(a1"));
     }
+
+    // ------------------------------------------------------------------
+    // les plages du serveur et les génériques.
+    // ------------------------------------------------------------------
+
+    @Test
+    public void laVirguleDesGeneriquesNeCoupePas() {
+        // le terrain de la référence : « onTextLayout: Function1<TextLayoutResult, Unit> »
+        // — la virgule du GÉNÉRIQUE n'est pas un séparateur 
+        String label = "Text(text: String, onTextLayout: Function1<TextLayoutResult, Unit>, style: TextStyle)";
+        assertEquals(3, SignatureLine.parameterCount(label, null));
+        List<Segment> segments = SignatureLine.of(label, 1, CHARS, 1000.0f);
+        // l'actif est le paramètre ENTIÈR (générique compris) : la ligne
+        // jointe redonne le libellé tel quel
+        assertEquals(label, joined(segments));
+        assertTrue("l'actif porte l'accent : " + segments,
+                segments.stream().anyMatch(segment -> segment.active()
+                        && segment.text().contains("Function1")));
+    }
+
+    @Test
+    public void laFlecheNeFermePasUnGenerique() {
+        // le type lambda `(Int) -> Unit` : le `>` de la FLÈCHE n'est pas
+        // une fermeture de générique — la profondeur demeure droite
+        String label = "call(transform: (Int) -> Unit, other: Map<A, B>)";
+        assertEquals(2, SignatureLine.parameterCount(label, null));
+    }
+
+    @Test
+    public void lesPlagesDuServeurPriment() {
+        // les plages `[début, fin)` du protocole PRIMENT sur la découpe
+        // locale — la fenêtre s'y lit, jamais la virgule des génériques
+        String label = "Text(text: String, modifier: Modifier, onTextLayout: Function1<A, B>)";
+        String[] params = {"text: String", "modifier: Modifier",
+                "onTextLayout: Function1<A, B>"};
+        int at = label.indexOf('(') + 1;
+        int[][] ranges = new int[params.length][];
+        for (int index = 0; index < params.length; index++) {
+            int start = label.indexOf(params[index], at);
+            ranges[index] = new int[] {start, start + params[index].length()};
+            at = start + params[index].length();
+        }
+        assertEquals(3, SignatureLine.parameterCount(label, ranges));
+        List<Segment> segments = SignatureLine.of(label, 2, ranges, CHARS, 1000.0f);
+        assertEquals(label, joined(segments));
+        assertTrue("l'actif est le TROISIÈME (les plages du serveur) : " + segments,
+                segments.stream().anyMatch(segment -> segment.active()
+                        && segment.text().startsWith("onTextLayout")));
+    }
+
+    @Test
+    public void lesPlagesQuiDeriventRetombentSurLaDecoupe() {
+        // des plages hors bornes ou désordonnées s'IGNORENT — la
+        // découpe locale par virgules reprend (jamais un faux surlignage)
+        String label = "call(a: Int, b: Int)";
+        int[][] folles = {{15, 2}};
+        assertEquals(2, SignatureLine.parameterCount(label, folles));
+        List<Segment> segments = SignatureLine.of(label, 1, folles, CHARS, 100.0f);
+        assertEquals(label, joined(segments));
+    }
 }

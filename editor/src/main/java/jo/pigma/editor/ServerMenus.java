@@ -231,6 +231,14 @@ public final class ServerMenus {
         if (view.selectionBar != null) {
             view.selectionBar.setSelectAllLabel(view.popupStrings.selectAllRow());
         }
+        // les indices de la carte de signature (la source
+        // unique localisée : « Toucher pour voir la définition complète »
+        // et son repli)
+        if (view.signatureCard != null) {
+            view.signatureCard.setPeekLabels(
+                    view.popupStrings.signaturePeekHint(),
+                    view.popupStrings.signatureCollapseHint());
+        }
         view.invalidate();
     }
 

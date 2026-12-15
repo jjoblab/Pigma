@@ -54,6 +54,28 @@ final class SignatureLine {
      */
     static List<Segment> of(String label, int activeParameter,
             Metrics metrics, float room) {
+        return of(label, activeParameter, null, metrics, room);
+    }
+
+    /**
+     * La ligne de signature du libellé, avec les PLAGES du serveur
+     *  : quand le serveur porte les décalages
+     * `[début, fin)` de CHAQUE paramètre — la forme `labelOffsetSupport`
+     * du protocole — ils PRIMENT sur la découpe locale (la virgule des
+     * génériques `Function1<A, B>` ne trompe plus la fenêtre) ; des
+     * plages absentes ou qui dérivent retombent sur la découpe par
+     * virgules.
+     *
+     * @param label           la ligne de la signature (nom(paramètres)…)
+     * @param activeParameter l'index du paramètre actif (borné)
+     * @param parameterRanges les plages [début, fin) de chaque paramètre
+     *                        dans le libellé (null : découpe locale)
+     * @param metrics         la mesure des textes
+     * @param room            la place disponible (px) — 0 : illimitée
+     * @return les segments de la ligne, jamais vide
+     */
+    static List<Segment> of(String label, int activeParameter,
+            int[][] parameterRanges, Metrics metrics, float room) {
         List<Segment> segments = new ArrayList<>();
         int open = label.indexOf('(');
         int close = label.lastIndexOf(')');
@@ -61,7 +83,10 @@ final class SignatureLine {
             segments.add(new Segment(label, false, false));
             return segments;
         }
-        int[][] params = parameterRanges(label, open, close);
+        int[][] params = usable(parameterRanges, open, close);
+        if (params == null) {
+            params = parameterRanges(label, open, close);
+        }
         int active = Math.max(0, Math.min(activeParameter,
                 Math.max(0, params.length - 1)));
         int radius = params.length > WINDOW_THRESHOLD ? WINDOW_RADIUS
@@ -79,6 +104,42 @@ final class SignatureLine {
             }
         }
         return shortened(segments, metrics, room);
+    }
+
+    /**
+     * Le NOMBRE de paramètres du libellé (les plages du serveur
+     * PRIMENT — l'indice d'aperçu et la fenêtre s'y lisent) : la
+     * découpe par virgules compte sinon.
+     */
+    static int parameterCount(String label, int[][] parameterRanges) {
+        int open = label.indexOf('(');
+        int close = label.lastIndexOf(')');
+        if (open < 0 || close <= open) {
+            return 0;
+        }
+        int[][] usable = usable(parameterRanges, open, close);
+        return usable != null ? usable.length
+                : parameterRanges(label, open, close).length;
+    }
+
+    /**
+     * Les plages du serveur sont-elles UTILISABLES (présentes, dans
+     * les bornes du libellé, ordonnées, entre les parenthèses) ?
+     * `null` sinon — la découpe locale reprend.
+     */
+    private static int[][] usable(int[][] parameterRanges, int open, int close) {
+        if (parameterRanges == null || parameterRanges.length == 0) {
+            return null;
+        }
+        int previousEnd = open;
+        for (int[] range : parameterRanges) {
+            if (range.length != 2 || range[0] < previousEnd
+                    || range[1] <= range[0] || range[1] > close) {
+                return null;
+            }
+            previousEnd = range[1];
+        }
+        return parameterRanges;
     }
 
     /**
@@ -196,7 +257,11 @@ final class SignatureLine {
      * Les plages des paramètres [début, fin) — séparées par les
      * virgules de profondeur nulle entre les parenthèses
      * extérieures, sans leurs espaces de bord ; les plages vides
-     * (l'appel sans argument) s'ignorent.
+     * (l'appel sans argument) s'ignorent. La profondeur compte AUSSI
+     * les génériques `<>` ( la virgule d'un
+     * `Function1<A, B>` n'est pas un séparateur) ; la flèche `->`
+     * d'un type lambda ne ferme pas un générique (le `>` d'une
+     * flèche s'y ignore).
      */
     private static int[][] parameterRanges(String label, int open, int close) {
         List<int[]> ranges = new ArrayList<>();
@@ -204,10 +269,16 @@ final class SignatureLine {
         int start = open + 1;
         for (int at = open + 1; at < close; at++) {
             char sign = label.charAt(at);
-            if (sign == '(' || sign == '[' || sign == '{') {
+            if (sign == '(' || sign == '[' || sign == '{' || sign == '<') {
                 depth++;
             } else if (sign == ')' || sign == ']' || sign == '}') {
                 depth--;
+            } else if (sign == '>') {
+                // le `>` d'une FLÈCHE `->` n'est pas une fermeture de
+                // générique — le type lambda `(Int) -> Unit` demeure
+                if (at == 0 || label.charAt(at - 1) != '-') {
+                    depth--;
+                }
             } else if (sign == ',' && depth == 0) {
                 addTrimmed(ranges, label, start, at);
                 start = at + 1;

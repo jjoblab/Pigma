@@ -341,6 +341,11 @@ final class ControllerWiring {
         view.completionCard = new CompletionCard(view.dp(1));
         view.completionCard.bind(view);
         view.signatureCard = new SignatureCard(view.dp(1));
+        // les indices de l'aperçu de la signature naissent
+        // aux défauts localisés (l'hôte les re-pose par setPopupStrings)
+        view.signatureCard.setPeekLabels(
+                view.popupStrings.signaturePeekHint(),
+                view.popupStrings.signatureCollapseHint());
         view.selectionBar = new SelectionBar(view.dp(1));
         view.selectionBar.bind(view);
         view.overflowCard = new OverflowCard(view.dp(1));

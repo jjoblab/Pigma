@@ -679,8 +679,10 @@ public final class LspEditor {
     /**
      * L'aide du serveur devient l'aide de la carte : les surcharges
      * y passent toutes (la ligne de chacune, la documentation de
-     * chacun de ses paramètres), l'active et le paramètre actif
-     * suivent.
+     * chacun de ses paramètres, les PLAGES de chacun dans la ligne —
+     * la forme {@code [start, end]} du protocole voyage quand le
+     * serveur les porte TOUTES, sinon la découpe locale reprend), l'active
+     * et le paramètre actif suivent.
      */
     private static CompletionEngine.SignatureHelp helpOf(
             jo.pigma.lsp.LspSignatureHelp help) {
@@ -688,12 +690,20 @@ public final class LspEditor {
         for (jo.pigma.lsp.LspSignatureHelp.LspSignature signature
                 : help.signatures()) {
             List<String> parameterDocs = new ArrayList<>();
+            List<int[]> parameterRanges = new ArrayList<>();
+            boolean toutesPlagees = true;
             for (jo.pigma.lsp.LspSignatureHelp.LspParameter parameter
                     : signature.parameters()) {
                 parameterDocs.add(parameter.documentation());
+                if (parameter.start() >= 0 && parameter.end() > parameter.start()) {
+                    parameterRanges.add(new int[] {parameter.start(), parameter.end()});
+                } else {
+                    toutesPlagees = false;
+                }
             }
             overloads.add(new CompletionEngine.SignatureHelp.Overload(
-                    signature.label(), parameterDocs));
+                    signature.label(), parameterDocs,
+                    toutesPlagees ? List.copyOf(parameterRanges) : List.of()));
         }
         return new CompletionEngine.SignatureHelp(overloads,
                 help.activeSignature(), help.activeParameter());

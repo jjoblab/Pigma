@@ -655,9 +655,18 @@ public final class LspSession {
         // reste juste. Un parseur viendra le renverser.
         text.setCompletion(new org.eclipse.lsp4j.CompletionCapabilities(
                 new org.eclipse.lsp4j.CompletionItemCapabilities(false)));
+        // les DÉCALAGES des paramètres
+        // (`labelOffsetSupport`) : le serveur y répond la forme
+        // `[start, end]` de chaque paramètre — la carte surligne
+        // l'actif sans re-découper la ligne (la virgule des
+        // génériques `Function1<A, B>` ne trompe plus la découpe).
+        org.eclipse.lsp4j.ParameterInformationCapabilities parametresInformation =
+                new org.eclipse.lsp4j.ParameterInformationCapabilities(true);
+        org.eclipse.lsp4j.SignatureInformationCapabilities informationsSignature =
+                new org.eclipse.lsp4j.SignatureInformationCapabilities(markups);
+        informationsSignature.setParameterInformation(parametresInformation);
         text.setSignatureHelp(new org.eclipse.lsp4j.SignatureHelpCapabilities(
-                new org.eclipse.lsp4j.SignatureInformationCapabilities(markups),
-                true));
+                informationsSignature, true));
         text.setPublishDiagnostics(
                 new org.eclipse.lsp4j.PublishDiagnosticsCapabilities(true));
         text.setDocumentHighlight(

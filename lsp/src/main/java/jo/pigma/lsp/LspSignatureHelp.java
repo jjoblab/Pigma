@@ -42,14 +42,25 @@ public record LspSignatureHelp(List<LspSignature> signatures,
     }
 
     /**
-     * Un paramètre de signature : sa ligne (le type et le nom) et sa
+     * Un paramètre de signature : sa ligne (le type et le nom), sa
      * documentation propre (le serveur la porte souvent — la carte
-     * la montre sur le paramètre ACTIF).
+     * la montre sur le paramètre ACTIF) et ses DÉCALAGES dans la ligne
+     * de signature (la forme `[start, end]` du protocole — la carte y
+     * surligne l'actif sans re-découper la ligne ; −1 quand le serveur
+     * n'en porte pas).
      *
      * @param label         la ligne du paramètre
      * @param documentation la documentation du paramètre (vide pour aucune)
+     * @param start         le début du paramètre dans la ligne de signature (−1 sans)
+     * @param end           la fin du paramètre dans la ligne de signature (−1 sans)
      */
-    public record LspParameter(String label, String documentation) {
+    public record LspParameter(String label, String documentation,
+            int start, int end) {
+
+        /** Le paramètre SANS décalages (la compatibilité d'avant). */
+        public LspParameter(String label, String documentation) {
+            this(label, documentation, -1, -1);
+        }
     }
 
     /**
@@ -97,36 +108,39 @@ public record LspSignatureHelp(List<LspSignature> signatures,
                 if (parameter == null) {
                     continue;
                 }
-                String parameterLabel = parameterLabel(parameter, label);
-                parameters.add(new LspParameter(parameterLabel,
-                        documentationText(parameter.getDocumentation())));
+                parameters.add(parameterOf(parameter, label));
             }
         }
         return new LspSignature(label, documentation, List.copyOf(parameters));
     }
 
     /**
-     * La ligne d'un paramètre : les deux formes du protocole s'y
-     * lisent (la chaîne nue, la paire de décalages dans la ligne de
-     * signature — la coupe s'y extrait, bornée à la ligne).
+     * L'adaptation d'un paramètre du protocole : les deux formes du
+     * libellé s'y lisent (la chaîne nue, la paire de décalages dans la
+     * ligne de signature — la coupe s'y extrait, bornée à la ligne, ET
+     * les décalages VOYAGENT : la carte y surligne l'actif sans
+     * re-découper la ligne, la découpe ne se trompe jamais sur la
+     * virgule des génériques `Function1<A, B>`).
      */
-    private static String parameterLabel(ParameterInformation parameter,
+    private static LspParameter parameterOf(ParameterInformation parameter,
             String signatureLabel) {
+        String documentation = documentationText(parameter.getDocumentation());
         Either<String, Two<Integer, Integer>> label = parameter.getLabel();
         if (label == null) {
-            return "";
+            return new LspParameter("", documentation);
         }
         if (label.isLeft()) {
-            return label.getLeft() == null ? "" : label.getLeft();
+            return new LspParameter(label.getLeft() == null ? "" : label.getLeft(),
+                    documentation);
         }
         Two<Integer, Integer> offsets = label.getRight();
         if (offsets == null || offsets.getFirst() == null
                 || offsets.getSecond() == null) {
-            return "";
+            return new LspParameter("", documentation);
         }
         int from = Math.max(0, Math.min(offsets.getFirst(), signatureLabel.length()));
         int to = Math.max(from, Math.min(offsets.getSecond(), signatureLabel.length()));
-        return signatureLabel.substring(from, to);
+        return new LspParameter(signatureLabel.substring(from, to), documentation, from, to);
     }
 
     /** Le texte d'une documentation du protocole (nue ou balisée). */

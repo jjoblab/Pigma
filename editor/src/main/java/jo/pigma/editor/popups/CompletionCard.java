@@ -269,6 +269,15 @@ public final class CompletionCard {
 
     private boolean below;
 
+    /**
+     * LA COHABITATION  : la signature vit AU-DESSUS de
+     * la ligne — la carte qui devrait basculer AU-DESSUS (le dessous
+     * ne tient plus le plancher) y resterait sur elle : elle DEMEURE
+     * en dessous, RÉTRÉCIE au lieu du plancher (le clavier ouvert n'y
+     * cache plus la liste — le terrain : « le popups se rétrécit »).
+     */
+    private boolean signatureAlive;
+
     private EditorView editor;
 
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1334,7 +1343,18 @@ public final class CompletionCard {
         }
         float space = below ? belowSpace : aboveSpace;
         int fitting = rowsFit(space, pad, rowH);
-        rows = Math.max(MIN_ROWS, Math.min(rows, Math.max(fitting, MIN_ROWS)));
+        // LA COHABITATION  : le flip AU-DESSUS écraserait
+        // la signature qui y vit — la carte RESTE en dessous, RÉTRÉCIE
+        // au plancher qu'elle peut payer (au moins une rangée — le
+        // clavier ouvert n'y cache plus la liste)
+        if (!below && signatureAlive) {
+            below = true;
+            space = belowSpace;
+            fitting = rowsFit(space, pad, rowH);
+            rows = Math.max(1, Math.min(rows, Math.max(fitting, 1)));
+        } else {
+            rows = Math.max(MIN_ROWS, Math.min(rows, Math.max(fitting, MIN_ROWS)));
+        }
         shownRows = Math.min(rows, entries.size());
         cardH = 2 * pad + shownRows * rowH + dp(FOOTER_DP);
         if (below) {
@@ -1358,6 +1378,18 @@ public final class CompletionCard {
      */
     public void newWord() {
         belowSide = 0;
+    }
+
+    /**
+     * Pose la présence de la signature (la cohabitation : la
+     * carte qui devrait basculer AU-DESSUS de la ligne y
+     * resterait sur la signature — elle demeure en dessous,
+     * rétrécie).
+     *
+     * @param alive la signature vit-elle à cette trame ?
+     */
+    public void setSignatureAlive(boolean alive) {
+        signatureAlive = alive;
     }
 
     /**
