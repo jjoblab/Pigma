@@ -3540,11 +3540,17 @@ public final class LspEditor {
                 return null;
             }
             if (caret != signatureCaret) {
+                // LA CARTE CLOSE ATTEND SA RÉPONSE FRAÎCHE (le
+                // terrain : « le popup signature ne se déclenche pas
+                // tout le temps où se trouve le caret ») : la carte
+                // morte ne naît pas d'une réponse d'un AUTRE appel —
+                // la réponse fraîche la fera naître à SA position ;
+                // la carte VIVANTE garde la sienne pendant le vol
+                // (l'anti-clignement de la référence : son panneau
+                // d'avant demeure pendant la résolution)
+                boolean flying = view.completionEngine().signatureCard() != null
+                        && view.completionEngine().signatureCard().isShown();
                 signatureCaret = caret;
-                // LA DERNIÈRE RÉPONSE SURVIT AU VOL (l'anti-clignement de
-                // l'éditeur de référence : la carte garde la signature
-                // d'avant pendant la question — la réponse fraîche la
-                // remplacera, une réponse vide la rangera)
                 final long generation = signatureGeneration.incrementAndGet();
                 TextBuffer buffer = view.getBuffer();
                 int line = buffer.lineOfOffset(caret);
@@ -3552,11 +3558,30 @@ public final class LspEditor {
                 session.signatureHelp(uri,
                                 new LspPosition(line, caret - buffer.getLineStart(line)))
                         .whenComplete((help, failure) -> {
-                            if (help != null && generation == signatureGeneration.get()) {
-                                signatureAnswer = helpOf(help);
-                                view.post(view::invalidate);
+                            if (generation != signatureGeneration.get()) {
+                                return;
                             }
+                            // LA RÉPONSE QUI NE DIT RIEN RANGE LA CARTE
+                            // (le terrain : « j'ai appuyé au niveau des
+                            // imports cela affiche encore le même truc
+                            // pour Text, j'ai même mis le caret à
+                            // d'autres endroits, toujours la même chose ») :
+                            // la signature d'avant ne survit PAS à une
+                            // réponse vide — l'anti-clignement ne vit que
+                            // le temps du vol
+                            CompletionEngine.SignatureHelp fresh =
+                                    help == null ? null : helpOf(help);
+                            if (fresh != null && fresh.signatures().isEmpty()) {
+                                fresh = null;
+                            }
+                            signatureAnswer = fresh;
+                            view.post(view::invalidate);
                         });
+                if (!flying) {
+                    // la naissance attend la réponse neuve : la
+                    // réponse d'un autre appel ne s'y montre pas
+                    signatureAnswer = null;
+                }
             }
             return signatureAnswer;
         });
