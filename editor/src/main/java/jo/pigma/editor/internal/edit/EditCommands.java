@@ -388,6 +388,14 @@ public final class EditCommands {
         host.localHistory().record(System.currentTimeMillis(), host.pendingEditLabel(),
                 line, occupiedStart, occupiedEnd, before);
         host.setCaret(Math.min(from + text.length(), host.buffer().length()));
+        // LE CURSEUR NEUF SE RÉVÈLE (la leçon de la référence — son
+        // « bring the caret into view » court APRÈS CHAQUE édition :
+        // la frappe au bout d'une longue ligne y ramène la fenêtre,
+        // le saut de l'Entrée y respire au bord bas) ; la porte
+        // d'édition groupée y diffère son train final qui s'en charge
+        if (!host.batchedEdit()) {
+            host.ensureCaretVisible();
+        }
         // toute édition directe réduit la sélection (le curseur porte
         // la fin, l'ancre ne survit pas à ce qu'elle désignait)
         host.setAnchor(-1);
@@ -592,6 +600,12 @@ public final class EditCommands {
          * révélation du curseur) à sa fermeture.
          */
         void beginBatchedEdit();
+
+        /** La porte d'édition groupée vit-elle (le train final se diffère) ? */
+        boolean batchedEdit();
+
+        /** Le curseur redevient visible (le défilement y suit). */
+        void ensureCaretVisible();
 
         /** Ferme la porte : le train final différé se joue une fois. */
         void endBatchedEdit();

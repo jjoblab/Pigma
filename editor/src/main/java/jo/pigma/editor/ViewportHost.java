@@ -60,14 +60,34 @@ final class ViewportHost implements CaretAndViewport.Host {
     }
 
     @Override
-    public float revealLine(int line, float topInset) {
+    public float revealLine(int line, float topInset, float bottomInset) {
         float inset = view.stickyLinesShown ? topInset : 0.0f;
-        return view.layout.revealLine(line, view.scrollY, inset);
+        return view.layout.revealLine(line, view.scrollY, inset, bottomInset);
     }
 
     @Override
     public void setScrollY(float value) {
         view.scrollY = value;
+    }
+
+    @Override
+    public void setScrollX(float value) {
+        view.scrollX = value;
+    }
+
+    @Override
+    public float maxScrollX() {
+        return view.maxScrollX();
+    }
+
+    @Override
+    public float viewWidth() {
+        return view.getWidth();
+    }
+
+    @Override
+    public float paddingRight() {
+        return view.getPaddingRight();
     }
 
     @Override

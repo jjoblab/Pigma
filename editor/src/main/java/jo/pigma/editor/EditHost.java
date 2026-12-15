@@ -85,6 +85,16 @@ final class EditHost implements EditCommands.Host {
     }
 
     @Override
+    public boolean batchedEdit() {
+        return view.batchedEdit;
+    }
+
+    @Override
+    public void ensureCaretVisible() {
+        view.caretViewport.ensureCaretVisible();
+    }
+
+    @Override
     public void endBatchedEdit() {
         view.endBatchedEdit();
     }

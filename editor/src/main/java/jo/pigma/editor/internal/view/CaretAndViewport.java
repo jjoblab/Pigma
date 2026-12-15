@@ -187,14 +187,38 @@ public final class CaretAndViewport {
      * Le curseur redevient visible : le pli qui le cache s'ouvre, le
      * défilement suit (la bande des en-têtes épinglés couvre le haut
      * de la vue — le curseur s'y révèle au-dessous, jamais dessous).
+     *
+     * <p>LE SUIVI HORIZONTAL (la leçon de la référence — son « bring
+     * the caret into view » ne vit pas que du vertical) : une marge
+     * de TROIS caractères de chaque côté ; le curseur qui déborde à
+     * droite (la frappe au bout d'une longue ligne, le saut après le
+     * Entrée) y ramène la fenêtre, celui qui vit à GAUCHE du bord
+     * (le retour à la ligne sur un texte défilé) la ramène pareillement.
+     * Au soft wrap le défilement horizontal demeure nul (la borne
+     * l'éteint d'elle-même).</p>
      */
     public void ensureCaretVisible() {
         host.revealCaret();
         host.syncLayoutMetrics();
-        int line = host.buffer().lineOfOffset(
-                Math.min(host.caret(), host.buffer().length()));
+        TextBuffer buffer = host.buffer();
+        int caret = Math.min(host.caret(), buffer.length());
+        int line = buffer.lineOfOffset(caret);
         host.setScrollY(host.revealLine(line,
-                host.stickyBandBottom() - host.paddingTop()));
+                host.stickyBandBottom() - host.paddingTop(),
+                host.lineHeight()));
+        if (host.charWidth() > 0.0f && host.maxScrollX() > 0.0f) {
+            int column = caret - buffer.getLineStart(line);
+            float margin = 3.0f * host.charWidth();
+            float caretX = host.paddingLeft() + column * host.charWidth();
+            float textWidth = host.viewWidth()
+                    - host.paddingLeft() - host.paddingRight();
+            if (caretX < host.scrollX() + margin) {
+                host.setScrollX(Math.max(0.0f, caretX - margin));
+            } else if (caretX > host.scrollX() + textWidth - margin) {
+                host.setScrollX(Math.min(host.maxScrollX(),
+                        caretX - textWidth + margin));
+            }
+        }
     }
 
     /** Le caractère d'un mot (lettre, chiffre, souligné, ou étendu). */
@@ -237,11 +261,25 @@ public final class CaretAndViewport {
         /** Les mesures nourrissent le modèle de géométrie. */
         void syncLayoutMetrics();
 
-        /** La ligne se révèle (le modèle de géométrie y vit). */
-        float revealLine(int line, float topInset);
+        /** La ligne se révèle, UNE rangée d'air au bord bas (la leçon
+         * de la référence — le saut de ligne qui vient de naître y
+         * respire, il ne colle pas au bord de l'écran). */
+        float revealLine(int line, float topInset, float bottomInset);
 
         /** Pose le défilement vertical. */
         void setScrollY(float value);
+
+        /** Pose le défilement horizontal. */
+        void setScrollX(float value);
+
+        /** La borne basse du défilement horizontal (px — nulle au soft wrap). */
+        float maxScrollX();
+
+        /** La largeur de la vue (px). */
+        float viewWidth();
+
+        /** Le padding interne droit. */
+        float paddingRight();
 
         /** Le bas de la bande des en-têtes épinglés. */
         float stickyBandBottom();

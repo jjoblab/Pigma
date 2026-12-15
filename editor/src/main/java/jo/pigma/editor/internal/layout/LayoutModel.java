@@ -447,6 +447,25 @@ public final class LayoutModel {
      * @return le défilement corrigé, borné à {@link #maxScrollY()}
      */
     public float revealLine(int line, float scrollY, float topMargin) {
+        return revealLine(line, scrollY, topMargin, 0.0f);
+    }
+
+    /**
+     * Le défilement qui révèle une ligne entière, entre une marge
+     * haute et une marge BASSE (la leçon de la référence — son
+     * « bring the caret into view » : la ligne révélée au bord bas y
+     * garde UNE RANGÉE d'air sous elle, le saut de ligne qui vient
+     * d'y naître ne colle pas au bord de l'écran). La marge basse ne
+     * joue qu'en bas : la ligne descend jusqu'à la marge, jamais au-delà.
+     *
+     * @param line        l'indice de la ligne à révéler
+     * @param scrollY     le défilement vertical courant, en pixels
+     * @param topMargin   la marge haute à respecter, en pixels
+     * @param bottomMargin la marge basse à respecter, en pixels
+     * @return le défilement corrigé, borné à {@link #maxScrollY()}
+     */
+    public float revealLine(int line, float scrollY, float topMargin,
+            float bottomMargin) {
         if (metrics.viewHeight <= 0.0f) {
             // la vue n'est pas disposée (hauteur nulle, l'ouverture
             // d'un document y précède le premier layout) : RIEN ne se
@@ -460,8 +479,8 @@ public final class LayoutModel {
         float fixed = scrollY;
         if (top < topMargin) {
             fixed = scrollY + top - topMargin;
-        } else if (bottom > metrics.viewHeight) {
-            fixed = scrollY + bottom - metrics.viewHeight;
+        } else if (bottom > metrics.viewHeight - bottomMargin) {
+            fixed = scrollY + bottom - metrics.viewHeight + bottomMargin;
         }
         return clamp(fixed, 0.0f, maxScrollY());
     }
