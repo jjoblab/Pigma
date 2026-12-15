@@ -315,6 +315,40 @@ public final class LspWorkspace {
     }
 
     /**
+     * LA SOURCE DÉCOMPILÉE d'un FQCN binaire (le goto riche — le contrat
+     * expérimental des serveurs assemblés) : la question part à la
+     * LIAISON du LANGAGE donné, la première vivante sinon (une classe
+     * Android vit chez le moteur Java, l'onglet actif peut être Kotlin
+     * — l'espace interroge qui SAIT, pas qui affiche).
+     *
+     * @param languageId le langage à interroger d'abord (null : la
+     *                   première liaison vivante)
+     * @param fqcn        le nom canonique de la classe
+     * @return le futur de la source (nulle : personne ne la tient —
+     *         l'honnêteté prime, jamais un contenu inventé)
+     */
+    public synchronized java.util.concurrent.CompletableFuture<String> decompile(
+            String languageId, String fqcn) {
+        LspSession chosen = null;
+        if (languageId != null) {
+            Connection preferred = servers.get(languageId);
+            chosen = preferred == null ? null : preferred.session;
+        }
+        if (chosen == null) {
+            for (Connection connection : servers.values()) {
+                if (connection.session != null && !connection.dead) {
+                    chosen = connection.session;
+                    break;
+                }
+            }
+        }
+        if (chosen == null) {
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        }
+        return chosen.decompiledSource(fqcn);
+    }
+
+    /**
      * MONTE le serveur d'un langage SANS document — la préchauffe de
      * l'espace : la connexion naît et la poignée de main y court AVANT
      * le premier éditeur (le terrain du JoIDE : « l'indexation ne

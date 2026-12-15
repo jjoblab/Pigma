@@ -133,6 +133,9 @@ public final class PopupStrings {
     /** La rangée « Aller à la définition du type » du menu de débordement. */
     private final String typeDefinitionRow;
 
+    /** La rangée « Aller au super » du menu de débordement. */
+    private final String superRow;
+
     /** La rangée « Copier le message » de l'étage des correctifs. */
     private final String copyMessageRow;
 
@@ -281,6 +284,7 @@ public final class PopupStrings {
         declarationRow = builder.declarationRow;
         implementationRow = builder.implementationRow;
         typeDefinitionRow = builder.typeDefinitionRow;
+        superRow = builder.superRow;
         copyMessageRow = builder.copyMessageRow;
         nextProblemRow = builder.nextProblemRow;
         quitSelectionRow = builder.quitSelectionRow;
@@ -611,6 +615,12 @@ public final class PopupStrings {
         return typeDefinitionRow;
     }
 
+    /** La rangée « Aller au super » (la méthode de base d'une
+     * redéfinition, sinon le supertype direct). */
+    public String superRow() {
+        return superRow;
+    }
+
     /** La rangée « Copier le message » (l'étage des correctifs). */
     public String copyMessageRow() {
         return copyMessageRow;
@@ -888,6 +898,7 @@ public final class PopupStrings {
         private String declarationRow = "Aller à la déclaration";
         private String implementationRow = "Aller à l'implémentation";
         private String typeDefinitionRow = "Aller à la définition du type";
+        private String superRow = "Aller au super";
         private String copyMessageRow = "Copier le message";
         private String nextProblemRow = "Problème suivant · ligne {0}";
         private String quitSelectionRow = "Quitter la sélection";
@@ -1208,6 +1219,12 @@ public final class PopupStrings {
         /** Pose la rangée « Aller à la définition du type ». */
         public Builder typeDefinitionRow(String value) {
             typeDefinitionRow = value;
+            return this;
+        }
+
+        /** Pose la rangée « Aller au super ». */
+        public Builder superRow(String value) {
+            superRow = value;
             return this;
         }
 

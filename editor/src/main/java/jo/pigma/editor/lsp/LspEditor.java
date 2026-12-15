@@ -170,6 +170,32 @@ public final class LspEditor {
     public interface NavigationListener {
 
         /**
+         * Une cible de navigation riche (le goto riche) : le
+         * document d'ailleurs, les OFFSETS absolus du nom visé et son
+         * libellé picker — la cible d'un Go-to-Super, d'un aperçu ou
+         * d'une rangée d'usages. L'hôte qui tient les fichiers y
+         * convertit (offset → ligne à l'ouverture du document).
+         *
+         * @param uri   le document d'ailleurs, jamais null
+         * @param start l'offset du début du nom visé
+         * @param end   la fin (exclusive) du nom visé
+         * @param label le libellé picker du serveur, jamais null
+         */
+        record ExternalTarget(String uri, int start, int end, String label) {
+        }
+
+        /**
+         * LES CIBLES RICHES d'ailleurs (le Go-to-Super du goto riche) :
+         * la cible choisie part avec ses OFFSETS et son libellé — l'hôte
+         * y ouvre l'onglet à la position exacte (le repli de la place
+         * unique demeure : {@link #onExternalPlaces(String, List)}).
+         *
+         * @param target la cible visée, jamais null
+         */
+        default void onExternalTarget(ExternalTarget target) {
+        }
+
+        /**
          * Les places visées dans un autre document que le courant.
          *
          * @param uri    le document d'ailleurs
@@ -1640,6 +1666,47 @@ public final class LspEditor {
     }
 
     /**
+     * LE FOURNISSEUR DU TEXTE D'AILLEURS (le goto riche) : l'aperçu
+     * d'une définition externe et les EXTRAITS d'usages d'autres
+     * fichiers y lisent quelques lignes du document cible — l'hôte
+     * qui tient les fichiers les rend (null : l'éditeur reste honnête,
+     * l'aperçu dit son message, les extraits d'ailleurs restent
+     * vides).
+     *
+     * <p>La réponse ne court JAMAIS sur le fil d'interface : le futur
+     * se résout sur le fil de l'hôte, la carte s'ouvre au retour sur
+     * le fil de la vue.</p>
+     */
+    public interface ExternalTextProvider {
+
+        /**
+         * Les lignes demandées d'un document d'ailleurs.
+         *
+         * @param uri       le document visé
+         * @param startLine la première ligne voulue (0-based, la ligne
+         *                  de la cible)
+         * @param lineCount le nombre de lignes voulu
+         * @return le futur des lignes (nul : l'hôte ne tient pas ce
+         *         document — l'honnêteté prime)
+         */
+        java.util.concurrent.CompletableFuture<List<String>> linesOf(
+                String uri, int startLine, int lineCount);
+    }
+
+    /** Le fournisseur du texte d'ailleurs (null : personne ne sert). */
+    private volatile ExternalTextProvider externalTextProvider;
+
+    /**
+     * Le fournisseur du texte d'ailleurs se pose — l'hôte qui tient
+     * les fichiers y sert les lignes des documents externes.
+     *
+     * @param provider le fournisseur (null : personne ne sert)
+     */
+    public void setExternalTextProvider(ExternalTextProvider provider) {
+        externalTextProvider = provider;
+    }
+
+    /**
      * L'écouteur des correctifs de DÉPENDANCE se pose : le serveur
      * qui propose d'AJOUTER L'ARTEFACT MANQUANT (le genre
      * {@code quickfix.dependency} — l'import résolu par AUCUN candidat
@@ -1768,6 +1835,136 @@ public final class LspEditor {
         navigate("définition du type", session::typeDefinition);
     }
 
+    /**
+     * L'aller-à au SUPER du symbole au curseur (le contrat expérimental
+     * {@code textDocument/superDefinition} des serveurs assemblés) : la
+     * méthode de BASE d'une redéfinition, sinon le supertype DIRECT du
+     * type en contexte. La cible unique saute, la cible multiple ouvre
+     * la carte du choix (une rangée par cible, son libellé picker y
+     * vit) ; la cible d'un AUTRE document part à l'écouteur riche de
+     * l'hôte avec ses OFFSETS (il tient les onglets, lui).
+     */
+    public void requestSuper() {
+        if (session == null) {
+            return;
+        }
+        if (!capabilities.superDefinition()) {
+            sayAtCaret("le serveur ne gère pas l'aller au super");
+            return;
+        }
+        String symbol = view.searchFlows().wordAtCaret();
+        LspPosition position = caretPosition();
+        final long change = documentChangeGeneration.get();
+        flushPendingDocument();
+        session.superDefinition(uri, position).whenComplete((targets, failure) ->
+                view.post(() -> {
+                    if (change != documentChangeGeneration.get()) {
+                        // le document a changé pendant le vol : les
+                        // cibles parleraient de l'ancien texte
+                        return;
+                    }
+                    navigateSuperTargets(targets, symbol, failure);
+                }));
+    }
+
+    /**
+     * Les cibles du super reçues y naviguent : la réponse ratée dit son
+     * message, la liste vide dit « aucun super trouvé », la cible
+     * unique saute, la carte du choix s'ouvre sinon.
+     *
+     * @param targets  les cibles du serveur, null sans réponse
+     * @param symbol   le symbole questionné (le titre le dit)
+     * @param failure  la panne du fil, null quand tout va
+     */
+    private void navigateSuperTargets(List<jo.pigma.lsp.LspSuperTarget> targets,
+            String symbol, Throwable failure) {
+        if (failure != null) {
+            sayAtCaret("le serveur n'a pas répondu");
+            return;
+        }
+        if (targets == null || targets.isEmpty()) {
+            sayAtCaret("aucun super trouvé");
+            return;
+        }
+        if (targets.size() == 1) {
+            jumpSuper(targets.get(0));
+            return;
+        }
+        showSuperCard(targets, symbol);
+    }
+
+    /**
+     * LA CARTE DU CHOIX DU SUPER : une rangée par cible — le libellé
+     * picker du serveur (« run  ·  Base ») et son fichier à droite, le
+     * choix y navigue.
+     *
+     * @param targets les cibles du serveur, jamais vide
+     * @param symbol  le symbole questionné
+     */
+    private void showSuperCard(List<jo.pigma.lsp.LspSuperTarget> targets,
+            String symbol) {
+        String name = symbol == null ? "" : symbol;
+        List<TargetCard.Target> rows = new ArrayList<>();
+        for (jo.pigma.lsp.LspSuperTarget target : targets) {
+            if (target == null || target.path() == null) {
+                continue;
+            }
+            final jo.pigma.lsp.LspSuperTarget chosen = target;
+            rows.add(new TargetCard.Target(chosen.label().isEmpty()
+                    ? name : chosen.label(), fileNameOf(uriOfSuper(chosen)),
+                    0, "", () -> jumpSuper(chosen)));
+        }
+        if (rows.isEmpty()) {
+            sayAtCaret("aucun super trouvé");
+            return;
+        }
+        view.serverMenus().showTargetPopup("Supers de « " + name + " »", rows);
+    }
+
+    /**
+     * Le saut à une cible du super : la cible du MÊME document y reçoit
+     * le curseur (les offsets du serveur parlent du tampon vivant), la
+     * cible d'un AUTRE document part à l'écouteur riche de l'hôte
+     * (l'URI normalisée, les offsets, le libellé).
+     *
+     * @param target la cible visée
+     */
+    private void jumpSuper(jo.pigma.lsp.LspSuperTarget target) {
+        if (target == null || target.path() == null) {
+            return;
+        }
+        String targetUri = uriOfSuper(target);
+        if (uri != null && uri.equals(targetUri)) {
+            TextBuffer buffer = view.getBuffer();
+            int offset = Math.min(Math.max(0, target.start()), buffer.length());
+            view.caretTo(offset);
+            return;
+        }
+        if (navigationListener != null) {
+            navigationListener.onExternalTarget(new NavigationListener.ExternalTarget(
+                    targetUri, target.start(), target.end(), target.label()));
+            return;
+        }
+        sayAtCaret("la cible vit dans un autre document");
+    }
+
+    /**
+     * L'URI du document d'une cible du super : le contrat du fil rend un
+     * chemin NU ou une URI — la normalisation y pose le préfixe
+     * {@code file://} quand aucun schéma ne vit (le miroir des deux
+     * moteurs, Java qui rend un chemin, Kotlin qui rend une URI).
+     *
+     * @param target la cible du serveur
+     * @return l'URI du document porteur, jamais null
+     */
+    private static String uriOfSuper(jo.pigma.lsp.LspSuperTarget target) {
+        String path = target.path();
+        if (path.contains("://")) {
+            return path;
+        }
+        return path.startsWith("/") ? "file://" + path : "file:///" + path;
+    }
+
     /** La question de navigation part, la réponse saute ou ouvre la carte des cibles. */
     private void navigate(String quoi, java.util.function.BiFunction<String,
             LspPosition, java.util.concurrent.CompletableFuture<List<LspLocation>>> ask) {
@@ -1835,7 +2032,12 @@ public final class LspEditor {
             return;
         }
         if (uri == null || !uri.equals(place.uri())) {
-            sayAtCaret("la définition vit dans un autre document");
+            // LA DÉFINITION D'AILLEURS (le goto riche) : le fournisseur
+            // du texte de l'hôte y lit les lignes de la cible —
+            // l'aperçu ne quitte TOUJOURS pas la position, mais il ne
+            // ment plus (« vit dans un autre document ») quand
+            // l'hôte tient le document ; le bouton « Ouvrir » y saute
+            previewExternal(place, symbol);
             return;
         }
         TextBuffer buffer = view.getBuffer();
@@ -1851,6 +2053,36 @@ public final class LspEditor {
         view.serverMenus().showDefinitionPreview(new PreviewCard.Preview(
                 symbol == null ? "" : symbol, "", line, lines,
                 () -> view.caretTo(offset)));
+    }
+
+    /**
+     * L'aperçu d'une définition d'AUTRE document : les lignes se
+     * demandent au fournisseur de l'hôte (le fil d'interface n'attend
+     * jamais), la carte s'ouvre au retour — ou le message honnête
+     * demeure quand personne ne sert le document.
+     *
+     * @param place  la place externe visée
+     * @param symbol le symbole questionné
+     */
+    private void previewExternal(LspLocation place, String symbol) {
+        ExternalTextProvider provider = externalTextProvider;
+        if (provider == null) {
+            sayAtCaret("la définition vit dans un autre document");
+            return;
+        }
+        int line = place.range().start().line();
+        provider.linesOf(place.uri(), line, 12)
+                .whenComplete((lines, failure) -> view.post(() -> {
+                    if (lines == null || lines.isEmpty()) {
+                        sayAtCaret("la définition vit dans un autre document");
+                        return;
+                    }
+                    final LspLocation target = place;
+                    view.serverMenus().showDefinitionPreview(new PreviewCard.Preview(
+                            symbol == null ? "" : symbol,
+                            fileNameOf(target.uri()), line, lines,
+                            () -> jumpTo(target)));
+                }));
     }
 
     /**
@@ -1956,31 +2188,106 @@ public final class LspEditor {
                         answer.answer(null);
                         return;
                     }
-                    // toutes les places du document se surlignent : les
-                    // usages se lisent d'un coup d'œil
-                    view.analysisBridge().setServerHighlights(rangesOf(places));
-                    highlightGeneration.incrementAndGet();
-                    // les places d'AUTRES documents partent à l'écouteur de
-                    // l'hôte — UNE annonce PAR URI externe (les usages
-                    // d'un 3e document ne se jettent plus : chaque fichier
-                    // touché se dit)
-                    if (navigationListener != null) {
-                        Map<String, List<LspLocation>> externalByUri =
-                                new java.util.LinkedHashMap<>();
-                        for (LspLocation place : places) {
-                            if (place != null && !uri.equals(place.uri())) {
-                                externalByUri.computeIfAbsent(place.uri(),
-                                        key -> new ArrayList<>()).add(place);
-                            }
-                        }
-                        for (Map.Entry<String, List<LspLocation>> entry
-                                : externalByUri.entrySet()) {
-                            navigationListener.onExternalPlaces(entry.getKey(),
-                                    List.copyOf(entry.getValue()));
+                    // toutes les places du DOCUMENT se surlignent : les
+                    // usages se lisent d'un coup d'œil (les places
+                    // d'ailleurs ne se peignent JAMAIS ici — leurs
+                    // lignes parlent d'un autre texte)
+                    List<LspRange> here = new ArrayList<>();
+                    for (LspLocation place : places) {
+                        if (place != null && place.range() != null
+                                && uri.equals(place.uri())) {
+                            here.add(place.range());
                         }
                     }
-                    answer.answer(usageRowsOf(places));
+                    view.analysisBridge().setServerHighlights(here);
+                    highlightGeneration.incrementAndGet();
+                    // LA LISTE GROUPÉE PAR FICHIER (le goto riche) : les
+                    // usages d'AUTRES documents ne partennent PLUS à
+                    // l'écouteur (il ouvrait un onglet PAR fichier — le
+                    // terrain : « les usages ne fonctionnent pas
+                    // correctement ») : chaque place vit dans la CARTE
+                    // (le fichier et son extrait y se lisent, le choix y
+                    // ouvre l'onglet) ; l'extrait d'ailleurs vient du
+                    // fournisseur de l'hôte quand il sert la ligne
+                    List<UsageCard.Usage> rows = new ArrayList<>();
+                    List<UsageCard.Usage> local = usageRowsOf(places);
+                    if (local != null) {
+                        rows.addAll(local);
+                    }
+                    List<LspLocation> external = new ArrayList<>();
+                    for (LspLocation place : places) {
+                        if (place != null && place.range() != null
+                                && !uri.equals(place.uri())) {
+                            external.add(place);
+                        }
+                    }
+                    if (external.isEmpty()) {
+                        answer.answer(rows.isEmpty() ? null : rows);
+                        return;
+                    }
+                    fillExternalUsageRows(external, rows, answer);
                 }));
+    }
+
+    /**
+     * Les rangées d'usages d'AUTRES documents : l'extrait de la ligne
+     * de chaque place se demande au fournisseur de l'hôte (le fil
+     * d'interface n'attend jamais), la carte s'ouvre UNE fois au
+     * retour — sans fournisseur, la rangée vit sans extrait (le
+     * fichier et la ligne y suffisent, l'honnêteté prime).
+     *
+     * @param external les places d'ailleurs, dans l'ordre du serveur
+     * @param rows     les rangées du document courant (complétées ici)
+     * @param answer   l'écouteur de la carte
+     */
+    private void fillExternalUsageRows(List<LspLocation> external,
+            List<UsageCard.Usage> rows, EditorView.UsageAnswer answer) {
+        ExternalTextProvider provider = externalTextProvider;
+        if (provider == null) {
+            for (LspLocation place : external) {
+                rows.add(externalUsageRow(place, ""));
+            }
+            answer.answer(rows.isEmpty() ? null : rows);
+            return;
+        }
+        List<java.util.concurrent.CompletableFuture<String>> excerpts =
+                new ArrayList<>();
+        for (LspLocation place : external) {
+            excerpts.add(provider
+                    .linesOf(place.uri(), place.range().start().line(), 1)
+                    .thenApply(lines -> lines == null || lines.isEmpty()
+                            ? "" : lines.get(0)));
+        }
+        java.util.concurrent.CompletableFuture
+                .allOf(excerpts.toArray(
+                        new java.util.concurrent.CompletableFuture[0]))
+                .whenComplete((ignored, failure) -> view.post(() -> {
+                    for (int at = 0; at < external.size(); at++) {
+                        rows.add(externalUsageRow(external.get(at),
+                                excerpts.get(at).getNow("")));
+                    }
+                    answer.answer(rows.isEmpty() ? null : rows);
+                }));
+    }
+
+    /**
+     * La rangée d'une usage d'ailleurs : le fichier porteur, la ligne
+     * et sa colonne, l'extrait quand le fournisseur l'a servi — le
+     * choix y ouvre l'onglet de l'hôte à la position (la place part à
+     * l'écouteur, le contrat établi de l'aller-à externe).
+     *
+     * @param place   la place d'ailleurs
+     * @param excerpt l'extrait de la ligne (vide : personne ne l'a servie)
+     * @return la rangée de la carte
+     */
+    private UsageCard.Usage externalUsageRow(LspLocation place,
+            String excerpt) {
+        String line = excerpt == null ? "" : excerpt.trim();
+        String trimmed = line.length() > 80 ? line.substring(0, 80) : line;
+        final LspLocation target = place;
+        return new UsageCard.Usage(target.range().start().line(),
+                target.range().start().character(), fileNameOf(target.uri()),
+                trimmed, () -> jumpTo(target));
     }
 
     /**
@@ -2596,22 +2903,6 @@ public final class LspEditor {
     }
 
     /**
-     * Les plages des places d'un même document.
-     *
-     * @param places les places
-     * @return les plages, jamais null
-     */
-    private static List<LspRange> rangesOf(List<LspLocation> places) {
-        List<LspRange> ranges = new ArrayList<>();
-        for (LspLocation place : places) {
-            if (place != null && place.range() != null) {
-                ranges.add(place.range());
-            }
-        }
-        return ranges;
-    }
-
-    /**
      * Le curseur a bougé : le surlignage des occurrences se
      * reprogramme (amorti — le doigt qui traîne ne questionne qu'à
      * la pose ; le document qui change le range aussi).
@@ -3077,6 +3368,8 @@ public final class LspEditor {
                         return capabilities.implementation();
                     case TYPE_DEFINITION:
                         return capabilities.typeDefinition();
+                    case SUPER:
+                        return capabilities.superDefinition();
                     default:
                         return capabilities.definition();
                 }
@@ -3096,6 +3389,9 @@ public final class LspEditor {
                         break;
                     case TYPE_DEFINITION:
                         requestTypeDefinition();
+                        break;
+                    case SUPER:
+                        requestSuper();
                         break;
                     default:
                         requestDefinition();

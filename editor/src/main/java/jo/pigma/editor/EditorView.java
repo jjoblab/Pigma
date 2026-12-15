@@ -1465,7 +1465,11 @@ public final class EditorView extends View {
         /** Les implémentations du symbole. */
         IMPLEMENTATION,
         /** La définition du type du symbole. */
-        TYPE_DEFINITION
+        TYPE_DEFINITION,
+        /** LE SUPER du symbole — la méthode de BASE d'une redéfinition,
+         * sinon le supertype DIRECT du type en contexte (le contrat
+         * expérimental des serveurs assemblés). */
+        SUPER
     }
 
     /** Le navigateur du code (définition, déclaration, type). */

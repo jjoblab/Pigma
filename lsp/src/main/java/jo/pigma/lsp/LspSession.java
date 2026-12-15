@@ -80,6 +80,7 @@ import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.eclipse.lsp4j.TextDocumentPositionParams;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
@@ -255,6 +256,15 @@ public final class LspSession {
 
     private volatile boolean running;
 
+    /**
+     * LE SERVICE DES REQUÊTES EXPÉRIMENTALES du serveur (le Go-to-Super,
+     * la décompilation) : le MÊME proxy que le standard — le lanceur
+     * porte les DEUX contrats à sa construction (la clé du fil : le
+     * typage des réponses s'y résout). Null si le proxy assemblé ne
+     * porte que le standard (un serveur inconnu).
+     */
+    private final ExperimentalService experimental;
+
     private LspSession(Launcher<LanguageServer> launcher, List<AutoCloseable> toClose,
             java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics,
             Listener listener) {
@@ -263,6 +273,42 @@ public final class LspSession {
         this.toClose = toClose;
         this.listener = listener;
         this.running = true;
+        this.experimental = launcher.getRemoteProxy()
+                instanceof ExperimentalService service ? service : null;
+    }
+
+    /**
+     * LE LANCEUR DU CLIENT AUX DEUX CONTRATS — le standard
+     * ({@link LanguageServer}) PLUS les requêtes expérimentales
+     * ({@link ExperimentalService}) : c'est la CLÉ DU FIL, le
+     * diagnostic du goto riche — le typage des RÉPONSES se résout dans
+     * le lanceur par ses INTERFACES DISTANTES, un proxy d'interface
+     * seul ({@code ServiceEndpoints.toServiceObject}) laisse la
+     * réponse non typée, NULLE en silence.
+     *
+     * @param endpoint le client du protocole (les notifications)
+     * @param input    ce que le serveur écrit
+     * @param output   ce que la liaison écrit au serveur
+     * @return le lanceur démarrable, son proxy porte les deux contrats
+     */
+    private static Launcher<LanguageServer> clientLauncher(ClientEndpoint endpoint,
+            InputStream input, OutputStream output) {
+        // Les DEUX contrats du fil : le standard PLUS les requêtes
+        // expérimentales — le typage des RÉPONSES s'y résout (un proxy
+        // d'interface seul laisse la réponse non typée, nulle en
+        // silence). Le cast brut traverse la variance de la signature
+        // lsp4j (les interfaces ne se covarient pas en réflexion).
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        java.util.Collection<Class<? extends LanguageServer>> contracts =
+                (java.util.Collection) java.util.List.of(
+                        LanguageServer.class, ExperimentalService.class);
+        return new Launcher.Builder<LanguageServer>()
+                .setLocalService(endpoint)
+                .setRemoteInterfaces(contracts)
+                .setClassLoader(LanguageServer.class.getClassLoader())
+                .setInput(input)
+                .setOutput(output)
+                .create();
     }
 
     /**
@@ -286,7 +332,7 @@ public final class LspSession {
         PipedInputStream serverIn = new PipedInputStream();
         PipedOutputStream clientOut = new PipedOutputStream(serverIn);
         ClientEndpoint endpoint = new ClientEndpoint(listener);
-        Launcher<LanguageServer> clientSide = LSPLauncher.createClientLauncher(
+        Launcher<LanguageServer> clientSide = clientLauncher(
                 endpoint, clientIn, clientOut);
         java.util.concurrent.Future<Void> listening = clientSide.startListening();
         Launcher<LanguageClient> serverSide = LSPLauncher.createServerLauncher(
@@ -513,8 +559,7 @@ public final class LspSession {
         Objects.requireNonNull(input);
         Objects.requireNonNull(output);
         ClientEndpoint endpoint = new ClientEndpoint(listener);
-        Launcher<LanguageServer> launcher = LSPLauncher.createClientLauncher(
-                endpoint, input, output);
+        Launcher<LanguageServer> launcher = clientLauncher(endpoint, input, output);
         java.util.concurrent.Future<Void> listening = launcher.startListening();
         LspSession session = new LspSession(launcher, new ArrayList<>(),
                 endpoint.rawDiagnostics, endpoint.listener);
@@ -1084,6 +1129,46 @@ public final class LspSession {
                 new TextDocumentIdentifier(uri), position.toLsp());
         return launcher.getRemoteProxy().getTextDocumentService()
                 .typeDefinition(params).thenApply(LspLocation::fromAnswer);
+    }
+
+    /**
+     * Demande les CIBLES DU SUPER du symbole à la position
+     * ({@code textDocument/superDefinition} — le contrat expérimental du
+     * Go-to-Super : le membre du supertype, sinon le supertype direct du
+     * type en contexte, chaque cible avec son libellé picker et les
+     * OFFSETS du nom dans SON document).
+     *
+     * <p>Un serveur qui ne connaît pas le contrat répond par une ERREUR
+     * du fil : l'avenir s'y achève en panne (la capacité annoncée à
+     * l'initialisation dit l'intention — la façade y conditionne sa
+     * question, jamais le serveur ne reçoit ce qu'il ne sait pas).</p>
+     *
+     * @param uri      le document interrogé
+     * @param position la position du caret
+     * @return le futur des cibles (vide : le caret ne porte pas de
+     *         super ; panne : le serveur ne connaît pas le contrat)
+     */
+    public CompletableFuture<List<LspSuperTarget>> superDefinition(String uri,
+            LspPosition position) {
+        TextDocumentPositionParams params = new TextDocumentPositionParams(
+                new TextDocumentIdentifier(uri), position.toLsp());
+        return experimental.superDefinition(params);
+    }
+
+    /**
+     * Demande la SOURCE DÉCOMPILÉE d'un FQCN binaire
+     * ({@code textDocument/decompiledSource} — la définition a répondu
+     * une URI {@code jar:file:…!/…class} : la source lecture-seule se
+     * demande ici).
+     *
+     * @param fqcn le nom canonique de la classe
+     * @return le futur de la source (nulle : le serveur ne la tient
+     *         pas ou ne connaît pas le contrat — l'honnêteté prime)
+     */
+    public CompletableFuture<String> decompiledSource(String fqcn) {
+        return experimental.decompiledSource(new LspFqcnRequest(fqcn))
+                .thenApply(answer -> answer == null ? null : answer.source())
+                .exceptionally(error -> null);
     }
 
     /**

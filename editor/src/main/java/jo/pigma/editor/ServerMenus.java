@@ -1426,6 +1426,11 @@ public final class ServerMenus {
                     view.popupStrings.definitionPreviewRow(), QuickActionCard.Glyph.EYE);
             addCodeTarget(navigation, EditorView.CodeTarget.DECLARATION,
                     view.popupStrings.declarationRow(), QuickActionCard.Glyph.GOTO);
+            // LE SUPER (la méthode de base d'une redéfinition, sinon le
+            // supertype direct) : le contrat expérimental des serveurs
+            // assemblés — l'annonce y conditionne la rangée
+            addCodeTarget(navigation, EditorView.CodeTarget.SUPER,
+                    view.popupStrings.superRow(), QuickActionCard.Glyph.GOTO);
             addCodeTarget(navigation, EditorView.CodeTarget.IMPLEMENTATION,
                     view.popupStrings.implementationRow(), QuickActionCard.Glyph.GOTO);
             addCodeTarget(navigation, EditorView.CodeTarget.TYPE_DEFINITION,

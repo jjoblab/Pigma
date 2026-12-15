@@ -39,6 +39,9 @@ import java.util.List;
  * @param inlayHint         les indices posés dans le texte
  * @param semanticTokens    les jetons sémantiques (la coloration du
  *                          serveur)
+ * @param superDefinition   le Go-to-Super ({@code experimental
+ *                          .superDefinitionProvider} — le contrat
+ *                          des serveurs assemblés)
  * @param completionTriggers les caractères déclencheurs de complétion
  *                          annoncés par le serveur (l'ordre y est
  *                          préservé — le protocole parle, l'éditeur
@@ -53,13 +56,13 @@ public record LspCapabilities(boolean hover, boolean completion,
         boolean codeAction, boolean documentHighlight, boolean formatting,
         boolean documentSymbol, boolean workspaceSymbol, boolean foldingRange,
         boolean inlayHint, boolean semanticTokens, boolean declaration,
-        boolean implementation, boolean typeDefinition,
+        boolean implementation, boolean typeDefinition, boolean superDefinition,
         List<String> completionTriggers) {
 
     /** Le serveur qui n'a rien déclaré (la liaison sans initialisation). */
     public static final LspCapabilities NONE = new LspCapabilities(
             false, false, false, false, false, false, false, false, false, false,
-            false, false, false, false, false, false, false, false, false,
+            false, false, false, false, false, false, false, false, false, false,
             List.of());
 
     /**
@@ -112,7 +115,35 @@ public record LspCapabilities(boolean hover, boolean completion,
                 declared(capabilities.getDeclarationProvider()),
                 declared(capabilities.getImplementationProvider()),
                 declared(capabilities.getTypeDefinitionProvider()),
+                experimentalDeclared(capabilities, "superDefinitionProvider"),
                 triggersAnnonces(capabilities));
+    }
+
+    /**
+     * Le fournisseur EXPÉRIMENTAL déclaré ({@code experimental} du
+     * protocole — le Go-to-Super des serveurs assemblés) : la clé à
+     * vrai vaut oui, l'absence vaut non.
+     *
+     * @param capabilities les capacités du protocole
+     * @param clef          le nom du fournisseur expérimental
+     * @return vrai quand le serveur l'a déclaré
+     */
+    private static boolean experimentalDeclared(ServerCapabilities capabilities,
+            String clef) {
+        Object experimental = capabilities.getExperimental();
+        // la forme du fil : lsp4j désérialise le membre libre en
+        // JsonObject Gson (le protocole n'y connaît que « quelque
+        // chose »)
+        if (experimental instanceof com.google.gson.JsonObject annonce) {
+            return annonce.has(clef) && annonce.get(clef).getAsBoolean();
+        }
+        // la forme en mémoire : un serveur assemblé dans le même
+        // processus peut y poser la carte vivante
+        if (experimental instanceof java.util.Map<?, ?> annonces) {
+            Object annonce = annonces.get(clef);
+            return Boolean.TRUE.equals(annonce);
+        }
+        return false;
     }
 
     /**
