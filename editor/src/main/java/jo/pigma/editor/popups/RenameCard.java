@@ -395,6 +395,13 @@ public final class RenameCard implements KeyboardCard {
         return flot.offsetX();
     }
 
+    /** LE DÉFILEMENT TRANSLATE LE FLOT : la barre ancrée au caret
+     * COLLLE à son ancre au défilement (le même remède que les
+     * cartes — jamais de glissement en retard sous le doigt). */
+    public void shiftFloat(float dx, float dy) {
+        flot.shiftBy(dx, dy);
+    }
+
     /** Le décalage vertical du flot de pose (px — nul au repos). */
     public float floatOffsetY() {
         return flot.offsetY();

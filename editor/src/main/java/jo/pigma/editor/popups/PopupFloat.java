@@ -133,6 +133,32 @@ public final class PopupFloat {
         born = false;
     }
 
+    /**
+     * LE DÉFILEMENT TRANSLATE LE FLOT (le retour du terrain : « quand
+     * je Scrolle, il bouge » — la carte ancrée au texte doit COLLER à
+     * son ancre au défilement, pas y glisser en retard) : les poses
+     * de départ ET d'arrivée se décalent du delta du défilement — le
+     * flot en cours garde SA course relative au contenu, la pose
+     * IDENTIQUE (le pur défilement, l'ancre n'a pas bougé dans le
+     * document) n'y fait naître AUCUN flot neuf : la carte suit le
+     * texte au pixel près. Le défilement AVANCE le contenu vers le
+     * haut (scrollY croît) : les poses vue y reculent d'autant.
+     *
+     * @param dx le décalage vue du défilement horizontal (px — le
+     *           négatif de l'avance du scrollX)
+     * @param dy le décalage vue du défilement vertical (px — le
+     *           négatif de l'avance du scrollY)
+     */
+    public void shiftBy(float dx, float dy) {
+        if (dx == 0.0f && dy == 0.0f) {
+            return;
+        }
+        fromX += dx;
+        fromY += dy;
+        toX += dx;
+        toY += dy;
+    }
+
     /** La progression du flot (0 au départ, 1 à la pose — ease-out). */
     private float progress() {
         float linear = (now() - startedAt) / (float) FLOAT_MILLIS;

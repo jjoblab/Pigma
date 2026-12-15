@@ -287,6 +287,20 @@ public abstract class CardBase {
     }
 
     /**
+     * LE DÉFILEMENT TRANSLATE LE FLOT : la carte ancrée au texte
+     * COLLE à son ancre au défilement (le retour du terrain : « quand
+     * je Scrolle, il bouge ») — le glissement du flot ne vit que les
+     * ancres qui BOUGENT (le caret, l'édition), jamais le pur
+     * défilement.
+     *
+     * @param dx le décalage vue du défilement horizontal (px)
+     * @param dy le décalage vue du défilement vertical (px)
+     */
+    public void shiftFloat(float dx, float dy) {
+        flot.shiftBy(dx, dy);
+    }
+
+    /**
      * Le doigt TRAÎNE dans la carte (au-delà du seuil de glisse) : la
      * fenêtre de rangées suit la traîne — LE DÉFILEMENT DES LISTES
      * (le retour du terrain : « même celui avec Scroll je ne peux

@@ -2,6 +2,7 @@ package jo.pigma.editor;
 
 import android.graphics.Canvas;
 import jo.pigma.editor.popups.BulbIcon;
+import jo.pigma.editor.popups.DiagnosticCard;
 
 /**
  * LE DESSINATEUR DES CARTES (le satellite du paquet de la vue) : les
@@ -20,6 +21,12 @@ final class CardsDrawer {
     CardsDrawer(EditorView view) {
         this.view = view;
     }
+
+    /** Le défilement de la trame d'avant (les flots s'y translatent — la carte colle au texte). */
+    private float frameScrollX;
+
+    /** Le défilement de la trame d'avant (les flots s'y translatent). */
+    private float frameScrollY;
 
     /**
      * LES POPUPS ANIMENT-ELLES ? — le flot d'une carte vers sa pose
@@ -63,6 +70,14 @@ final class CardsDrawer {
      * suit, le harnais la lit.
      */
     void drawFloatingCards(Canvas canvas) {
+        // LE DÉFILEMENT TRANSLATE LES FLOTS AVANT LA POSE (le retour
+        // du terrain : « quand je Scrolle, il bouge » — la carte
+        // ancrée au texte doit COLLER à son ancre au défilement, pas
+        // y glisser en retard) : chaque flot vivant se décale du
+        // delta du défilement AVANT que la pose de la trame ne se
+        // calcule — la pose qui ne doit qu'au défilement n'y fait
+        // naître AUCUN glissement, celle du caret y garde SA course
+        shiftFloatsForScroll();
         // les cartes de recherche et d'aller-à, par-dessus tout :
         // dessinées dans la vue, posées au
         // caret, le clavier délégué (la pose se recalcule ici : le
@@ -210,9 +225,12 @@ final class CardsDrawer {
             canvas.restore();
         }
         // LA PASTILLE DU NOMBRE : posée AU-DESSUS de la ligne du
-        // littéral, ancrée au bord GAUCHE du nombre — la complétion
-        // et l'aide aux paramètres parlent d'abord (la pastille se
-        // met en retrait), la ligne hors fenêtre la range
+        // littéral, CENTRÉE sur le nombre (la leçon de la référence :
+        // sa pastille y vit centrée au-dessus du littéral — jamais au
+        // bord gauche du nombre qui la pousserait loin de lui sur un
+        // nombre avancé dans la rangée) — la complétion et l'aide aux
+        // paramètres parlent d'abord (la pastille se met en retrait),
+        // la ligne hors fenêtre la range
         if (view.numberTweakCard != null && view.numberTweakCard.isShown()) {
             if ((view.completionCard != null && view.completionCard.isShown())
                     || (view.signatureCard != null && view.signatureCard.isShown())) {
@@ -228,10 +246,37 @@ final class CardsDrawer {
                     float anchorTop = view.getPaddingTop()
                             + view.visibleIndexOf(numberLine) * view.lineHeight
                             - view.scrollY;
+                    float middle = (view.numberTweakCard.literal().start()
+                            + view.numberTweakCard.literal().end()) / 2.0f
+                            - numberLineStart;
                     float anchorX = view.getPaddingLeft()
-                            + (view.numberTweakCard.literal().start()
-                                    - numberLineStart) * view.charWidth
-                            - view.scrollX;
+                            + middle * view.charWidth - view.scrollX;
+                    int flotSave = canvas.save();
+                    canvas.translate(view.numberTweakCard.floatOffsetX(),
+                            view.numberTweakCard.floatOffsetY());
+                    view.numberTweakCard.draw(canvas, anchorTop,
+                            anchorTop + view.lineHeight, anchorX,
+                            view.popupMetrics());
+                    canvas.restore();
+                }
+            } else if (view.numberTweakCard.boolLiteral() != null) {
+                // L'INTERRUPTTEUR BOOLÉEN (le « true/false → switch » du
+                // plan H) : la même ligne, le même CENTRE sur le mot
+                int boolLine = view.buffer.lineOfOffset(
+                        Math.min(view.numberTweakCard.boolLiteral().start(),
+                                view.buffer.length()));
+                if (view.isHidden(boolLine)) {
+                    view.popups.dismiss(view.numberTweakCard);
+                } else {
+                    int boolLineStart = view.buffer.getLineStart(boolLine);
+                    float anchorTop = view.getPaddingTop()
+                            + view.visibleIndexOf(boolLine) * view.lineHeight
+                            - view.scrollY;
+                    float middle = (view.numberTweakCard.boolLiteral().start()
+                            + view.numberTweakCard.boolLiteral().end()) / 2.0f
+                            - boolLineStart;
+                    float anchorX = view.getPaddingLeft()
+                            + middle * view.charWidth - view.scrollX;
                     int flotSave = canvas.save();
                     canvas.translate(view.numberTweakCard.floatOffsetX(),
                             view.numberTweakCard.floatOffsetY());
@@ -326,6 +371,59 @@ final class CardsDrawer {
     }
 
     /**
+     * LE DÉFILEMENT DE LA TRAME SE REPORT AUX FLOTS : le delta du
+     * défilement depuis la trame d'avant se transpose à toute carte
+     * flottante vivante — l'ancre document ne bouge pas, la carte y
+     * reste collée ; l'ancre vue (le caret) qui a AUSSI bougé garde
+     * sa course de glissement sur la différence.
+     */
+    private void shiftFloatsForScroll() {
+        float dx = frameScrollX - view.scrollX;
+        float dy = frameScrollY - view.scrollY;
+        frameScrollX = view.scrollX;
+        frameScrollY = view.scrollY;
+        if (dx == 0.0f && dy == 0.0f) {
+            return;
+        }
+        // LES BARRES À CHAMP d'abord : elles vivent au caret
+        // pareillement — le pur défilement n'y fait naître aucun flot
+        if (view.searchBar != null && view.searchBar.isShown()) {
+            view.searchBar.shiftFloat(dx, dy);
+        }
+        if (view.gotoBar != null && view.gotoBar.isShown()) {
+            view.gotoBar.shiftFloat(dx, dy);
+        }
+        if (view.renameBar != null && view.renameBar.isShown()) {
+            view.renameBar.shiftFloat(dx, dy);
+        }
+        if (view.aiEditBar != null && view.aiEditBar.isShown()) {
+            view.aiEditBar.shiftFloat(dx, dy);
+        }
+        shiftIfShown(view.usageCard, dx, dy);
+        shiftIfShown(view.targetCard, dx, dy);
+        shiftIfShown(view.problemsCard, dx, dy);
+        shiftIfShown(view.clipboardCard, dx, dy);
+        shiftIfShown(view.structureCard, dx, dy);
+        shiftIfShown(view.importBubbleCard, dx, dy);
+        shiftIfShown(view.numberTweakCard, dx, dy);
+        shiftIfShown(view.previewCard, dx, dy);
+        shiftIfShown(view.gotoCard, dx, dy);
+        shiftIfShown(view.recentCard, dx, dy);
+        shiftIfShown(view.renamePreviewCard, dx, dy);
+        shiftIfShown(view.aiDiffCard, dx, dy);
+        shiftIfShown(view.surroundCard, dx, dy);
+        shiftIfShown(view.snippetCard, dx, dy);
+    }
+
+    /** La carte vivante se décale du delta du défilement (la morte n'y touche pas). */
+    private static void shiftIfShown(jo.pigma.editor.popups.CardBase card,
+            float dx, float dy) {
+        if (card != null && card.isShown()) {
+            card.shiftFloat(dx, dy);
+        }
+    }
+
+    /**
      * La popup d'info ancrée : un rectangle arrondi au-dessus de la
      * ligne d'ancrage (sous elle sans la place), borné aux bords de la
      * vue, le texte coupé à la largeur disponible — elle se dessine en
@@ -375,6 +473,18 @@ final class CardsDrawer {
         float cx = view.touchActions().diagnosticBadgeCenterX();
         float cy = view.touchActions().diagnosticBadgeCenterY();
         float side = view.dp(18);
+        // LA COULEUR SUIT LA SÉVITÉ (le retour du terrain : « change
+        // la couleur de l'ampoule pour rouge si erreur et jaune si
+        // warn ») : l'ERREUR parle ROUGE, l'avertissement JAUNE —
+        // la teinte se repose à CHAQUE trame (le pinceau est partagé,
+        // l'accent y revient pour les severités muettes)
+        int bulbColor = view.popupStyle.accentArgb();
+        if (view.diagnosticBadgeSeverity == DiagnosticCard.SEVERITY_ERROR) {
+            bulbColor = 0xFFF44336;
+        } else if (view.diagnosticBadgeSeverity == DiagnosticCard.SEVERITY_WARNING) {
+            bulbColor = 0xFFFFC107;
+        }
+        view.badgeBulbPaint.setColor(bulbColor);
         // le pop de naissance (la référence : l'échelle part de la
         // moitié, ancrée AU PIED de la pastille — l'ampoule monte
         // depuis la ligne vers le mot), le fondu au-dessus
