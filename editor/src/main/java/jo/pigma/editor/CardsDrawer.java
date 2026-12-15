@@ -36,6 +36,7 @@ final class CardsDrawer {
                 || (view.clipboardCard != null && view.clipboardCard.isShown() && view.clipboardCard.floating())
                 || (view.structureCard != null && view.structureCard.isShown() && view.structureCard.floating())
                 || (view.importBubbleCard != null && view.importBubbleCard.isShown() && view.importBubbleCard.floating())
+                || (view.numberTweakCard != null && view.numberTweakCard.isShown() && view.numberTweakCard.floating())
                 || (view.previewCard != null && view.previewCard.isShown() && view.previewCard.floating())
                 || (view.gotoCard != null && view.gotoCard.isShown() && view.gotoCard.floating())
                 || (view.recentCard != null && view.recentCard.isShown() && view.recentCard.floating())
@@ -207,6 +208,39 @@ final class CardsDrawer {
             view.previewCard.draw(canvas, caretTop, caretTop + view.lineHeight,
                     view.popupMetrics());
             canvas.restore();
+        }
+        // LA PASTILLE DU NOMBRE : posée AU-DESSUS de la ligne du
+        // littéral, ancrée au bord GAUCHE du nombre — la complétion
+        // et l'aide aux paramètres parlent d'abord (la pastille se
+        // met en retrait), la ligne hors fenêtre la range
+        if (view.numberTweakCard != null && view.numberTweakCard.isShown()) {
+            if ((view.completionCard != null && view.completionCard.isShown())
+                    || (view.signatureCard != null && view.signatureCard.isShown())) {
+                view.popups.dismiss(view.numberTweakCard);
+            } else if (view.numberTweakCard.literal() != null) {
+                int numberLine = view.buffer.lineOfOffset(
+                        Math.min(view.numberTweakCard.literal().start(),
+                                view.buffer.length()));
+                if (view.isHidden(numberLine)) {
+                    view.popups.dismiss(view.numberTweakCard);
+                } else {
+                    int numberLineStart = view.buffer.getLineStart(numberLine);
+                    float anchorTop = view.getPaddingTop()
+                            + view.visibleIndexOf(numberLine) * view.lineHeight
+                            - view.scrollY;
+                    float anchorX = view.getPaddingLeft()
+                            + (view.numberTweakCard.literal().start()
+                                    - numberLineStart) * view.charWidth
+                            - view.scrollX;
+                    int flotSave = canvas.save();
+                    canvas.translate(view.numberTweakCard.floatOffsetX(),
+                            view.numberTweakCard.floatOffsetY());
+                    view.numberTweakCard.draw(canvas, anchorTop,
+                            anchorTop + view.lineHeight, anchorX,
+                            view.popupMetrics());
+                    canvas.restore();
+                }
+            }
         }
         if (view.gotoCard != null && view.gotoCard.isShown()) {
             int caretLineIndex = view.buffer.lineOfOffset(

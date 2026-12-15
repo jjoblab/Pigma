@@ -71,6 +71,12 @@ final class TouchRouter {
         boolean caretOnImport = view.importBubbleCard != null
                 && view.importBubbleCard.isShown()
                 && view.importBubbleCard.onTouchArea(event.getX(), event.getY());
+        // LA PASTILLE DU NOMBRE : posée au littéral pareillement — le
+        // tap qui la VISE arme sa zone (le cran, la poignée), le tap
+        // ailleurs la range
+        boolean caretOnNumberTweak = view.numberTweakCard != null
+                && view.numberTweakCard.isShown()
+                && view.numberTweakCard.onTouchArea(event.getX(), event.getY());
         boolean caretOnPreview = view.previewCard != null
                 && view.previewCard.isShown()
                 && view.previewCard.onTouchArea(event.getX(), event.getY());
@@ -114,6 +120,9 @@ final class TouchRouter {
         }
         if (!caretOnImport) {
             view.popups.dismiss(view.importBubbleCard);
+        }
+        if (!caretOnNumberTweak) {
+            view.popups.dismiss(view.numberTweakCard);
         }
         if (!caretOnPreview) {
             view.popups.dismiss(view.previewCard);
@@ -177,6 +186,7 @@ final class TouchRouter {
                         && view.structureCard.onTouchArea(event.getX(), event.getY()))
                 || (view.importBubbleCard != null && view.importBubbleCard.isShown()
                         && view.importBubbleCard.onTouchArea(event.getX(), event.getY()))
+                || caretOnNumberTweak
                 || (view.previewCard != null && view.previewCard.isShown()
                         && view.previewCard.onTouchArea(event.getX(), event.getY()))
                 || (view.gotoCard != null && view.gotoCard.isShown()
@@ -224,6 +234,15 @@ final class TouchRouter {
             if (touchedSignature) {
                 view.postDelayed(view.signaturePeek, 500L);
             }
+            // LA RÉPÉTITION DE L'APPUI TENU sur un cran de la pastille
+            // du nombre : le premier cran s'y diffère, les suivants
+            // s'y accélèrent (la poignée n'y vit pas — son glissement
+            // se joue à la traîne)
+            view.removeCallbacks(view.numberTweakRepeat);
+            if (caretOnNumberTweak && view.numberTweakCard.onStepButton()) {
+                view.postDelayed(view.numberTweakRepeat,
+                        view.numberTweakCard.firstRepeatDelay());
+            }
             return true;
         }
         return false;
@@ -258,6 +277,14 @@ final class TouchRouter {
                     event.getActionMasked());
         }
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            // LA POIGNÉE DE LA PASTILLE DU NOMBRE : la traîne
+            // horizontale y vit à ELLE (un cran par tranche de 6 dp,
+            // jamais le défilement des listes)
+            if (view.numberTweakCard != null && view.numberTweakCard.dragging()) {
+                if (view.numberTweakCard.onMove(event.getX())) {
+                    view.invalidate();
+                }
+            }
             if (!view.cardDragged
                     && (Math.abs(event.getX() - view.cardDownX) > view.touchSlop()
                     || Math.abs(event.getY() - view.cardDownY) > view.touchSlop())) {
@@ -268,7 +295,8 @@ final class TouchRouter {
             }
             if (view.cardDragged) {
                 float dy = event.getY() - view.cardLastY;
-                if (cardListScrolled(dy)) {
+                if (!(view.numberTweakCard != null && view.numberTweakCard.dragging())
+                        && cardListScrolled(dy)) {
                     view.invalidate();
                 }
             }
@@ -279,6 +307,21 @@ final class TouchRouter {
             // le relâchement (ou l'annulation du parent) retire le gonflement
             // en attente — le tien du doigt reste, le tap suivant le replie
             view.removeCallbacks(view.signaturePeek);
+            // LA RÉPÉTITION DE LA PASTILLE DU NOMBRE s'y retire aussi
+            // (l'UP jouera son cran seul s'il en reste un)
+            view.removeCallbacks(view.numberTweakRepeat);
+            // LA PASTILLE DU NOMBRE : son relâchement y vit AVANT tout
+            // — le glissement se CLÔT (son batch s'engage en UNE unité)
+            // même quand la traîne a vieilli le geste ; l'annulation
+            // du parent la range sans jouer
+            if (view.numberTweakCard != null && view.numberTweakCard.isShown()) {
+                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    view.numberTweakCard.onCancel();
+                } else {
+                    view.numberTweakCard.onRelease();
+                }
+                view.invalidate();
+            }
             // LE DÉFILEMENT FLUIDE SE POSE (la refonte du clignotement) : les fenêtres des
             // cartes vivantes se rangent à la rangée la plus proche — le
             // résidu du traîné ne reste jamais suspendu

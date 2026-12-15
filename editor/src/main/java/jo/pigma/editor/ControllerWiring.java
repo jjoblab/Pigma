@@ -68,6 +68,7 @@ import jo.pigma.editor.popups.SnippetRegistry;
 import jo.pigma.editor.popups.VirtualRows;
 import jo.pigma.editor.popups.SearchBar;
 import jo.pigma.editor.popups.CompletionCard;
+import jo.pigma.editor.popups.NumberTweakCard;
 import jo.pigma.editor.popups.OverflowCard;
 import jo.pigma.editor.popups.SelectionBar;
 import jo.pigma.editor.popups.SignatureCard;
@@ -353,6 +354,11 @@ final class ControllerWiring {
         view.colorPickerCard = new ColorPickerCard(view.dp(1));
         view.diagnosticCard = new DiagnosticCard(view.dp(1));
         view.quickActionCard = new QuickActionCard(view.dp(1));
+        view.numberTweakCard = new NumberTweakCard(view.dp(1));
+        view.numberTweakCard.bind(view.numberTweakEdits);
+        view.popups.register(view.numberTweakCard, PopupHost.Role.FLOATING,
+                view.numberTweakCard::close, view.numberTweakCard::isShown);
+        view.popupRegistry.registerLazy(view.numberTweakCard::setStyle, null);
         view.serverMenus.registerPopupStyleSinks();
     }
 
@@ -404,6 +410,10 @@ final class ControllerWiring {
         // frappe y pose le texte PUIS le curseur, le rapport n'en
         // paie qu'un)
         view.selection.addListener(view.imeReportListener);
+        // LA PASTILLE DU NOMBRE : le mouvement du curseur y parle —
+        // la sélection vivante la range, le littéral neuf s'y
+        // diffère (le cent-millième d'anti-clignotement)
+        view.selection.addListener(view.numberTweakListener);
         // la gouttière resserrée (le retour du terrain : 78 dp y
         // volaient trop de l'écran) : la colonne des marqueurs
         // (erreur, avertissement, ampoule — 0 à 22), les numéros

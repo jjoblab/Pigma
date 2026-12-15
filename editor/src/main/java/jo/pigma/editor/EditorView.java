@@ -11,12 +11,14 @@ import jo.pigma.editor.gutter.GutterColumns;
 import jo.pigma.editor.gutter.Minimap;
 import jo.pigma.editor.input.EditorContract;
 import jo.pigma.editor.input.EditorInputConnection;
+import jo.pigma.editor.input.LiteralTweak;
 import jo.pigma.editor.input.SmartTyper;
 import jo.pigma.editor.selection.SelectionState;
 
 import jo.pigma.editor.ai.GhostTextState;
 import jo.pigma.editor.popups.GotoBar;
 import jo.pigma.editor.popups.HistoryCard;
+import jo.pigma.editor.popups.NumberTweakCard;
 import jo.pigma.editor.popups.RevertCard;
 import jo.pigma.editor.popups.UsageCard;
 import jo.pigma.editor.popups.ColorPickerCard;
@@ -30,6 +32,7 @@ import jo.pigma.editor.internal.diag.DiagnosticController;
 import jo.pigma.editor.internal.diag.FrameOdometer;
 import jo.pigma.editor.internal.doc.DocumentSwitcher;
 import jo.pigma.editor.internal.doc.DocumentSession;
+import jo.pigma.editor.internal.popups.NumberTweakGate;
 import jo.pigma.editor.internal.fold.FoldingController;
 import jo.pigma.editor.internal.render.GutterPainter;
 import jo.pigma.editor.internal.render.LayersPainter;
@@ -508,6 +511,20 @@ public final class EditorView extends View {
 
     ImportBubbleCard importBubbleCard;
 
+    NumberTweakCard numberTweakCard;
+
+    /** La pastille du nombre vit-elle de l'hôte (le réglage de l'application) ? */
+    boolean numberTweakEnabled = true;
+
+    /** Le meneur des éditions de la pastille : SA pose ne se prend pas pour une frappe. */
+    boolean numberTweakGuard;
+
+    /** La naissance différée de la pastille du nombre (l'anti-clignotement). */
+    final Runnable numberTweakReveal = this::revealNumberTweak;
+
+    /** La répétition de l'appui tenu sur un cran de la pastille. */
+    final Runnable numberTweakRepeat = this::repeatNumberTweak;
+
     PreviewCard previewCard;
 
     GotoCard gotoCard;
@@ -788,6 +805,145 @@ public final class EditorView extends View {
     final SelectionState.Listener imeReportListener =
             (caret, anchor) -> imeReporter.scheduleImeReport();
 
+    /** LE MOUVEMENT DU CURSEUR PARLE À LA PASTILLE DU NOMBRE : la sélection vivante et le littéral mort la rangent ; le même littéral la garde (pas de clignotement) ; le littéral neuf s'y diffère (l'anti-clignotement de cent millièmes). */
+    final SelectionState.Listener numberTweakListener = (caret, anchor) -> {
+        if (numberTweakCard == null) {
+            return;
+        }
+        if (numberTweakGuard) {
+            return;
+        }
+        if (anchor >= 0 && anchor != caret) {
+            closeNumberTweak();
+            return;
+        }
+        LiteralTweak.Number live = numberAtCaret();
+        if (live == null) {
+            closeNumberTweak();
+            return;
+        }
+        if (numberTweakCard.isShown() && numberTweakCard.literal() != null
+                && live.start() == numberTweakCard.literal().start()
+                && live.end() == numberTweakCard.literal().end()) {
+            return;
+        }
+        closeNumberTweak();
+        if (numberTweakEnabled) {
+            removeCallbacks(numberTweakReveal);
+            postDelayed(numberTweakReveal, 100L);
+        }
+    };
+
+    /** LE LITTÉRAL AJUSTABLE SOUS LE CURSEUR (le regard de la pastille du nombre). */
+    LiteralTweak.Number numberAtCaret() {
+        LanguageSyntax served = documents.language();
+        if (served == null) {
+            return null;
+        }
+        int caret = Math.min(selection.caret(), buffer.length());
+        return LiteralTweak.numberAt(buffer, caret,
+                NumberTweakGate.modeOf(served.name()));
+    }
+
+    /** La pastille du nombre se range (sa naissance différée et sa répétition aussi). */
+    void closeNumberTweak() {
+        removeCallbacks(numberTweakReveal);
+        removeCallbacks(numberTweakRepeat);
+        if (numberTweakCard != null && numberTweakCard.isShown()) {
+            numberTweakCard.onCancel();
+            popups.dismiss(numberTweakCard);
+        }
+    }
+
+    /**
+     * La pastille d'ajustement des nombres vit-elle (le réglage de
+     * l'hôte) ? La fermeture l'y range aussitôt.
+     *
+     * @param enabled la pastille vit-elle
+     */
+    public void setNumberTweakEnabled(boolean enabled) {
+        numberTweakEnabled = enabled;
+        if (!enabled) {
+            closeNumberTweak();
+        }
+    }
+
+    /** La pastille d'ajustement des nombres vit-elle ? */
+    public boolean isNumberTweakEnabled() {
+        return numberTweakEnabled;
+    }
+
+    /** LA NAISSANCE DIFFÉRÉE de la pastille du nombre (les règles y se relisent au moment venu). */
+    void revealNumberTweak() {
+        if (numberTweakCard == null || !numberTweakEnabled) {
+            return;
+        }
+        LiteralTweak.Number literal = numberAtCaret();
+        if (!NumberTweakGate.reveals(hasSelection(), composingStart >= 0,
+                completionCard != null && completionCard.isShown(),
+                signatureCard != null && signatureCard.isShown(), literal)) {
+            return;
+        }
+        numberTweakCard.open(literal);
+        popups.shown(numberTweakCard);
+        invalidate();
+    }
+
+    /** LA RÉPÉTITION DE L'APPUI TENU sur un cran de la pastille : le cran se pose, le délai suivant s'y resserre (l'accélération progressive). */
+    void repeatNumberTweak() {
+        if (numberTweakCard == null || !numberTweakCard.repeatTick()) {
+            return;
+        }
+        invalidate();
+        if (numberTweakCard.onStepButton()) {
+            postDelayed(numberTweakRepeat, numberTweakCard.nextRepeatDelay());
+        }
+    }
+
+    /** LES ÉDITIONS DE LA PASTILLE : la plage se remplace par l'écriture ORDINAIRE, le curseur se RECALE à sa position relative, le littéral neuf y re-naît (la pastille le suit) — SA pose ne réveille ni la complétion, ni la surbrillance d'une frappe. */
+    final NumberTweakCard.Edits numberTweakEdits = new NumberTweakCard.Edits() {
+        @Override
+        public void gestureBegins() {
+            undoStack.beginBatchEdit();
+            beginBatchedEdit();
+        }
+
+        @Override
+        public void gestureEnds() {
+            undoStack.endBatchEdit();
+            endBatchedEdit();
+        }
+
+        @Override
+        public void replace(int start, int end, String text) {
+            int length = buffer.length();
+            int from = Math.max(0, Math.min(start, length));
+            int to = Math.max(from, Math.min(end, length));
+            String current = buffer.getText(from, to).toString();
+            if (current.equals(text)) {
+                return;
+            }
+            int aimed = NumberTweakCard.aimedCaret(
+                    Math.min(selection.caret(), buffer.length()),
+                    from, to, text.length());
+            numberTweakGuard = true;
+            try {
+                pendingEditLabel = "nombre";
+                editCommands.applyEdit(from, to, text);
+                selection.setCaret(aimed);
+            } finally {
+                numberTweakGuard = false;
+            }
+            LiteralTweak.Number fresh = numberAtCaret();
+            if (fresh != null) {
+                numberTweakCard.retarget(fresh);
+            } else {
+                closeNumberTweak();
+            }
+        }
+    };
+
+
     final TextListener modelListener = new TextListener() {
         @Override
         public void textChanged(TextBuffer changed, int start, int removedLength,
@@ -833,6 +989,12 @@ public final class EditorView extends View {
             // mot, la pastille d'un texte qui bouge meurt (le
             // diagnostic repartira de l'analyse neuve)
             dismissDiagnosticBadge();
+            // LA PASTILLE DU NOMBRE meurt à la frappe d'un autre texte
+            // (SA propre pose se recadre — le meneur la re-naît) ; sa
+            // naissance différée s'y retire aussi
+            if (!numberTweakGuard) {
+                closeNumberTweak();
+            }
             // LE TEXTE FANTÔME (B4) : la frappe reprécède tout — sa
             // propre pose (un mot accepté) ne re-déclenche pas
             // l'attente
