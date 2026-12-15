@@ -143,10 +143,10 @@ public final class EditorInputConnection extends BaseInputConnection {
 
     /**
      * LE BATCH D'ANNULATION (la facture IME de la
-     * référence : sora y regroupe la composition en MultiAction
-     * atomique — sora Content.java:696-715, UndoManager.java:267-286) :
+     * référence : l'éditeur de référence regroupe la composition en MultiAction
+     * atomique — l'éditeur de référence (Content.java:696-715, UndoManager.java:267-286) :
      * la composition entière d'un clavier vaut UNE unité d'annulation.
-     * Le terrain : « l'IME n'est pas aussi bien géré que Sora editor »
+     * Le terrain : « l'IME n'est pas aussi bien géré que l'éditeur tiers »
      * — l'annulation d'un mot composé y défaisait LETTRE PAR LETTRE.
      */
     @Override

@@ -37,7 +37,7 @@ public final class UndoStack {
 
     // ── LE BATCH D'ANNULATION (la facture IME de la
     // référence) : une composition de clavier — Gboard y compose
-    // lettre par lettre — vaut UNE unité d'annulation (sora : les
+    // lettre par lettre — vaut UNE unité d'annulation (l'éditeur de référence : les
     // batchs imbriqués y deviennent des MultiActions atomiques,
     // fusionnés dans le temps). La profondeur y compte les
     // begin/end imbriqués, la transaction partagée y vit.

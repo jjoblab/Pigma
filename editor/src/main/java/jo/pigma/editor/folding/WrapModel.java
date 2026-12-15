@@ -93,7 +93,7 @@ public final class WrapModel {
      * plus le document — la fenêtre de lignes de l'édition se
      * re-mesure, la queue des rangées se décale du delta de lignes
      * (jamais de second balayage du document, jamais de tableau neuf
-     * par frappe — la coupe mesurée au fil de la référence : sora y
+     * par frappe — la coupe mesurée au fil de la référence : l'éditeur de référence y
      * délègue la mesure à un exécuteur de fond, la coupe de Pigma
      * vit en colonnes entières, sa mesure tient la frappe).
      *

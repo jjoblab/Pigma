@@ -21,7 +21,7 @@ import jo.pigma.editor.EditorView;
 import jo.pigma.syntax.Languages;
 
 /**
- * LA FACTURE IME DE LA RÉFÉRENCE (le terrain : « l'IME n'est pas aussi bien géré que Sora editor ») : la
+ * LA FACTURE IME DE LA RÉFÉRENCE (le terrain : « l'IME n'est pas aussi bien géré que l'éditeur tiers ») : la
  * composition d'un clavier vaut UNE unité d'annulation, sa région se
  * décale aux éditions externes, l'emoji se supprime ENTIER, la
  * position du clavier se joue, le texte extrait s'y lit.

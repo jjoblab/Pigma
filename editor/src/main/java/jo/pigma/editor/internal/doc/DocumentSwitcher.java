@@ -202,7 +202,7 @@ public final class DocumentSwitcher {
         // LA FRONTIÈRE DE LA RÉFÉRENCE : un hôte qui
         // résout mal sa langue (extension inconnue, lecteur qui rend
         // null) ne crashe plus l'atelier — la famille neutre sert le
-        // document, le journal le dit UNE fois (la leçon de sora : la
+        // document, le journal le dit UNE fois (la leçon de l'éditeur de référence : la
         // langue null devient l'EmptyLanguage à la frontière, jamais
         // une NPE au cœur du moteur).
         if (language == null) {

@@ -254,7 +254,7 @@ public final class ImeReporter {
 
     /**
      * LE RAPPORT DE SÉLECTION AU CLAVIER (la facture IME
-     * de la référence — sora y appelle {@code updateSelection} à
+     * de la référence — l'éditeur y appelle {@code updateSelection} à
      * chaque mouvement, CodeEditor.java:4594-4612) : l'éditeur ne
      * l'envoyait JAMAIS — le clavier vivait sourd sur la sélection et
      * la région candidates (l'état que Gboard y lit pour surligner son

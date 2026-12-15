@@ -141,7 +141,7 @@ public final class InputBridge implements EditorContract {
      * SA propre région de composition, l'édition se réduit à son
      * résidu — la croissance n'insère QUE le suffixe, le retrait ne
      * supprime QUE le surplus, l'égalité ne touche à rien. Le miroir
-     * de {@code setComposingTextCompat} de sora
+     * de {@code setComposingTextCompat} de l'éditeur de référence
      * (EditorInputConnection.java:482-496) : le remplacement complet
      * y re-posait le texte déjà en place — chaque frappe du mot
      * composé devenait une transaction de la LONGUEUR DU MOT (un
@@ -150,7 +150,7 @@ public final class InputBridge implements EditorContract {
      * que la frappe neuve.
      *
      * <p>La même réduction sert L'ANTI-DOUBLON DU COMMIT (le
-     * {@code commitTextInternal} de sora, EditorInputConnection.java
+     * {@code commitTextInternal} de l'éditeur de référence, EditorInputConnection.java
      * :280-304) : Gboard y committe le mot ENTIÈR après l'avoir
      * composé — le texte committé commence par la composition vivante
      * et la dépasse : seul le suffixe se pose, le mot déjà là ne se

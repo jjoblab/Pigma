@@ -34,13 +34,13 @@ import jo.pigma.syntax.Languages;
 
 /**
  * LA FACTURE IME DE LA RÉFÉRENCE, LA LONGUE TRAÎNÉE (la vague après
- * le rapport Sora↔Pigma) : la mise à jour
+ * le rapport l'éditeur tiers↔Pigma) : la mise à jour
  * de composition devient DIFFÉRENTIELLE (la croissance n'insère que
  * le suffixe, le retrait ne supprime que le surplus, l'égalité ne
- * touche rien — sora setComposingTextCompat:482-496), le commit
+ * touche rien — l'éditeur de référence (setComposingTextCompat:482-496), le commit
  * Gboard ne re-pose pas le mot déjà composé (l'anti-doublon de
  * commitTextInternal:280-304), la sélection et la région candidates
- * SE DISENT au clavier (updateSelection — sora ne l'oublie pas,
+ * SE DISENT au clavier (updateSelection — l'éditeur de référence ne l'oublie pas,
  * CodeEditor.java:4594-4612), et le clavier flottant situe le
  * curseur (requestCursorUpdates → CursorAnchorInfo,
  * CodeEditor.java:1912-1949).
@@ -178,7 +178,7 @@ public final class ImeCursorIT {
      * par la composition vivante et la dépasse — SEUL le suffixe se
      * pose, la composition déjà en place demeure ; le commit à
      * l'identique ne touche à RIEN (la facture
-     * commitTextInternal:280-304 de sora — le remplacement complet y
+     * commitTextInternal:280-304 de l'éditeur de référence — le remplacement complet y
      * re-posait le mot pour rien).
      */
     @Test

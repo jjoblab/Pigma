@@ -28,7 +28,7 @@ public final class DocumentStore {
      * lecture se REFUSE honnêtement (IOException lisible) au lieu
      * de monter un texte géant dans la mémoire de l'atelier — un
      * mobile n'y édite pas, il y ANR. La référence s'y refuse aussi
-     * (la démo sora ouvre son gros échantillon par pages dédiées). */
+     * (la démo de l'éditeur de référence ouvre son gros échantillon par pages dédiées). */
     public static final long MAX_EDITABLE_BYTES = 2L * 1024 * 1024;
 
     /** La fenêtre du reniflement binaire : un octet

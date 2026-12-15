@@ -203,7 +203,7 @@ l'ampoule.
   attend son ADR).
 - 2026-12-12 (jour trois) — chantier 162 fermé : LA FACTURE IME DE
   LA RÉFÉRENCE (le terrain du jour trois : « l'IME n'est pas aussi
-  bien géré que Sora editor », l'analyse croisée de l'éditeur tiers ↔
+  bien géré que l'éditeur tiers », l'analyse croisée à la référence ↔
   Pigma) : LE BATCH D'ANNULATION (UndoStack.beginBatchEdit/
   endBatchEdit + editTransaction — la composition entière de Gboard
   vaut UNE unité d'annulation, la facture MultiAction de la
@@ -250,8 +250,8 @@ l'ampoule.
 - 2026-12-12 (jour trois) — chantier 160 fermé : LA FRONTIÈRE DU
   LANGAGE (le terrain du jour trois : « lorsque j'ouvre d'autres
   types de fichiers que ceux supportés par Pigma ça crash — testé
-  avec joide, l'application a crashé — Sora editor gère cela
-  mieux », l'analyse croisée `rapport-sora-vs-pigma.md`) : la langue
+  avec joide, l'application a crashé — l'éditeur tiers gère cela
+  mieux », l'analyse croisée `rapport-tiers-vs-pigma.md`) : la langue
   NULL devient la famille NEUTRE (`setLanguage`/`openDocument`
   gardés, JAMAIS la NPE du `requireNonNull` — `byFileName` ne rend
   plus null : l'inconnu sert PLAIN, la recette EmptyLanguage de la
