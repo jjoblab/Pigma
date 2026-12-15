@@ -70,31 +70,44 @@ public final class SuggestionController {
         String prefix = buffer.getText(wordStart, caret).toString();
         // (le préfixe vide — après un « . » — ne propose aucun mot-clé
         // local : seul le serveur sait ce que le point ouvre)
-        List<CompletionCard.Entry> merged = prefix.isEmpty()
-                ? new ArrayList<>()
-                : new ArrayList<>(localCompletionEntries(prefix, caret));
+        List<CompletionCard.Entry> locals = prefix.isEmpty()
+                ? List.of()
+                : localCompletionEntries(prefix, caret);
         SuggestionProvider provider = host.suggestionProvider();
+        List<CompletionCard.Entry> served = List.of();
         if (provider != null) {
             int line = buffer.lineOfOffset(caret);
-            List<CompletionCard.Entry> served = provider.completionsFor(
+            served = provider.completionsFor(
                     prefix, line, caret - buffer.getLineStart(line));
-            for (CompletionCard.Entry servedEntry : served) {
-                if (servedEntry == null || servedEntry.name().isEmpty()) {
-                    continue;
-                }
-                boolean duplicate = false;
-                for (CompletionCard.Entry entry : merged) {
-                    if (entry.name().equals(servedEntry.name())) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (!duplicate) {
-                    merged.add(servedEntry);
-                }
+        }
+        // LA FUSION ORDONNÉE (la leçon de la référence : sa liste vit
+        // de l'ordre de SON moteur — les candidats du serveur y
+        // gardent leur rang, les locaux y suivent, JAMAIS l'inverse)
+        // : le candidat du SERVEUR prime sur son doublon local (il
+        // porte le FQN, le type, la documentation du protocole), le
+        // local s'y ajoute SANS doublon de nom
+        List<CompletionCard.Entry> merged = new ArrayList<>(served.size());
+        for (CompletionCard.Entry servedEntry : served) {
+            if (servedEntry != null && !servedEntry.name().isEmpty()) {
+                merged.add(servedEntry);
             }
         }
-        // la carte VIVANTE dont la fraîche liste se vide garde sa
+        for (CompletionCard.Entry local : locals) {
+            if (local == null || local.name().isEmpty()) {
+                continue;
+            }
+            boolean duplicate = false;
+            for (CompletionCard.Entry entry : merged) {
+                if (entry.name().equals(local.name())) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                merged.add(local);
+            }
+        }
+        // LA CARTE VIVANTE dont la fraîche liste se vide garde sa
         // liste d'avant FILTRÉE au préfixe neuf (la référence : la carte ne
         // se referme pas à la frappe — l'index court, ses candidats
         // d'avant restent une indication)
@@ -108,6 +121,17 @@ public final class SuggestionController {
             }
             merged = kept;
         }
+        // LE RANG GLOBAL PAR PALIERS (la leçon de la référence — sa
+        // liste se raffine à chaque lettre PAR LA QUALITÉ de la
+        // correspondance, jamais par l'ordre d'arrivée des sources) :
+        // l'exacte > le préfixe casse > le préfixe plié > les
+        // bosselles > la sous-séquence ; le palier dit le rang, le
+        // serveur dit sa place au sein du palier, le local suit — la
+        // fusion ne laisse plus le mot-clé d'avant coiffer la classe
+        // du serveur
+        merged.sort(java.util.Comparator
+                .comparingInt((CompletionCard.Entry entry) ->
+                        CompletionRank.tier(prefix, entry.name())));
         // LA DOCUMENTATION VIT DANS LA CARTE : la documentation du
         // candidat résolue (l'asynchrone du serveur) survit à la
         // re-fusion de la trame — l'entrée neuve du fournisseur peut
