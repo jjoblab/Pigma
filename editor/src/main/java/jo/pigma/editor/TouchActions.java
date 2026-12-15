@@ -600,6 +600,21 @@ public final class TouchActions {
      * dans la fenêtre de la ligne (jamais le document pour un mot).
      */
     void selectWordAt(float x, float y) {
+        selectWordAt(x, y, true);
+    }
+
+    /**
+     * Sélectionne le mot sous le doigt, la révélation du curseur s'y
+     * dit : l'ENGAGEMENT DU TRAÎNÉ la refuse (le doigt tient la
+     * fenêtre — le traîné défile LUI-MÊME au bord, la révélation
+     * s'y battrait avec le geste), le double-tap du stylet la garde
+     * (le curseur s'y révèle comme au tap).
+     *
+     * @param x           l'abscisse du doigt (px, coordonnées de la vue)
+     * @param y           l'ordonnée du doigt (px, coordonnées de la vue)
+     * @param revealCaret vrai : le curseur se révèle après la pose
+     */
+    void selectWordAt(float x, float y, boolean revealCaret) {
         int offset = view.caretViewport.offsetNearest(x, y);
         int line = view.buffer.lineOfOffset(Math.min(offset, view.buffer.length()));
         int lineStart = view.buffer.getLineStart(line);
@@ -610,7 +625,11 @@ public final class TouchActions {
         // ensuite la rouvre ; la barre de sélection naît de la
         // sélection — la documentation rapide s'y ouvre par le « i »
         view.selection.setAnchor(-1);
-        view.caretViewport.caretTo(offset);
+        if (revealCaret) {
+            view.caretViewport.caretTo(offset);
+        } else {
+            view.caretViewport.caretWithoutReveal(offset);
+        }
         if (wordEnd > wordStart) {
             view.selection.setAnchor(wordStart);
             view.selection.setCaret(wordEnd);

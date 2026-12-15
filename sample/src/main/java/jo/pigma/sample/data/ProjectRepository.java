@@ -171,7 +171,15 @@ public final class ProjectRepository {
             }
             try (OutputStream out = java.nio.file.Files
                     .newOutputStream(scratch.toPath())) {
-                in.transferTo(out);
+                // LA COPIE MANUELLE (le minimum du catalogue est 26 —
+                // InputStream.transferTo exige l'API 33 : le lint
+                // l'a crié, la boucle s'y tient — 8 Ko par passe, le
+                // tampon rendu)
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) >= 0) {
+                    out.write(buffer, 0, read);
+                }
             }
         }
         return DocumentStore.read(scratch);

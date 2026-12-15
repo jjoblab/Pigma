@@ -40,11 +40,28 @@ public class CallGateTest {
     @Test
     public void leFinisseurCoupeALaProfondeurNulle() {
         // « ; » à profondeur nulle coupe (l'appel s'est refermé ou
-        // n'a jamais vécu) ; l'IMBRIQUÉ ne coupe pas (un
-        // point-virgule dans un lambda d'appel ne tue pas la carte)
+        // n'a jamais vécu) ; le point-virgule dans les PARENTHESES
+        // d'un appel coupe AUSSI (la règle du retour de la référence :
+        // un finisseur d'instruction en remontant du curseur n'y est
+        // jamais franchi — « foo(a; b » n'est pas un appel vivant)
         assertFalse(inside("foo(); bar", 10));
         assertTrue(inside("run({ a; b }, ", 14));
-        assertTrue(inside("foo(a; b", 8));
+        assertFalse(inside("foo(a; b", 8));
+    }
+
+    /** LE TERRAIN : « le popup signature ne s'affiche plus » — l'appel
+     * dans le CORPS D'UNE CLASSE (l'accolade de la classe avant
+     * l'ouvrante ne pèse plus rien au retour ; l'accolade de la
+     * MÉTHODE derrière l'appel non plus). */
+    @Test
+    public void lAppelDansLeCorpsDeLaClassePorte() {
+        String doc = "package exemple;\n"
+                + "public final class Lot {\n"
+                + "    static double total(int graine, int taille) {\n"
+                + "        if (graine > MAX) { return arrondi(graine, ";
+        assertTrue(inside(doc, doc.length()));
+        String deux = "class A {\n    void f() {\n        total(";
+        assertTrue(inside(deux, deux.length()));
     }
 
     @Test

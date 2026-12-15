@@ -779,7 +779,13 @@ final class TouchRouter {
                 view.requestFocus();
                 view.imeReporter().clearComposing();
                 if (!view.hasSelection()) {
-                    view.touchActions().selectWordAt(view.touch.startX(), view.touch.startY());
+                    // LE DOIGT TIENT LA FENÊTRE : le mot se sélectionne
+                    // SANS révélation (le traîné qui suit défile
+                    // LUI-MÊME au bord — la révélation ramenait la
+                    // fenêtre au curseur à chaque engagement, le
+                    // traîné ne révélait jamais rien)
+                    view.touchActions().selectWordAt(view.touch.startX(),
+                            view.touch.startY(), false);
                 }
                 view.serverMenus().dismissInfoPopup();
                 engageSelectionDrag(event.getX(), event.getY());

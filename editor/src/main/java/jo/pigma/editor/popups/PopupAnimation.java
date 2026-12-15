@@ -3,36 +3,46 @@ package jo.pigma.editor.popups;
 /**
  * L'animation d'une popup : l'ouverture et la sortie y vivent en
  * FONDU et GLISSEMENT — la carte naît au caret, transparente et
- * légèrement plus petite, puis gagne sa place et son opacité en une
- * centaine de millisecondes ; la sortie inverse le mouvement (plus
- * courte : la carte s'efface sans traîner). La progression vit en
- * unités réelles : la vue l'avance à CHAQUE trame du temps écoulé
- * depuis le dernier rafraîchissement (jamais de fil d'horloge — le
- * harnais et l'appareil cadancent pareil, la trame portante anime).
+ * légèrement plus petite, puis gagne sa place et son opacité ; la
+ * sortie inverse le mouvement. La progression vit en unités
+ * réelles : la vue l'avance à CHAQUE trame du temps écoulé depuis
+ * le dernier rafraîchissement (jamais de fil d'horloge — le harnais
+ * et l'appareil cadancent pareil, la trame portante anime).
+ *
+ * <p>LA RECETTE DE LA RÉFÉRENCE (PreviewSurface.kt : {@code
+ * handleEnter = fadeIn(tween(CHROME_ANIM_MS)) + scaleIn(tween(
+ * CHROME_ANIM_MS), initialScale = 0.8f)} — son chrome flottant y
+ * vit à 180 ms, échelle 0,8 ; son toast d'annulation y vit à
+ * 0,85) : la durée est 180 ms, l'échelle naît à 0,8, le fondu y
+ * porte — la carte répond au doigt immédiatement, l'arrivée se
+ * pose.</p>
  *
  * <p>La courbe est un départ rapide et un frein doux (ease-out
- * cubique) : la carte répond au doigt immédiatement, l'arrivée se
- * pose. La carte qui change de CONTENU (la liste se re-filtre à la
- * frappe) ne rejoue PAS l'animation — seule l'ouverture d'une carte
- * fermée, et la fermeture d'une carte ouverte, y passent : la liste
- * multiple reste stable pendant qu'on tape.</p>
+ * cubique — le tween de la référence y vit son FastOutSlowIn) : la
+ * carte répond au doigt immédiatement, l'arrivée se pose. La carte
+ * qui change de CONTENU (la liste se re-filtre à la frappe) ne
+ * rejoue PAS l'animation — seule l'ouverture d'une carte fermée, et
+ * la fermeture d'une carte ouverte, y passent : la liste multiple
+ * reste stable pendant qu'on tape.</p>
  */
 public final class PopupAnimation {
 
-    /** La durée d'ouverture (ms) — la naissance de la carte. */
-    private static final long OPEN_MILLIS = 110L;
+    /** La durée d'ouverture (ms) — celle du chrome de la référence
+     * (CHROME_ANIM_MS). */
+    private static final long OPEN_MILLIS = 180L;
 
-    /** La durée de sortie (ms) — plus courte, l'effacement ne traîne pas. */
-    private static final long CLOSE_MILLIS = 70L;
+    /** La durée de sortie (ms) — la même que l'entrée à la
+     * référence (son fadeOut y vit à 180 ms). */
+    private static final long CLOSE_MILLIS = 180L;
 
     /** Le décalage de départ : la carte naît 5 dp plus près du caret
-     * (la référence : sa montée d'entrée y vit à 5 dp). */
+     * (la montée verticale de la référence y vit à sa hauteur). */
     private static final float START_SHIFT_DP = 5.0f;
 
-    /** L'échelle de départ : la carte naît à 96 pour cent (la
-     * référence : son entrée y vit de 0,96 à 1 — le pop discret du
-     * popover). */
-    private static final float START_SCALE = 0.96f;
+    /** L'échelle de départ : la carte naît à 80 pour cent (le
+     * handleEnter de la référence : initialScale = 0,8f — son toast
+     * y vit à 0,85). */
+    private static final float START_SCALE = 0.8f;
 
     private long openStartedAt;
     private long closeStartedAt;

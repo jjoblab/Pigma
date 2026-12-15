@@ -661,9 +661,14 @@ public final class Minimap {
             // à gauche)
             arc.arcTo(oval, 180.0f, 160.0f, false);
         } else {
-            // le rétablir : le MIROIR d'axe vertical — de 20° à
-            // 180° (la moitié haute aussi, la pointe à droite)
-            arc.arcTo(oval, 20.0f, 160.0f, false);
+            // le rétablir : le MIROIR D'AXE VERTICAL de l'annuler —
+            // l'annuler vit de 180° à 340° (en passant par 270°, LE
+            // HAUT du cercle) ; son miroir x → 2·cx − x vit de 200° à
+            // 360° (passant par 270° AUSSI — le défaut §7 revenu : le
+            // 20°→180° d'avant passait par 90°, LE BAS du compas
+            // d'Android, l'arc plongeait sous le milieu de la
+            // pastille)
+            arc.arcTo(oval, 200.0f, 160.0f, false);
         }
         canvas.drawPath(arc, glyph);
         // la pointe de la flèche (le petit triangle au bout de

@@ -37,6 +37,33 @@ public class LiteralTweakTest {
         assertNull(at("a = 10 ", 7));
     }
 
+    /** LE TERRAIN : « la pastille du nombre n'est pas à la bonne
+     * position et ne fait rien quand j'appuie dessus » — les bornes
+     * du littéral d'une rangée QUI N'EST PAS LA PREMIÈRE doivent
+     * être des DÉCALAGES DU DOCUMENT (la colonne du nombre dans SA
+     * rangée ne dit pas où il vit dans le document). */
+    @Test
+    public void lesBornesSontDesDeCalagesDuDocument() {
+        String doc = "package exemple;\n\nval a = 10\nval b = 20";
+        // « 10 » vit sur SA ligne à la colonne 8, dans le document à
+        // [26, 28) ; « 20 » à [37, 39)
+        Number ten = at(doc, 28);
+        assertEquals(26, ten.start());
+        assertEquals(28, ten.end());
+        assertEquals("10", doc.substring(ten.start(), ten.end()));
+        Number twenty = at(doc, 39);
+        assertEquals(37, twenty.start());
+        assertEquals("20", doc.substring(twenty.start(), twenty.end()));
+        // le moins unaire d'une rangée avancée : la plage l'inclut,
+        // toujours en décalages du document (l'affectation « = -5 »
+        // porte un moins UNAIRE ; « return -5 » en porte un binaire
+        // pour l'heuristique — l'identifiant devant lui)
+        String negative = "fun f() {\n    x = -5\n}";
+        Number minus = at(negative, 20);
+        assertEquals(18, minus.start());
+        assertEquals("-5", negative.substring(minus.start(), minus.end()));
+    }
+
     @Test
     public void leCranVautUneUniteDuDernierChiffre() {
         // l'entier : 1 ; « 1.50 » : 0,01

@@ -160,6 +160,7 @@ public final class DemoLanguageServer implements LanguageServer, TextDocumentSer
 
     /** Les mots-clés que le serveur décrit (le survol s'y éprouve). */
     private static final String[][] KEYWORDS = {
+            {"package", "déclare le paquet de la classe"},
             {"class", "déclare un type : les instances en partent"},
             {"public", "visible hors de son paquet"},
             {"private", "visible de sa classe seule"},

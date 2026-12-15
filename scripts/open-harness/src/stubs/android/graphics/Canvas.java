@@ -193,6 +193,19 @@ public final class Canvas {
     }
 
     /**
+     * Peint une suite de segments (un filet par paires de bornes —
+     * l'API d'Android : [x0, y0, x1, y1, x2, y2, …]).
+     *
+     * @param pts   les bornes des segments, quatre par segment
+     * @param paint pinceau
+     */
+    public void drawLines(float[] pts, Paint paint) {
+        if (pts != null && pts.length >= 4) {
+            lineCount += pts.length / 4;
+        }
+    }
+
+    /**
      * Peint un point (le point d'exclamation d'un marqueur).
      *
      * @param cx    abscisse du point

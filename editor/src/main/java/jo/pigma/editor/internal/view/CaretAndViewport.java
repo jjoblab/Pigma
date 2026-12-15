@@ -45,6 +45,22 @@ public final class CaretAndViewport {
     }
 
     /**
+     * Le curseur va au décalage SANS RÉVÉLATION : le geste du doigt
+     * tient la fenêtre (l'engagement du traîné de sélection y défile
+     * LUI-MÊME au bord — la révélation s'y battrait avec le geste :
+     * chaque trame elle ramenait la fenêtre au curseur, le traîné
+     * ne révélait jamais rien). La paire « \r\n » demeure insécable.
+     *
+     * @param offset le décalage cible
+     */
+    public void caretWithoutReveal(int offset) {
+        int bounded = Math.max(0, Math.min(offset, host.buffer().length()));
+        host.setCaret(outsidePair(bounded));
+        host.clearSelectionAnchor();
+        host.invalidate();
+    }
+
+    /**
      * Le curseur ne se pose jamais ENTRE les moitiés d'une paire
      * « \r\n » : le \n y est la seconde moitié d'une fin de ligne
      * — le curseur glisse d'un cran vers la droite (la paire est

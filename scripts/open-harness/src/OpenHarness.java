@@ -141,6 +141,7 @@ public final class OpenHarness {
         isolated(OpenHarness::popupHostExclusion);
         isolated(OpenHarness::diagnosticsAndAmpoule);
         isolated(OpenHarness::languageServer);
+        isolated(OpenHarness::importQuickFix);
         isolated(OpenHarness::lspEditorFacade);
         isolated(OpenHarness::lspProtocolFunctions);
         isolated(OpenHarness::lspDocumentCoverage);
@@ -1302,7 +1303,14 @@ public final class OpenHarness {
         // --- LA MINIMAP : le tap y navigue, ses pastilles défont
         int targetLine = 5;
         float mx = editor.getWidth() - 20.0f * DENSITY;
-        float my = lineTop(targetLine) * 0.5f;
+        // LE TAP VIT SOUS LA BARRE DES PASTILLES (56 dp de haut —
+        // la barre VRAIE coiffe le haut de la bande depuis la
+        // géométrie neuve) : le tap d'avant tombait à 108,5 px —
+        // DANS la barre, sur la moitié RÉTABLIR — il rejouait une
+        // édition défaite, la pastille ANNULER qui suit n'avait
+        // plus assez d'unités pour rendre le texte
+        float my = Math.max(lineTop(targetLine) * 0.5f,
+                56.0f * DENSITY + lineTop(1));
         tap(mx, my);
         frame();
         check("le tap à la minimap pose le curseur",
@@ -1317,14 +1325,15 @@ public final class OpenHarness {
         // la BARRE des pastilles COIFFE la bande (annuler à GAUCHE,
         // rétablir à DROITE — la demande d'origine : les deux boutons
         // EN HAUT de la région, comme la barre d'outils de la
-        // référence au-dessus de sa carte) : la pastille ANNULER vit
-        // à la moitié gauche de la barre — la bande fait 28 dp, la
-        // barre 56 dp de haut (la relève du clavier a posé la
-        // géométrie de la référence ; l'ancienne écriture tapait la
-        // bande de 42 dp d'avant — le tap tombait hors bande, sur le
-        // texte)
-        float bandLeft = editor.getWidth() - 28.0f * DENSITY;
-        tap(bandLeft + 7.0f * DENSITY, 28.0f * DENSITY);
+        // référence au-dessus de sa carte) : la barre fait 68 dip de
+        // large (deux pastilles de 28, l'écart de 4, les marges de 4
+        // — la géométrie posée avec la barre VRAIE), la pastille
+        // ANNULER vit dans la MOITIÉ GAUCHE de la barre — son centre
+        // y vit à 17 dip du bord gauche de la barre (l'ancienne
+        // écriture tapait 21 dip du bord droit : la moitié RÉTABLIR
+        // de la barre neuve — rien ne se défaisait)
+        float barLeft = editor.getWidth() - 68.0f * DENSITY;
+        tap(barLeft + 17.0f * DENSITY, 28.0f * DENSITY);
         frame();
         check("la pastille ANNULER de la minimap défait l'édition",
                 editor.getBuffer().toString().equals(original));
@@ -2636,6 +2645,122 @@ public final class OpenHarness {
     }
 
     /**
+     * LE CORRECTIF D'IMPORT (le retour du terrain : « le add import
+     * n'ajoute pas l'import ») : LE FLUX VRAI DU TERRAIN — le mot
+     * non résolu vit sur une LIGNE DIAGNOSTIQUÉE, la CARTE DE
+     * DIAGNOSTIC s'y ouvre (le marqueur de la gouttière), l'étage
+     * des correctifs y porte « Importer … » (le serveur répond ses
+     * candidats — le genre quickfix.import du protocole), LE CHOIX
+     * S'INSCRIT — la ligne d'import se pose après le paquetage, le
+     * geste entier ne vaut qu'UNE annulation. L'ampoule (la carte
+     * d'actions rapides) porte les MÊMES correctifs — le cache y
+     * remplit les deux étages.
+     */
+    private static void importQuickFix() throws Exception {
+        begin("correctif d'import : la carte le porte, le candidat s'inscrit");
+        click("LSP");
+        check("les diagnostics du serveur arrivent", awaitText("LSP :", 8000L));
+        String original = editor.getBuffer().toString();
+        // LA LIGNE DIAGNOSTIQUÉE : une parenthèse orpheline en tête de
+        // document porte le diagnostic (le serveur de démo la publie à
+        // la ligne zéro — le mot non résolu « exemple » y vit aussi :
+        // le serveur y rend ses candidats d'import)
+        editor.caretTo(0);
+        frame();
+        connection.commitText("(", 1);
+        frame();
+        check("la ligne zéro se diagnostique", awaitText("LSP : 1", 8000L));
+        String avecParen = editor.getBuffer().toString();
+        // le doigt sur le marqueur de la gouttière : la carte de
+        // diagnostic s'ouvre à la ligne diagnostiquée (le flux du
+        // terrain : l'utilisateur tape le mot, ouvre la carte, lit le
+        // correctif). LE TAP SE RÉESSAIE : le marqueur vit de la
+        // colonne de gouttière — le diagnostic arrive ASYNCHE (la
+        // pause du ramasse-miettes ou le retard du serveur y
+        // dérochait l'ouverture une fois sur dix)
+        float markerY = lineTop(0) + LINE_HEIGHT / 2.0f;
+        for (int essai = 0; essai < 4 && !editor.diagnosticCard().isShown(); essai++) {
+            editor.onTouchEvent(MotionEvent.obtain(MotionEvent.ACTION_DOWN,
+                    24.0f, markerY));
+            editor.onTouchEvent(MotionEvent.obtain(MotionEvent.ACTION_UP,
+                    24.0f, markerY));
+            frame();
+        }
+        check("la carte de diagnostic s'ouvre au marqueur",
+                editor.diagnosticCard().isShown());
+        // LA RÉPONSE DU CORRECTIF arrive asynchrone : l'étage des
+        // correctifs de la carte se remplit, la carte se ROUVRE
+        // fraîche (l'attente y est réelle, comme les diagnostics —
+        // généreuse : la machine chargée y retarde le serveur)
+        DiagnosticCard.Fix importFix = null;
+        for (int wait = 0; wait < 300 && importFix == null; wait++) {
+            Thread.sleep(20L);
+            View.harnessDrain(500L);
+            frame();
+            importFix = importFixOfCard();
+        }
+        check("l'étage des correctifs porte l'import",
+                importFix != null);
+        if (importFix == null) {
+            click("LSP ✔");
+            return;
+        }
+        detail("correctif : " + importFix.title());
+        // LE CANDIDAT S'INSCRIT : le choix exécute le remplacement du
+        // protocole — la ligne d'import se pose APRÈS LE PAQUETAGE
+        // (l'ancre du serveur)
+        importFix.action().run();
+        frame();
+        for (int wait = 0; wait < 100
+                && !editor.getBuffer().toString().contains("import pigma.exemple;"); wait++) {
+            Thread.sleep(20L);
+            View.harnessDrain(500L);
+            frame();
+        }
+        String text = editor.getBuffer().toString();
+        check("le candidat s'inscrit (l'import se pose)",
+                text.contains("import pigma.exemple;"));
+        check("l'import se pose APRÈS LE PAQUETAGE (l'ancre du serveur)",
+                text.indexOf("import pigma.exemple;") < text.indexOf("public final class"));
+        // LE GESTE ENTIER NE VAUT QU'UNE ANNULATION : l'import se
+        // défait d'un cran, la parenthèse d'un autre — l'original
+        // revient (le terrain : « le add import n'ajoute pas
+        // l'import » — il s'ajoute ET se défait proprement)
+        editor.getUndoStack().undo();
+        frame();
+        check("l'import se défait d'UNE annulation",
+                editor.getBuffer().toString().equals(avecParen));
+        editor.getUndoStack().undo();
+        frame();
+        check("le texte revient à l'original",
+                editor.getBuffer().toString().equals(original));
+        click("LSP ✔");
+        check("le débranchement rend le bouton",
+                findButton(activity.harnessRootView(), "LSP") != null
+                        && textOf("LSP :") == null);
+    }
+
+    /**
+     * Le correctif d'import de la carte de diagnostic VIVANTE (null :
+     * l'étage ne le porte pas encore).
+     *
+     * @return la rangée d'import de la carte, null sans elle
+     */
+    private static DiagnosticCard.Fix importFixOfCard() {
+        if (!editor.diagnosticCard().isShown()) {
+            return null;
+        }
+        for (DiagnosticCard.Entry entry : editor.diagnosticCard().entries()) {
+            for (DiagnosticCard.Fix fix : entry.fixes()) {
+                if (fix.title() != null && fix.title().contains("Importer")) {
+                    return fix;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * La façade du serveur de langage : l'hôte ne câble plus rien —
      * les RÉGLAGES de la façade y passent (les fonctions coupées une
      * à une, la leçon de l'éditeur de référence). Le scénario du serveur
@@ -2709,13 +2834,32 @@ public final class OpenHarness {
         // la pompe des différés vide la carte de complétion vivante
         // (sa mise à jour vit d'un POST du mouvement du curseur — la
         // carte « gr » d'avant couvrait la barre et mangeait le doigt
-        // du « i » : le survol éprouve le survol)
-        View.harnessDrain(500L);
+        // du « i » : le survol éprouve le survol). LA FERMETURE
+        // s'ATTEND : la réponse vide du serveur (le mot « exemple »
+        // ne complète rien) arrive asynchrone — un seul drain la
+        // ratait à mi-chemin, la carte couvrait ENCORE la barre et le
+        // double-tap mourait sur elle (la course du terrain du
+        // harnais : le survol échouait une fois sur trois)
+        for (int wait = 0; wait < 100
+                && editor.completionEngine().completionCard().isShown(); wait++) {
+            Thread.sleep(20L);
+            View.harnessDrain(500L);
+            frame();
+        }
         frame();
         // le survol coupé : la réponse locale tient la place (le
         // serveur n'est plus questionné — sa formulation y disparaît)
-        doubleTapOfWord("static");
-        frame();
+        // LE DOUBLE-TAP SE RÉESSAIE : la fenêtre du double-tap vit à
+        // l'horloge RÉELLE (350 ms — l'assise d'Android) — une pause
+        // du ramasse-miettes entre les deux relâchements la manquait
+        // (le défaut du terrain du harnais : la sélection née pas,
+        // la barre jamais, le survol échouait une fois sur trois —
+        // le doigt vrai ne connaît pas la pause du GC)
+        for (int essai = 0; essai < 4 && !editor.hasSelection(); essai++) {
+            doubleTapOfWord("static");
+            frame();
+        }
+        check("le double-tap sélectionne le mot", editor.hasSelection());
         tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         String prime = editor.serverMenus().infoPopupText();
         for (int wait = 0; wait < 100
@@ -2727,8 +2871,10 @@ public final class OpenHarness {
         check("le survol du serveur prime",
                 prime != null && prime.contains("classe"));
         facade.setHoverEnabled(false);
-        doubleTapOfWord("static");
-        frame();
+        for (int essai = 0; essai < 4 && !editor.hasSelection(); essai++) {
+            doubleTapOfWord("static");
+            frame();
+        }
         tap(editor.completionEngine().selectionBar().docsCenterX(), editor.completionEngine().selectionBar().centerY());
         // la fonction est COUPÉE : la réponse (null) vole quand même
         // — le repli de l'index local s'y attend (le « … » ne
@@ -3479,49 +3625,51 @@ public final class OpenHarness {
             check("le mot non résolu se tape",
                     editor.getBuffer().toString().contains("SEUIL xyzzy")
                             || editor.getBuffer().toString().contains(" xyzzy"));
-            // l'ampoule de la ligne : la carte d'actions s'y ouvre, la
-            // question des corrections part — la bulle naît à l'arrivée
+            // L'AMPOULE de la ligne : la carte d'actions s'y ouvre, la
+            // question des corrections part — la réponse y remplit
+            // L'ÉTAGE des correctifs (la doctrine de la référence : le
+            // correctif d'import vit dans la LISTE de l'ampoule, la
+            // facture de la popup d'erreur de CodeAssist mêle message
+            // et correctifs — plus de bulle détournée qui tuait la
+            // carte par l'exclusion mutuelle)
             float bulbY = lineTop(seuilLine) + LINE_HEIGHT / 2.0f;
             editor.onTouchEvent(MotionEvent.obtain(
                     MotionEvent.ACTION_DOWN, 24.0f, bulbY));
             editor.onTouchEvent(MotionEvent.obtain(
                     MotionEvent.ACTION_UP, 24.0f, bulbY));
             frame();
-            for (int wait = 0; wait < 100
-                    && !(editor.serverMenus().importBubbleCard() != null
-                            && editor.serverMenus().importBubbleCard().isShown()); wait++) {
+            check("la carte d'actions s'ouvre à l'ampoule",
+                    editor.quickActionCard().isShown());
+            // la réponse arrive asynchrone : la carte se ROUVRE fraîche
+            // avec le correctif d'import à sa liste (généreuse : la
+            // machine chargée y retarde le serveur)
+            int importRow = -1;
+            for (int wait = 0; wait < 300 && importRow < 0; wait++) {
                 Thread.sleep(20L);
                 View.harnessDrain(200L);
                 frame();
+                importRow = importRowOfActions();
             }
-            check("la bulle de l'import vit au-dessus du mot",
-                    editor.serverMenus().importBubbleCard() != null
-                            && editor.serverMenus().importBubbleCard().isShown());
-            check("le mot non résolu se lit à la bulle",
-                    editor.serverMenus().importBubbleCard() != null
-                            && "xyzzy".equals(editor.serverMenus().importBubbleCard().word()));
+            check("le correctif d'import se lit à la carte d'actions",
+                    importRow >= 0);
             check("les candidats du serveur se lisent (DEUX)",
-                    editor.serverMenus().importBubbleCard() != null
-                            && editor.serverMenus().importBubbleCard().imports().size() == 2);
-            // le tap OUVRE la liste (plusieurs candidats)
-            if (editor.serverMenus().importBubbleCard() != null
-                    && editor.serverMenus().importBubbleCard().isShown()) {
-                tap(editor.serverMenus().importBubbleCard().poseX() + 40.0f,
-                        editor.serverMenus().importBubbleCard().poseY() + 20.0f);
-                View.harnessDrain(200L);
+                    importCountOfActions() == 2);
+            // LE CHOIX DE LA RANGÉE : la carte se range, le remplacement
+            // du protocole se pose — l'import s'inscrit après le
+            // paquetage
+            if (importRow >= 0) {
+                editor.onTouchEvent(MotionEvent.obtain(
+                        MotionEvent.ACTION_DOWN,
+                        editor.quickActionCard().poseX() + 40.0f,
+                        editor.quickActionCard().rowCenterY(importRow)));
+                editor.onTouchEvent(MotionEvent.obtain(
+                        MotionEvent.ACTION_UP,
+                        editor.quickActionCard().poseX() + 40.0f,
+                        editor.quickActionCard().rowCenterY(importRow)));
                 frame();
             }
-            check("la bulle s'ouvre en liste (plusieurs candidats)",
-                    editor.serverMenus().importBubbleCard() != null
-                            && editor.serverMenus().importBubbleCard().expanded());
-            if (editor.serverMenus().importBubbleCard() != null
-                    && editor.serverMenus().importBubbleCard().expanded()
-                    && editor.serverMenus().importBubbleCard().rowCenterY(0) > 0.0f) {
-                tap(editor.serverMenus().importBubbleCard().poseX() + 40.0f,
-                        editor.serverMenus().importBubbleCard().rowCenterY(0));
-                View.harnessDrain(500L);
-                frame();
-            }
+            check("la carte se range après le choix",
+                    !editor.quickActionCard().isShown());
             for (int wait = 0; wait < 100 && !editor.getBuffer().toString()
                     .contains("import pigma.xyzzy;"); wait++) {
                 Thread.sleep(20L);
@@ -3530,9 +3678,6 @@ public final class OpenHarness {
             }
             check("le candidat se pose (l'import s'inscrit après le paquetage)",
                     editor.getBuffer().toString().contains("import pigma.xyzzy;"));
-            check("la bulle se range après la pose",
-                    editor.serverMenus().importBubbleCard() == null
-                            || !editor.serverMenus().importBubbleCard().isShown());
             // le texte revient (l'import et le mot tapé se défont)
             while (!editor.getBuffer().toString().equals(original)
                     && editor.getUndoStack().canUndo()) {
@@ -3548,6 +3693,47 @@ public final class OpenHarness {
         check("le débranchement rend le bouton",
                 findButton(activity.harnessRootView(), "LSP") != null
                         && !facade.isConnected());
+    }
+
+    /**
+     * La rangée du correctif d'import de la carte d'actions VIVANTE
+     * (l'ampoule) — la doctrine neuve : l'import vit à l'étage des
+     * correctifs, comme la popup d'erreur de la référence.
+     *
+     * @return l'indice de la rangée, -1 sans elle
+     */
+    private static int importRowOfActions() {
+        if (!editor.quickActionCard().isShown()) {
+            return -1;
+        }
+        java.util.List<QuickActionCard.Entry> entries =
+                editor.quickActionCard().entries();
+        for (int at = 0; at < entries.size(); at++) {
+            if (entries.get(at).label() != null
+                    && entries.get(at).label().contains("Importer")) {
+                return at;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Le compte des correctifs d'import de la carte d'actions (les
+     * DEUX candidats du serveur de démo).
+     *
+     * @return le nombre de rangées d'import, 0 sans la carte
+     */
+    private static int importCountOfActions() {
+        if (!editor.quickActionCard().isShown()) {
+            return 0;
+        }
+        int count = 0;
+        for (QuickActionCard.Entry entry : editor.quickActionCard().entries()) {
+            if (entry.label() != null && entry.label().contains("Importer")) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**

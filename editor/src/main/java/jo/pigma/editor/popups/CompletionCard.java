@@ -29,8 +29,12 @@ import jo.pigma.editor.EditorView;
  */
 public final class CompletionCard {
 
-    /** Le plafond de rangées montrées quand la place abonde. */
-    private static final int MAX_ROWS = 10;
+    /** Le plafond de rangées montrées quand la place abonde — celui
+     * de la référence (son MaxListHeight = 560 dp à la rangée de
+     * 40 dp : quatorze rangées ; sa liste n'y compte pas les
+     * rangées, elle plafonne la HAUTEUR — la rangée y tient le
+     * compte). */
+    private static final int MAX_ROWS = 14;
 
     /** Le plancher de rangées quand la place manque sous le caret. */
     private static final int MIN_ROWS = 3;
@@ -1283,10 +1287,20 @@ public final class CompletionCard {
         float gap = dp(GAP_DP);
         float rowH = rowHeight();
         float pad = dp(PAD_DP);
-        cardW = Math.min(Math.max(measuredWidth(),
-                dp(style.minCardWidthDp())),
-                Math.min(dp(style.maxCardWidthDp()),
-                        metrics.viewWidth() - 2 * margin));
+        // LA LARGEUR DE LA RÉFÉRENCE (CodeEditor.kt : « popupWidth =
+        // if (compact) (maxWidth * 0.85f).coerceIn(240.dp, 340.dp)
+        // else 440.dp ») : 85 pour cent du panneau sur petit écran,
+        // bornée [240, 340] ; 440 dp fixes sur grand écran (≥ 600 dp)
+        // — la carte de la référence n'y suit PAS son contenu, sa
+        // largeur est POSÉE par le panneau : la même taille pour le
+        // mot court et le mot long (le contenu s'y coupe, la carte ne
+        // grossit pas)
+        float referenceWidth = metrics.viewWidth() >= dp(600)
+                ? dp(440)
+                : Math.max(dp(240), Math.min(dp(340),
+                        metrics.viewWidth() * 0.85f));
+        cardW = Math.min(referenceWidth,
+                metrics.viewWidth() - 2 * margin);
         int rows = Math.min(MAX_ROWS, entries.size());
         float belowTop = metrics.caretY() + metrics.lineHeight() + gap;
         float belowSpace = metrics.viewHeight() - margin - belowTop;

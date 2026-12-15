@@ -201,6 +201,11 @@ public final class NumberTweakCard extends CardBase {
         bool = null;
         value = atCaret.value();
         shownText = atCaret.format(atCaret.value());
+        if (!shown) {
+            // LA NAISSANCE joue le pop d'entrée (la recette de la
+            // référence — fondu + échelle 0,8 + montée, 180 ms)
+            popBorn();
+        }
         shown = true;
     }
 
@@ -215,6 +220,9 @@ public final class NumberTweakCard extends CardBase {
     public void openBool(LiteralTweak.Bool atCaret) {
         literal = null;
         bool = atCaret;
+        if (!shown) {
+            popBorn();
+        }
         shown = true;
     }
 
@@ -480,6 +488,7 @@ public final class NumberTweakCard extends CardBase {
             return;
         }
         place(anchorTop, anchorBottom, anchorX, metrics);
+        int popSave = beginPop(canvas);
         float radius = dp(style.cornerRadiusDp());
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, cardPaint);
@@ -514,6 +523,7 @@ public final class NumberTweakCard extends CardBase {
         canvas.drawText(painted, valueX + (valueW
                 - textPaint.measureText(painted)) / 2.0f,
                 poseY + cardH * 0.62f, textPaint);
+        endPop(canvas, popSave);
     }
 
     /** La zone armée par l'abscisse du doigt. */
@@ -557,6 +567,7 @@ public final class NumberTweakCard extends CardBase {
                 Math.min(anchorX - cardW / 2.0f,
                         metrics.viewWidth() - cardW - margin));
         poseSettled();
+        int popSave = beginPop(canvas);
         float radius = dp(style.cornerRadiusDp());
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, cardPaint);
@@ -601,6 +612,7 @@ public final class NumberTweakCard extends CardBase {
                     textPaint);
             textPaint.setAlpha(255);
         }
+        endPop(canvas, popSave);
     }
 
     /** La largeur d'un bouton de cran (px). */

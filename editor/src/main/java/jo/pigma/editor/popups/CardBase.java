@@ -55,6 +55,13 @@ public abstract class CardBase {
     protected final PopupFloat flot = new PopupFloat();
 
     /**
+     * LE POP D'ENTRÉE de la carte (la recette de la référence —
+     * fondu + échelle 0,8 + montée, 180 ms) : la carte qui naît le
+     * joue, celle qui change de pose ou de contenu ne le rejoue PAS.
+     */
+    private final PopupAnimation entryPop = new PopupAnimation();
+
+    /**
      * Une carte neuve, à la densité de l'écran.
      *
      * @param density la densité (le dp en pixels)
@@ -267,6 +274,66 @@ public abstract class CardBase {
      */
     protected void poseSettled() {
         flot.poseTo(poseX, poseY);
+    }
+
+    /**
+     * LA NAISSANCE DE LA CARTE joue le pop d'entrée (la recette de
+     * la référence : fondu + échelle 0,8 + montée, 180 ms) — la
+     * carte qui se RE-POSE ou change de contenu ne le rejoue pas.
+     */
+    protected void popBorn() {
+        entryPop.open();
+    }
+
+    /** Le pop d'entrée vit-il (la vue y réclame la trame suivante). */
+    public boolean isPopAnimating() {
+        return entryPop.isRunning();
+    }
+
+    /**
+     * LE CADRE DU POP D'ENTRÉE : la montée, l'échelle au centre de
+     * la carte, le fondu — le dessin de la carte entière s'y
+     * enveloppe APRÈS sa pose (le retour se joue par {@link
+     * #endPop}). La carte éteinte ne s'y enveloppe pas (rien ne se
+     * peint).
+     *
+     * @param canvas le canevas de la vue
+     * @return le compte de sauvegarde à rendre à {@link #endPop}
+     */
+    protected int beginPop(Canvas canvas) {
+        float shift = entryPop.shiftPx(density);
+        float scale = entryPop.scaleFactor();
+        float alpha = entryPop.alphaFactor();
+        if (shift == 0.0f && scale == 1.0f && alpha >= 1.0f) {
+            return -1;
+        }
+        int save = canvas.save();
+        canvas.translate(0.0f, shift);
+        if (scale != 1.0f) {
+            float pivotX = poseX + cardW / 2.0f;
+            float pivotY = poseY + cardH / 2.0f;
+            canvas.translate(pivotX, pivotY);
+            canvas.scale(scale, scale);
+            canvas.translate(-pivotX, -pivotY);
+        }
+        if (alpha < 1.0f) {
+            canvas.saveLayerAlpha(poseX - dp(2), poseY - dp(2),
+                    poseX + cardW + dp(2), poseY + cardH + dp(2),
+                    Math.max(0, Math.min(255, (int) (alpha * 255.0f))));
+        }
+        return save;
+    }
+
+    /**
+     * Le cadre du pop d'entrée se rend (le dessin enveloppé s'achève).
+     *
+     * @param canvas le canevas de la vue
+     * @param save   le compte rendu par {@link #beginPop}
+     */
+    protected void endPop(Canvas canvas, int save) {
+        if (save >= 0) {
+            canvas.restoreToCount(save);
+        }
     }
 
     /** Le décalage horizontal du flot (px — nul au repos ; la vue y

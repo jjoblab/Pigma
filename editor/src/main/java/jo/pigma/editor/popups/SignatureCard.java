@@ -81,6 +81,9 @@ public final class SignatureCard {
     /** La carte gonflée par le long-appui (la signature entière + la documentation). */
     private boolean peek;
 
+    /** LE POP D'ENTRÉE (la recette de la référence : fondu + échelle 0,8 + montée, 180 ms — la même que les autres cartes). */
+    private final PopupAnimation entryPop = new PopupAnimation();
+
     /** Le gonflement tenu par LE geste en cours (son relâchement le GARDE — le tap suivant replie). */
     private boolean peekedByHold;
 
@@ -169,6 +172,7 @@ public final class SignatureCard {
      * @param active          l'index du paramètre actif, 0 pour le premier
      */
     public void set(List<Overload> served, int activeSignature, int active) {
+        boolean wasShown = !overloads.isEmpty();
         overloads = served == null ? List.of() : List.copyOf(served);
         activeParameter = Math.max(0, active);
         peek = false;
@@ -181,11 +185,22 @@ public final class SignatureCard {
         // y vit — jamais l'effondrement
         shownSignature = activeSignature >= 0 && activeSignature < overloads.size()
                 ? activeSignature : 0;
+        // LA NAISSANCE joue le pop d'entrée (la carte qui se RE-FUSIONNE
+        // — l'actif avance, la surcharge change — ne le rejoue pas :
+        // la carte vivante reste stable à la frappe)
+        if (!wasShown) {
+            entryPop.open();
+        }
     }
 
     /** La carte vit-elle ? (au moins une surcharge) */
     public boolean isShown() {
         return !overloads.isEmpty();
+    }
+
+    /** Le pop d'entrée vit-il (la vue y réclame la trame suivante). */
+    public boolean isPopAnimating() {
+        return entryPop.isRunning();
     }
 
     /** La signature montrée (null : la carte est rangée). */
@@ -331,6 +346,27 @@ public final class SignatureCard {
             return;
         }
         place(metrics);
+        // LE POP D'ENTRÉE (la recette de la référence — fondu, échelle
+        // 0,8 au centre de la carte, montée) : la carte qui naît le
+        // joue, celle qui se re-fusionne (l'actif avance à la frappe)
+        // ne le rejoue pas
+        float popShift = entryPop.shiftPx(density);
+        float popScale = entryPop.scaleFactor();
+        int popAlpha = Math.max(0, Math.min(255,
+                (int) (entryPop.alphaFactor() * 255.0f)));
+        int popSave = canvas.save();
+        canvas.translate(0.0f, popShift);
+        if (popScale != 1.0f) {
+            float pivotX = poseX + cardW / 2.0f;
+            float pivotY = poseY + cardH / 2.0f;
+            canvas.translate(pivotX, pivotY);
+            canvas.scale(popScale, popScale);
+            canvas.translate(-pivotX, -pivotY);
+        }
+        if (popAlpha < 255) {
+            canvas.saveLayerAlpha(poseX - dp(2), poseY - dp(2),
+                    poseX + cardW + dp(2), poseY + cardH + dp(2), popAlpha);
+        }
         float radius = dp(style.cornerRadiusDp());
         canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
                 radius, radius, cardPaint);
@@ -369,6 +405,7 @@ public final class SignatureCard {
             drawParameterDocumentation(canvas, poseX + padX, cursorY,
                     cardW - 2 * padX, poseY + cardH);
         }
+        canvas.restoreToCount(popSave);
     }
 
     /** L'abscisse posée (le harnais la lit). */

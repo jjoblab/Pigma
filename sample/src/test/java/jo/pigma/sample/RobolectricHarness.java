@@ -470,9 +470,14 @@ public final class RobolectricHarness {
         // de sa carte »)
         float density = editor.getContext().getResources()
                 .getDisplayMetrics().density;
-        float bandWidth = 42.0f * density;
-        float bandLeft = editor.getWidth() - bandWidth;
-        float barMid = bandLeft + bandWidth / 2.0f;
+        // LA BARRE VRAIE (la géométrie neuve de la référence — le
+        // retour du terrain du 2026-12) : 68 dip de large (deux
+        // pastilles de 28, l'écart de 4, les marges de 4), 56 dip de
+        // haut — l'ANNULER vit à 18 dip du bord gauche de la barre,
+        // le RÉTABLIR à 50 dip (les centres de leurs pastilles)
+        float barWidth = 68.0f * density;
+        float barLeft = editor.getWidth() - barWidth;
+        float barMid = barLeft + barWidth / 2.0f;
         float barY = 20.0f * density;
         String original = editor.getBuffer().toString();
         editor.setSelection(original.length(), original.length());
@@ -485,12 +490,13 @@ public final class RobolectricHarness {
         tap(barMid, barY);
         check("le tap sur la barre ne déplace pas le curseur",
                 editor.getCaretOffset() == beforeBarTap);
-        // la moitié GAUCHE annule
-        tap(bandLeft + bandWidth * 0.25f, barY);
+        // la pastille GAUCHE annule (son centre : 4 de marge + 14 de
+        // demi-pastille = 18 dip)
+        tap(barLeft + 18.0f * density, barY);
         check("le bouton annuler de la barre joue la pile",
                 editor.getBuffer().toString().equals(original));
-        // la moitié DROITE rétablit
-        tap(bandLeft + bandWidth * 0.75f, barY);
+        // la pastille DROITE rétablit (4 + 28 + 4 + 14 = 50 dip)
+        tap(barLeft + 50.0f * density, barY);
         check("le bouton rétablir de la barre joue la pile",
                 !editor.getBuffer().toString().equals(original));
         // le retour au propre : l'annulation retire l'essai
@@ -1032,11 +1038,14 @@ public final class RobolectricHarness {
             }
             answer.answer("La documentation **résolue** du " + entry.name(), true);
         }, "résolveur d'essai").start());
-        // le CHOIX EXPLICITE vise le candidat du serveur « premier »
-        // (la fusion y mêle les mots-clés du langage — la flèche y
-        // passe d'abord)
+        // le CHOIX EXPLICITE vise le candidat du serveur « premier » —
+        // la fusion de la référence pose le CANDIDAT DU SERVEUR EN
+        // TÊTE (le rang par paliers, v1.16.0 : le serveur prime sur
+        // le local) — la flèche y VA ET REVIENT (le premier rang est
+        // à lui)
         for (int step = 0; step < 6; step++) {
-            editor.completionEngine().completionCard().onArrow(1);
+            editor.completionEngine().completionCard().onArrow(
+                    step % 2 == 0 ? 1 : -1);
             if ("premier".equals(editor.completionEngine().completionCard().entries()
                     .get(editor.completionEngine().completionCard().highlighted()).name())) {
                 break;

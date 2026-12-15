@@ -20,7 +20,6 @@ import jo.pigma.editor.internal.suggest.CompletionRank;
 import jo.pigma.editor.popups.CompletionCard;
 import jo.pigma.editor.popups.DiagnosticCard;
 import jo.pigma.editor.popups.GotoCard;
-import jo.pigma.editor.popups.ImportBubbleCard;
 import jo.pigma.editor.popups.PreviewCard;
 import jo.pigma.editor.popups.QuickActionCard;
 import jo.pigma.editor.popups.RenamePreviewCard;
@@ -2879,19 +2878,36 @@ public final class LspEditor {
                         return;
                     }
                     codeActionsCache.clear();
-                    List<ImportBubbleCard.Import> imports = new ArrayList<>();
                     for (LspCodeAction action : answer) {
-                        // LA SUGGESTION D'IMPORT (la suggestion d'import — la bulle « Importer
-                        // x.y.Z ? ») : les correctifs d'import du serveur
-                        // (les genres du protocole : quickfix.import de
-                        // jdtls, quickfix.import.fqn des serveurs forge,
-                        // tout genre qui s'y finit) se détournent à LEUR
-                        // bulle — la carte d'actions garde les correctifs
-                        // ordinaires
+                        // L'IMPORT MANQUANT vit DANS L'ÉTAGE des
+                        // correctifs (le retour du terrain : « le add
+                        // import n'ajoute pas l'import » — la doctrine
+                        // de la référence : sa popup d'erreur MÊLE le
+                        // message et ses correctifs, l'import s'y
+                        // corrige d'un clic). Les correctifs d'import
+                        // du serveur (les genres du protocole :
+                        // quickfix.import de jdtls, quickfix.import.fqn
+                        // des serveurs forge, tout genre qui s'y finit)
+                        // entrent dans le CACHE comme les autres : la
+                        // CARTE DE DIAGNOSTIC les y lit à son étage
+                        // (le contrôleur y prend les entrées au préfixe
+                        // du correctif), l'AMPOULE y ouvre sa liste —
+                        // le geste qui les pose est LE MÊME que les
+                        // correctifs ordinaires (runCodeAction — les
+                        // remplacements du protocole). Plus de détour
+                        // par la bulle : le détour d'avant tuait la
+                        // carte ouverte (la bulle naissait, l'exclusion
+                        // mutuelle rangeait la carte, le correctif ne
+                        // se lisait nulle part) et l'hôte qui pose ses
+                        // propres diagnostics par le fournisseur ne
+                        // voyait JAMAIS les correctifs d'import — la
+                        // bulle d'import reste une API publique que
+                        // l'hôte peut ouvrir lui-même (showImportPopup)
                         if (isImportKind(action.kind())) {
-                            imports.add(new ImportBubbleCard.Import(
-                                    action.title(),
-                                    () -> runCodeAction(action)));
+                            codeActionsCache.add(new QuickActionCard.Entry(
+                                    view.serverMenus().popupStrings().fixTitle(action.title()),
+                                    () -> runCodeAction(action),
+                                    QuickActionCard.Glyph.PACKAGE));
                         } else if (isDependencyKind(action.kind())
                                 && dependencyFixListener != null) {
                             // LE COLIS MANQUANT (quickfix.dependency) : le
@@ -2907,9 +2923,6 @@ public final class LspEditor {
                                     view.serverMenus().popupStrings().fixTitle(action.title()),
                                     () -> runCodeAction(action)));
                         }
-                    }
-                    if (!imports.isEmpty()) {
-                        view.serverMenus().showImportPopup(view.searchFlows().wordAtCaret(), imports);
                     }
                     // la carte ouverte à la ligne se rouvre fraîche ;
                     // la carte close y laisse la trame suivante lire —
@@ -3013,13 +3026,14 @@ public final class LspEditor {
     }
 
     /**
-     * LA BULLE D'IMPORT SE PROPOSE (la refonte du clignotement) : le caret au repos
+     * LES CORRECTIFS SE PRÉ-CHARGENT AU REPOS (la refonte du clignotement) : le caret au repos
      * sur une LIGNE DIAGNOSTIQUÉE — l'ampoule de la référence (CodeAssist :
      * « Resolve actions PROACTIVELY only when the caret is on a
      * diagnostic — the lightbulb case ») ; les correctifs de la ligne se
      * demandent (le cache par ligne y vit — une seule demande par ligne,
-     * la réponse y naît la bulle d'import automatique, l'ouverture de la
-     * carte d'actions rapides y reste la voie explicite).
+     * la réponse y remplit l'étage des correctifs : la carte de
+     * diagnostic qui s'ouvre les lit aussitôt, la carte d'actions
+     * rapides de l'ampoule y ouvre sa liste — la voie explicite).
      */
     private void askImportBubbleAtRest() {
         if (session == null || !capabilities.codeAction()) {
@@ -3035,8 +3049,8 @@ public final class LspEditor {
             return;
         }
         // LA DEMANDE PROTÉGÉE PAR LIGNE (le cache y vit — la réponse y
-        // ouvre la bulle des imports proposés, les actions rapides s'y
-        // rouvrent fraîches)
+        // remplit l'étage : l'import manquant, le colis, les correctifs
+        // ordinaires — la carte qui s'ouvre les lit)
         codeActionsAt(line);
     }
 
@@ -3574,6 +3588,16 @@ public final class LspEditor {
                         && view.completionEngine().signatureCard().isShown();
                 signatureCaret = caret;
                 final long generation = signatureGeneration.incrementAndGet();
+                if (!flying) {
+                    // LA NAISSANCE ATTEND LA RÉPONSE NEUVE — le null
+                    // se pose AVANT l'envoi (le terrain : « le popup
+                    // signature ne s'affiche plus » — une réponse EN
+                    // LIGNE, le serveur in-process répond avant le
+                    // retour de l'appel, pouvait se faire écraser par
+                    // le null d'après : la course tuait la signature
+                    // au hasard de l'ordonnanceur)
+                    signatureAnswer = null;
+                }
                 TextBuffer buffer = view.getBuffer();
                 int line = buffer.lineOfOffset(caret);
                 flushPendingDocument();
@@ -3599,11 +3623,6 @@ public final class LspEditor {
                             signatureAnswer = fresh;
                             view.post(view::invalidate);
                         });
-                if (!flying) {
-                    // la naissance attend la réponse neuve : la
-                    // réponse d'un autre appel ne s'y montre pas
-                    signatureAnswer = null;
-                }
             }
             return signatureAnswer;
         });

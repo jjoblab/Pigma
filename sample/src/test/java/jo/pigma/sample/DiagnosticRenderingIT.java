@@ -266,10 +266,12 @@ public final class DiagnosticRenderingIT {
         // la demande
         editor.setMinimapEnabled(true);
         frame();
-        float bandWidth = 42 * density;
-        // la barre vit à 48 dp : le bouton y gagne la consigne
-        // d'ergonomie du toucher
-        float barHeight = 48 * density;
+        // LA BARRE VRAIE (la géométrie neuve : 68 dip de large, 56
+        // de haut — deux pastilles de 28, l'écart de 4, les marges
+        // de 4 — le retour du terrain : l'ancienne bande de 42
+        // débordait les pastilles sur le texte)
+        float bandWidth = 68 * density;
+        float barHeight = 56 * density;
         float bandLeft = VIEW_WIDTH - bandWidth;
         // la référence : un point PROPRE du panneau — l'écart entre
         // les deux boutons (le panneau y demeure nu)
@@ -321,8 +323,10 @@ public final class DiagnosticRenderingIT {
                 editor.onCreateInputConnection(new EditorInfo());
         connection.commitText("x", 1);
         frame();
-        float bandWidth = 42 * density;
-        float barHeight = 48 * density;
+        // LA BARRE VRAIE (68 dip de large, 56 de haut — la géométrie
+        // neuve)
+        float bandWidth = 68 * density;
+        float barHeight = 56 * density;
         float bandLeft = VIEW_WIDTH - bandWidth;
         int refX = (int) (bandLeft + bandWidth / 2);
         int refY = (int) (barHeight / 2);
@@ -331,13 +335,13 @@ public final class DiagnosticRenderingIT {
         // son coin — le glyphe encré s'y distingue du fond)
         long weight = 0;
         long count = 0;
-        // la pastille droite : le bouton de 22 dp posé au centre de
-        // la moitié droite de la barre de 48 dp
-        float rightCenterX = bandLeft + bandWidth * 3.0f / 4.0f;
-        int buttonLeft = (int) (rightCenterX - 11 * density);
-        int buttonRight = (int) (rightCenterX + 11 * density);
-        int buttonTop = (int) ((barHeight - 22 * density) / 2.0f);
-        int buttonBottom = (int) ((barHeight + 22 * density) / 2.0f);
+        // la pastille droite : 28 dip de côté, son centre vit à
+        // 4 + 28 + 4 + 14 = 50 dip du bord gauche de la barre
+        float rightCenterX = bandLeft + 50 * density;
+        int buttonLeft = (int) (rightCenterX - 14 * density);
+        int buttonRight = (int) (rightCenterX + 14 * density);
+        int buttonTop = (int) ((barHeight - 28 * density) / 2.0f);
+        int buttonBottom = (int) ((barHeight + 28 * density) / 2.0f);
         int reference = surface.getPixel(
                 (int) (rightCenterX - 10 * density),
                 Math.max(1, (int) (barHeight / 2 - 10 * density)));
@@ -440,25 +444,34 @@ public final class DiagnosticRenderingIT {
         assertTrue("la pastille se centre sur le mot diagnostiqué ("
                 + badgeX + " vs " + wordCenter + ")",
                 Math.abs(badgeX - wordCenter) < 1.0f);
-        // L'AMPOULE AU TRAIT À L'ACCENT — la même encre que l'étage
-        // des correctifs — vit autour du centre
+        // L'AMPOULE AU TRAIT À LA COULEUR DE SA SÉVÉTÉ — le retour
+        // du terrain : « change la couleur de l'ampoule pour rouge
+        // si erreur et jaune si warn » — l'ERREUR parle ROUGE (le
+        // fermant orphelin diagnostiqué ici en est une)
         int cx = (int) badgeX;
         int cy = (int) badgeY;
-        int accent = inkNear(editor.serverMenus().popupStyle().accentArgb(),
+        int severityInk = inkNear(0xFFF44336,
                 cx - (int) (10 * density), cx + (int) (10 * density),
                 cy - (int) (10 * density), cy + (int) (10 * density));
-        assertTrue("la pastille porte l'ampoule au trait à l'accent ("
-                + accent + " pixels)", accent >= ICON_INK);
+        assertTrue("la pastille porte l'ampoule au trait ROUGE de l'erreur ("
+                + severityInk + " pixels)", severityInk >= ICON_INK);
         // PLUS RIEN À L'ANCIENNE COLONNE DE GOUTTIÈRE : la pastille
-        // n'y vit plus — l'accent n'y paraît plus (le marqueur d'erreur
-        // de la ligne vit à SA colonne, encre ROUGE)
+        // n'y vit plus — NI l'accent NI le rouge n'y paraissent (le
+        // marqueur d'erreur de la ligne vit à SA colonne, encre
+        // ROUGE — l'ancienne colonne de la pastille demeure au
+        // panneau)
         int oldColumn = (int) (editor.getPaddingLeft() - 40 * density);
-        int ghost = inkNear(editor.serverMenus().popupStyle().accentArgb(),
+        int ghostAccent = inkNear(editor.serverMenus().popupStyle().accentArgb(),
+                oldColumn - (int) (8 * density),
+                oldColumn + (int) (8 * density),
+                (int) (y - 8 * density), (int) (y + 8 * density));
+        int ghostRed = inkNear(0xFFF44336,
                 oldColumn - (int) (8 * density),
                 oldColumn + (int) (8 * density),
                 (int) (y - 8 * density), (int) (y + 8 * density));
         assertTrue("l'ancienne colonne de la pastille demeure au panneau ("
-                + ghost + " pixels d'accent)", ghost == 0);
+                + ghostAccent + " pixels d'accent, " + ghostRed
+                + " de rouge)", ghostAccent == 0 && ghostRed == 0);
         // le retour au propre (le scénario repart propre)
         editor.getUndoStack().undo();
         frame();

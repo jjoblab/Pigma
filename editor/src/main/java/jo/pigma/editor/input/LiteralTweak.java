@@ -206,7 +206,14 @@ public final class LiteralTweak {
             if (mode == Mode.MARKUP && !insideQuotes(line, token.start)) {
                 continue;
             }
-            return classified(line, token);
+            // LES BORNES DU JETON DEVIENNENT TAMPON : le jeton vit en
+            // positions DE RANGÉE (relatives à la ligne découpée) — la
+            // carte qui s'ancre au littéral et l'édition qui la
+            // remplace parlent en DÉCALAGES DU DOCUMENT (le défaut du
+            // terrain : la pastille naissait à la colonne du nombre
+            // lue comme un décalage du document — la première ligne ;
+            // le cran remplacait du texte SANS RAPPORT avec le nombre)
+            return classified(line, token, lineStart);
         }
         return null;
     }
@@ -316,9 +323,13 @@ public final class LiteralTweak {
      * Le jeton se CLASSE en littéral ajustable (ou rien) : le
      * hexadécimal et l'exposant ne s'ajustent pas ; le suffixe se
      * détache, les décimales se comptent, le moins unaire collé fait
-     * partie de la plage.
+     * partie de la plage — les bornes [début, fin) deviennent des
+     * DÉCALAGES DU DOCUMENT (la rangée découpée vit en positions
+     * relatives : {@code lineStart} les translate — le moins unaire
+     * collé fait partie de la plage AVANT la translation, il vit
+     * dans la rangée).
      */
-    private static Number classified(String line, Token token) {
+    private static Number classified(String line, Token token, int lineStart) {
         if (token.hex) {
             return null;
         }
@@ -370,8 +381,8 @@ public final class LiteralTweak {
                 || "UL".equals(suffix);
         boolean intBounded = !floating && !longSuffix
                 && value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE;
-        return new Number(start, token.end, value, decimals, floating,
-                suffix, intBounded);
+        return new Number(start + lineStart, token.end + lineStart, value,
+                decimals, floating, suffix, intBounded);
     }
 
     /**

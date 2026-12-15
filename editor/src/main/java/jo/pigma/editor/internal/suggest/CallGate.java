@@ -31,11 +31,25 @@ public final class CallGate {
     }
 
     /**
-     * L'OUVRANTE DE L'APPEL QUI PORTE LE CURSEUR : la dernière
-     * parenthèse ouvrante non fermée à profondeur nulle, sans
-     * finisseur d'instruction ni indexeur entre elle et le curseur.
-     * Les signes qui ne sont pas du code (chaînes, commentaires de
-     * ligne et de bloc, caractères) ne comptent pas.
+     * L'OUVRANTE DE L'APPEL QUI PORTE LE CURSEUR : LE RETOUR DE LA
+     * RÉFÉRENCE (EditorTextUtil.caretInsideCall) — depuis le curseur
+     * en REMONTANT, un fermant monte la profondeur, la parenthèse
+     * ouvrante À PROFONDEUR NULLE est l'ouvrante de l'appel, un
+     * finisseur d'instruction (« ; ») ou une accolade ouvrante à
+     * profondeur nulle coupe la recherche, un indexeur (« [ ») à
+     * profondeur nulle coupe aussi (l'index n'est pas un appel). Les
+     * signes qui ne sont pas du code (chaînes, commentaires de ligne
+     * et de bloc, caractères) ne comptent pas — la marque du code se
+     * pose en un balayage AVANT unique de la fenêtre (la machine
+     * lexicale avance en ordre).
+     *
+     * <p>Le terrain : « le popup signature ne s'affiche plus » — le
+     * balayage AVANT d'avant comptait l'accolade du CORPS DE LA
+     * CLASSE dans la profondeur : la parenthèse d'un appel dans une
+     * méthode n'était jamais « à profondeur nulle », la porte ne
+     * s'ouvrait jamais. Le retour remonte depuis le caret : seuls les
+     * signes qui l'enferment comptent — l'accolade de la classe vit
+     * bien AVANT l'ouvrante de l'appel, elle ne pèse plus rien.</p>
      *
      * @param doc   le document entier
      * @param caret la position du curseur
@@ -47,38 +61,53 @@ public final class CallGate {
             return -1;
         }
         int windowStart = Math.max(0, caret - WINDOW_CHARS);
-        int depth = 0;
-        int candidate = -1;
+        // LA MARQUE DU CODE : un balayage AVANT unique de la fenêtre
+        // pose quels signes comptent (les chaînes, les commentaires —
+        // la machine lexicale avance en ordre, elle ne se lit pas à
+        // l'envers)
+        int window = caret - windowStart;
+        boolean[] code = new boolean[window];
         LexState state = new LexState();
         for (int at = windowStart; at < caret; at++) {
             char sign = doc.charAt(at);
-            if (!state.inCode(doc, at, sign)) {
+            code[at - windowStart] = state.inCode(doc, at, sign);
+        }
+        // LE RETOUR : depuis le curseur en remontant, la profondeur
+        // ne compte QUE ce qui enferme le curseur. Une accolade
+        // ouvrante à profondeur nulle coupe (le corps d'un bloc
+        // n'est pas un appel) ; à profondeur vécue, elle s'annule
+        // avec sa fermante déjà traversée (la paire lambda
+        // « run({ … }, » n'y enterre pas l'appel — la référence y
+        // laisse passer : ici la paire s'annule, le retour ouvre un
+        // cran de plus qu'elle)
+        int depth = 0;
+        for (int at = caret - 1; at >= windowStart; at--) {
+            if (!code[at - windowStart]) {
                 continue;
             }
-            if (sign == '(' || sign == '[' || sign == '{') {
-                if (depth == 0) {
-                    // l'ouvrante de l'appel vit seule : un INDEXEUR ou
-                    // une ACCOLADE à profondeur nulle la remplace (la
-                    // leçon de la référence)
-                    candidate = sign == '(' ? at : -1;
-                }
+            char sign = doc.charAt(at);
+            if (sign == ')' || sign == ']' || sign == '}') {
                 depth++;
-            } else if (sign == ')' || sign == ']' || sign == '}') {
+            } else if (sign == '(') {
                 if (depth == 0) {
-                    candidate = -1;
-                } else {
-                    depth--;
-                    if (depth == 0) {
-                        // l'appel s'est refermé : la candidate ne
-                        // porte plus rien
-                        candidate = -1;
-                    }
+                    return at;
                 }
+                depth--;
+            } else if (sign == '[') {
+                if (depth == 0) {
+                    return -1;
+                }
+                depth--;
+            } else if (sign == '{') {
+                if (depth == 0) {
+                    return -1;
+                }
+                depth--;
             } else if (sign == ';' && depth == 0) {
-                candidate = -1;
+                return -1;
             }
         }
-        return candidate;
+        return -1;
     }
 
     /**

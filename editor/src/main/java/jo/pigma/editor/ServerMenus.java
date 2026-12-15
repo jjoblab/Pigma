@@ -340,6 +340,25 @@ public final class ServerMenus {
      */
     public List<QuickActionCard.Entry> quickActionsOfLine(int line) {
         List<QuickActionCard.Entry> actions = new ArrayList<>();
+        // LES CORRECTIFS DU SERVEUR EN TÊTE (la doctrine de la
+        // référence : son menu d'ampoule y met les quickfixes AVANT
+        // les intentions — le geste qui guérit se lit d'abord ; le
+        // terrain : l'import manqué se corrige d'un clic SANS
+        // chercher sous la fenêtre)
+        String fixHead = view.popupStrings.fixTitle("");
+        if (view.serverQuickActionProvider != null) {
+            int caretOffset = Math.min(view.selection.caret(), view.buffer.length());
+            int column = caretOffset - view.buffer.getLineStart(line);
+            List<QuickActionCard.Entry> served =
+                    view.serverQuickActionProvider.quickActionsAt(line, column);
+            if (served != null) {
+                for (QuickActionCard.Entry entry : served) {
+                    if (entry.label() != null && entry.label().startsWith(fixHead)) {
+                        actions.add(entry);
+                    }
+                }
+            }
+        }
         // LE REGISTRE DES ACTIONS D'ÉDITION (R-A) : la MÊME définition
         // que l'étage « Édition » du débordement — plus jamais deux
         // listes à tenir à la main
@@ -372,15 +391,20 @@ public final class ServerMenus {
         }
         // les fonctions du serveur de langage se lisent APRÈS les
         // intentions de l'hôte (la façade y pose l'aller-à la
-        // définition, les références, le renommage, le formatage, les
-        // corrections rapides du protocole)
+        // définition, les références, le renommage, le formatage —
+        // les CORRECTIONS y sont déjà en tête, elles ne s'y répètent
+        // pas)
         if (view.serverQuickActionProvider != null) {
             int caretOffset = Math.min(view.selection.caret(), view.buffer.length());
             int column = caretOffset - view.buffer.getLineStart(line);
             List<QuickActionCard.Entry> served =
                     view.serverQuickActionProvider.quickActionsAt(line, column);
             if (served != null) {
-                actions.addAll(served);
+                for (QuickActionCard.Entry entry : served) {
+                    if (entry.label() == null || !entry.label().startsWith(fixHead)) {
+                        actions.add(entry);
+                    }
+                }
             }
         }
         // LES ENTRÉES DE L'ASSISTANT (B2) se lisent EN DERNIER : les

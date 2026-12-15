@@ -258,6 +258,11 @@ final class CardsDrawer {
                             anchorTop + view.lineHeight, anchorX,
                             view.popupMetrics());
                     canvas.restore();
+                    // le pop d'entrée vit : la trame suivante se
+                    // réclame (la même recette que les autres cartes)
+                    if (view.numberTweakCard.isPopAnimating()) {
+                        view.invalidate();
+                    }
                 }
             } else if (view.numberTweakCard.boolLiteral() != null) {
                 // L'INTERRUPTTEUR BOOLÉEN (le « true/false → switch » du
@@ -284,6 +289,9 @@ final class CardsDrawer {
                             anchorTop + view.lineHeight, anchorX,
                             view.popupMetrics());
                     canvas.restore();
+                    if (view.numberTweakCard.isPopAnimating()) {
+                        view.invalidate();
+                    }
                 }
             }
         }
@@ -562,6 +570,12 @@ final class CardsDrawer {
      */
     void drawSignatureCard(Canvas canvas) {
         view.signatureCard.draw(canvas, view.popupMetrics());
+        // le pop d'entrée vit (fondu, échelle, montée) : la trame
+        // suivante se réclame — sans fil d'horloge, la trame portante
+        // anime (la même recette que la complétion)
+        if (view.signatureCard.isPopAnimating()) {
+            view.invalidate();
+        }
     }
 
     /**
