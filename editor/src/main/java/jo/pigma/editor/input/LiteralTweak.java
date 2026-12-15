@@ -75,6 +75,82 @@ public final class LiteralTweak {
         }
     }
 
+    /**
+     * LE LITTÉRAL BOOLÉEN SOUS LE CARET (l'interrupteur du plan H
+     * — la leçon de la référence : son « true/false → switch ») : le
+     * mot « true » ou « false » ENTIER, le caret au début, au milieu,
+     * à la fin ou juste après lui ; en CODE, hors chaîne et hors
+     * commentaire ; en BALISAGE, la valeur CITÉE de l'attribut
+     * (« clickable="true" »).
+     *
+     * @param doc   le document entier
+     * @param caret la position du curseur
+     * @param mode  le langage de la rangée
+     * @return le littéral, null quand rien ne s'y ajuste
+     */
+    public static Bool boolAt(CharSequence doc, int caret, Mode mode) {
+        if (doc == null || caret < 0 || caret > doc.length()) {
+            return null;
+        }
+        int lineStart = caret;
+        while (lineStart > 0 && doc.charAt(lineStart - 1) != '\n') {
+            if (caret - lineStart >= MAX_LINE_COLS) {
+                return null;
+            }
+            lineStart--;
+        }
+        int lineEnd = caret;
+        while (lineEnd < doc.length() && doc.charAt(lineEnd) != '\n') {
+            if (lineEnd - lineStart >= MAX_LINE_COLS) {
+                return null;
+            }
+            lineEnd++;
+        }
+        String line = doc.subSequence(lineStart, lineEnd).toString();
+        int col = caret - lineStart;
+        // LES CANDIDATS de la rangée : « true » et « false » y vivent
+        // chacun à SES occurrences, le mot ENTIER seulement (les
+        // frontières se vérifient des deux côtés)
+        for (String word : new String[] {"true", "false"}) {
+            int at = line.indexOf(word);
+            while (at >= 0) {
+                int end = at + word.length();
+                boolean whole = (at == 0 || !Character
+                        .isJavaIdentifierPart(line.charAt(at - 1)))
+                        && (end >= line.length() || !Character
+                                .isJavaIdentifierPart(line.charAt(end)));
+                // le caret TOUCHE le mot : au début, au milieu, à la
+                // fin ou juste après lui
+                if (whole && col >= at && col <= end) {
+                    if (mode == Mode.CODE && (end > codeEnd(line)
+                            || insideQuotes(line, at))) {
+                        return null;
+                    }
+                    if (mode == Mode.MARKUP && !insideQuotes(line, at)) {
+                        return null;
+                    }
+                    return new Bool(lineStart + at, lineStart + end,
+                            "true".equals(word));
+                }
+                at = line.indexOf(word, at + 1);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Le littéral booléen : sa plage [début, fin), sa valeur —
+     * l'INTERRUPTEUR la réécrit d'un cran (le texte de l'autre
+     * mot).
+     */
+    public record Bool(int start, int end, boolean value) {
+
+        /** Le texte de l'autre état (la bascule s'y écrit). */
+        public String toggled() {
+            return value ? "false" : "true";
+        }
+    }
+
     /** La recette statique ne s'installe pas. */
     private LiteralTweak() {
     }

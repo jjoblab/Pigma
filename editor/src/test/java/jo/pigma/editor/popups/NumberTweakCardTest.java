@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -256,6 +257,60 @@ public class NumberTweakCardTest {
         card.onRelease();
         assertEquals("le cran se chaîne sur le neuf", "12",
                 edits.placed.get(1));
+    }
+
+
+    // ── L'INTERRUPTEUR BOOLÉEN (le « true/false → switch » du plan H) ──
+
+    /** Le littéral booléen dans le texte donné. */
+    private static LiteralTweak.Bool boolIn(String doc, int caret) {
+        return LiteralTweak.boolAt(doc, caret, LiteralTweak.Mode.CODE);
+    }
+
+    /**
+     * L'interrupteur naît du booléen : la carte vit, le littéral
+     * numérique n'y vit PAS (la rangée est un interrupteur, pas des
+     * crans).
+     */
+    @Test
+    public void theBoolOpensTheSwitch() {
+        card.openBool(boolIn("val x = true", 11));
+        assertTrue("la carte vit", card.isShown());
+        assertNull("aucun littéral numérique", card.literal());
+        assertEquals("le booléen vit", 8, card.boolLiteral().start());
+    }
+
+    /**
+     * La BASCULE du relâchement : l'écriture ORDINAIRE remplace le
+     * mot par l'autre — SANS batch (une bascule = une unité),
+     * sans répétition (l'appui tenu n'y vit pas).
+     */
+    @Test
+    public void theReleaseTogglesInOneEdit() {
+        card.bind(edits);
+        card.openBool(boolIn("val x = true", 11));
+        settle();
+        assertTrue("le doigt prend la carte", touchMiddleOf(NumberTweakCard.Zone.VALUE));
+        assertFalse("l'interrupteur n'est pas un bouton de cran",
+                card.onStepButton());
+        assertTrue("le relâchement joue", card.onRelease());
+        assertEquals("la bascule écrit l'autre mot", 1, edits.placed.size());
+        assertEquals("true devient false", "false", edits.placed.get(0));
+        assertEquals("aucun batch ne s'ouvre", 0, edits.begun);
+        // le second état bascule pareillement
+        card.openBool(boolIn("val x = false", 12));
+        settle();
+        touchMiddleOf(NumberTweakCard.Zone.VALUE);
+        card.onRelease();
+        assertEquals("false devient true", "true", edits.placed.get(1));
+    }
+
+    /** L'interrupteur suit le mot REPOSÉ (la bascule vient d'écrire). */
+    @Test
+    public void theSwitchFollowsTheFreshBool() {
+        card.openBool(boolIn("val x = true", 11));
+        card.retargetBool(boolIn("val x = false", 12));
+        assertEquals("le mot neuf se lit", false, card.boolLiteral().value());
     }
 
     /**

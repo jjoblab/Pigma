@@ -36,6 +36,10 @@ public final class NumberTweakCard extends CardBase {
     /** La largeur du milieu (la valeur et sa poignée, dp). */
     private static final int VALUE_DP = 104;
 
+    /** La largeur de la carte de L'INTERRUPTEUR booléen (dp — plus
+     * étroite que la rangée des crans, l'interrupteur y vit seul). */
+    private static final int BOOL_W_DP = 88;
+
     /** La marge aux murs de la vue (dp). */
     private static final int MARGIN_DP = 8;
 
@@ -96,6 +100,12 @@ public final class NumberTweakCard extends CardBase {
     /** Le littéral vivant (null : la carte ne vit pas). */
     private LiteralTweak.Number literal;
 
+    /** LE LITTÉRAL BOOLÉEN vivant (l'interrupteur du plan H — null
+     * hors booléen) : la rangée se fait INTERRUPTEUR (la leçon de la
+     * référence : son « true/false → switch »), la bascule vaut UNE
+     * écriture ordinaire. */
+    private LiteralTweak.Bool bool;
+
     /** La valeur COURANTE du littéral (le cran s'y chaîne, l'hôte la re-naît à sa pose). */
     private double value;
 
@@ -137,6 +147,12 @@ public final class NumberTweakCard extends CardBase {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint armedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Le rail de L'INTERRUPTTEUR booléen. */
+    private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Le pommeau de L'INTERRUPTTEUR booléen. */
+    private final Paint knobPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
      * Une pastille neuve, ses pinceaux propres au style par défaut.
@@ -182,8 +198,23 @@ public final class NumberTweakCard extends CardBase {
      */
     public void open(LiteralTweak.Number atCaret) {
         literal = atCaret;
+        bool = null;
         value = atCaret.value();
         shownText = atCaret.format(atCaret.value());
+        shown = true;
+    }
+
+    /**
+     * Ouvre L'INTERRUPTTEUR sur le littéral booléen du curseur : la
+     * rangée devient un interrupteur (la leçon de la référence — son
+     * « true/false → switch »), le relâchement y bascule le mot en
+     * UNE écriture ordinaire.
+     *
+     * @param atCaret le littéral booléen, jamais null
+     */
+    public void openBool(LiteralTweak.Bool atCaret) {
+        literal = null;
+        bool = atCaret;
         shown = true;
     }
 
@@ -203,6 +234,19 @@ public final class NumberTweakCard extends CardBase {
     }
 
     /**
+     * L'interrupteur suit son littéral REPOSÉ (la bascule vient
+     * d'écrire l'autre mot) : la valeur se relit, la carte vit.
+     *
+     * @param fresh le littéral booléen frais sous le curseur
+     */
+    public void retargetBool(LiteralTweak.Bool fresh) {
+        if (fresh == null) {
+            return;
+        }
+        bool = fresh;
+    }
+
+    /**
      * Ramasse les restes de la fermeture : un glissement vivant se
      * CLÔT (le batch ouvert se ferme — jamais de porte restée
      * béante), l'arme se range.
@@ -211,6 +255,7 @@ public final class NumberTweakCard extends CardBase {
     protected void onClosed() {
         closeGesture();
         literal = null;
+        bool = null;
         shownText = "";
         armed = Zone.NONE;
         pressed = false;
@@ -220,6 +265,11 @@ public final class NumberTweakCard extends CardBase {
     /** Le littéral vivant (le harnais le lit). */
     public LiteralTweak.Number literal() {
         return literal;
+    }
+
+    /** Le littéral BOOLÉEN vivant (l'interrupteur — null hors booléen). */
+    public LiteralTweak.Bool boolLiteral() {
+        return bool;
     }
 
     /** Le glissement vit-il (le routage du geste s'y oriente) ? */
@@ -244,15 +294,18 @@ public final class NumberTweakCard extends CardBase {
      * @return vrai quand la pastille a pris le geste
      */
     public boolean onTouchArea(float x, float y) {
-        if (!isShown() || !contains(x, y) || literal == null) {
+        if (!isShown() || !contains(x, y)
+                || (literal == null && bool == null)) {
             return false;
         }
         pressed = true;
         downX = x;
-        armed = zoneAt(x);
+        // L'INTERRUPTEUR BOOLÉEN prend le geste ENTIER (toute la
+        // carte y bascule — ni cran, ni poignée)
+        armed = bool != null ? Zone.VALUE : zoneAt(x);
         repeatFired = false;
         repeats = 0;
-        if (armed == Zone.VALUE) {
+        if (armed == Zone.VALUE && bool == null) {
             dragging = true;
             dragBase = value;
             dragSteps = 0;
@@ -271,7 +324,8 @@ public final class NumberTweakCard extends CardBase {
      * @return vrai quand la pastille a bougé (le redessin se demande)
      */
     public boolean onMove(float x) {
-        if (!isShown() || !pressed || armed != Zone.VALUE || literal == null) {
+        if (!isShown() || !pressed || armed != Zone.VALUE
+                || literal == null) {
             return false;
         }
         float unit = dp(STEP_DP);
@@ -302,6 +356,16 @@ public final class NumberTweakCard extends CardBase {
         pressed = false;
         Zone played = armed;
         armed = Zone.NONE;
+        // L'INTERRUPTEUR BOOLÉEN joue SA bascule (le relâchement y
+        // écrit l'autre mot — UNE écriture ordinaire, UNE unité
+        // d'annulation) ; le glissement et la répétition n'y vivent
+        // pas (la référence n'y glisse pas non plus)
+        if (bool != null) {
+            if (edits != null) {
+                edits.replace(bool.start(), bool.end(), bool.toggled());
+            }
+            return true;
+        }
         if (played == Zone.VALUE) {
             closeGesture();
             return true;
@@ -407,8 +471,12 @@ public final class NumberTweakCard extends CardBase {
      */
     public void draw(Canvas canvas, float anchorTop, float anchorBottom,
             float anchorX, PopupMetrics metrics) {
-        if (!isShown() || literal == null) {
+        if (!isShown() || (literal == null && bool == null)) {
             cardH = 0.0f;
+            return;
+        }
+        if (bool != null) {
+            drawBool(canvas, anchorTop, anchorBottom, anchorX, metrics);
             return;
         }
         place(anchorTop, anchorBottom, anchorX, metrics);
@@ -460,6 +528,81 @@ public final class NumberTweakCard extends CardBase {
         return Zone.VALUE;
     }
 
+    /**
+     * L'INTERRUPTTEUR BOOLÉEN se dessine : une carte ÉTROITE au-dessus
+     * de la ligne (dessous sans la place), CENTRÉE sur le mot — le mot
+     * à gauche, l'interrupteur à droite (le rail arrondi, le pommeau
+     * y glisse de son état, l'accent l'habille quand il vit VRAI).
+     *
+     * @param canvas       le canevas de la vue
+     * @param anchorTop    le bord haut de la ligne du littéral (px, vue)
+     * @param anchorBottom le bord bas de la ligne du littéral (px, vue)
+     * @param anchorX      le CENTRE du mot (px, vue)
+     * @param metrics      la géométrie courante de la vue
+     */
+    private void drawBool(Canvas canvas, float anchorTop, float anchorBottom,
+            float anchorX, PopupMetrics metrics) {
+        float margin = dp(MARGIN_DP);
+        cardH = dp(ROW_DP) * style.fontScale();
+        cardW = clampWidth(dp(BOOL_W_DP), BOOL_W_DP, BOOL_W_DP + 40,
+                margin, metrics);
+        float aboveBottom = anchorTop - dp(GAP_DP);
+        if (aboveBottom - cardH >= margin) {
+            poseY = aboveBottom - cardH;
+        } else {
+            poseY = Math.max(margin, Math.min(anchorBottom + dp(GAP_DP),
+                    metrics.viewHeight() - cardH - margin));
+        }
+        poseX = Math.max(metrics.paddingLeft(),
+                Math.min(anchorX - cardW / 2.0f,
+                        metrics.viewWidth() - cardW - margin));
+        poseSettled();
+        float radius = dp(style.cornerRadiusDp());
+        canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
+                radius, radius, cardPaint);
+        canvas.drawRoundRect(poseX, poseY, poseX + cardW, poseY + cardH,
+                radius, radius, borderPaint);
+        if (pressed) {
+            canvas.drawRect(poseX, poseY + 1.0f, poseX + cardW,
+                    poseY + cardH - 1.0f, armedPaint);
+        }
+        float cy = poseY + cardH / 2.0f;
+        // LE MOT à gauche : l'état courant s'y lit
+        String word = bool.value() ? "true" : "false";
+        canvas.drawText(word, poseX + dp(14), cy - (textPaint.ascent()
+                + textPaint.descent()) / 2.0f, textPaint);
+        // L'INTERRUPTTEUR à droite : le rail arrondi, le pommeau y
+        // glisse de son état — l'accent l'habille quand il vit VRAI
+        float trackW = dp(40);
+        float trackH = dp(22);
+        float trackX = poseX + cardW - dp(14) - trackW;
+        float trackY = cy - trackH / 2.0f;
+        boolean on = bool.value();
+        trackPaint.setStrokeCap(Paint.Cap.ROUND);
+        trackPaint.setStrokeWidth(trackH);
+        trackPaint.setColor(on ? style.accentArgb() : style.borderArgb());
+        trackPaint.setAlpha(on ? 160 : 200);
+        canvas.drawLine(trackX + trackH / 2.0f, trackY + trackH / 2.0f,
+                trackX + trackW - trackH / 2.0f, trackY + trackH / 2.0f,
+                trackPaint);
+        float knobSide = dp(14);
+        float knobCx = on ? trackX + trackW - trackH / 2.0f
+                : trackX + trackH / 2.0f;
+        knobPaint.setColor(style.backgroundArgb());
+        canvas.drawCircle(knobCx, trackY + trackH / 2.0f, knobSide / 2.0f,
+                knobPaint);
+        // le mot neuf se devine au doigt posé (le retentissement)
+        if (pressed) {
+            String fresh = bool.toggled();
+            float freshW = textPaint.measureText(fresh);
+            textPaint.setAlpha(140);
+            canvas.drawText(fresh, trackX - dp(8) - freshW,
+                    cy - (textPaint.ascent() + textPaint.descent()) / 2.0f,
+                    textPaint);
+            textPaint.setAlpha(255);
+        }
+    }
+
     /** La largeur d'un bouton de cran (px). */
     private float buttonW() {
         return dp(BUTTON_DP) * style.fontScale();
@@ -504,9 +647,12 @@ public final class NumberTweakCard extends CardBase {
 
     /**
      * Pose la pastille AU-DESSUS de la ligne du littéral (dessous
-     * sans la place — jamais sur elle), le bord gauche ancré au
-     * nombre, borné aux murs de la vue (le bord gauche de la
-     * gouttière demeure).
+     * sans la place — jamais sur elle), le MILIEU ancré au centre
+     * du nombre (la leçon de la référence : sa pastille y vit
+     * CENTRÉE au-dessus du littéral — le bord gauche d'ancrage
+     * poussait la pastille loin d'un nombre avancé dans la rangée),
+     * borné aux murs de la vue (le bord gauche de la gouttière
+     * demeure).
      */
     private void place(float anchorTop, float anchorBottom, float anchorX,
             PopupMetrics metrics) {
@@ -523,7 +669,8 @@ public final class NumberTweakCard extends CardBase {
                     metrics.viewHeight() - cardH - margin));
         }
         poseX = Math.max(metrics.paddingLeft(),
-                Math.min(anchorX, metrics.viewWidth() - cardW - margin));
+                Math.min(anchorX - cardW / 2.0f,
+                        metrics.viewWidth() - cardW - margin));
         poseSettled();
     }
 

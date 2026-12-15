@@ -1,7 +1,9 @@
 package jo.pigma.editor.input;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -160,4 +162,63 @@ public class LiteralTweakTest {
         assertNull(LiteralTweak.numberAt("<item>16</item>", 6, Mode.MARKUP));
     }
 
+    // ── L'INTERRUPTEUR BOOLÉEN (le « true/false → switch » du plan H) ──
+
+    /** Le littéral booléen au caret dans un document de code. */
+    private static LiteralTweak.Bool boolAt(String doc, int caret) {
+        return LiteralTweak.boolAt(doc, caret, Mode.CODE);
+    }
+
+    @org.junit.Test
+    public void leBooleenAuCaretDevantDedansEtApres() {
+        // |true, tr|ue, tru|e, true| : le caret n'importe où dans le
+        // mot ou juste après lui
+        assertEquals(0, boolAt("true", 0).start());
+        assertEquals(0, boolAt("true", 2).start());
+        assertEquals(0, boolAt("true", 4).start());
+        assertEquals(4, boolAt("true", 4).end());
+        // le blanc au-delà : plus rien
+        assertNull(boolAt("true ", 5));
+        // false pareillement — la valeur se lit
+        assertFalse(boolAt("val x = false", 12).value());
+        assertTrue(boolAt("val x = true", 11).value());
+    }
+
+    @org.junit.Test
+    public void leBooleenEntierSeul() {
+        // le mot COLLÉ à un identifiant ne compte pas
+        assertNull(boolAt("truthy", 2));
+        assertNull(boolAt("xTrue", 4));
+        assertNull(boolAt("my_true_word", 6));
+        // les deux mots d'une rangée : celui que le caret touche
+        // (« true » vit à [7, 11), « false » à [17, 22))
+        assertEquals(7, boolAt("if (a) true else false", 11).start());
+        assertEquals(17, boolAt("if (a) true else false", 21).start());
+    }
+
+    @org.junit.Test
+    public void leBooleenHorsCodeNeComptePas() {
+        // dans une chaîne : rien
+        assertNull(boolAt("val s = \"true\"", 11));
+        // après un commentaire de ligne : rien
+        assertNull(boolAt("val a = 1 // true", 14));
+    }
+
+    @org.junit.Test
+    public void leBooleenDuBalisageVitDansSaCitation() {
+        // MARKUP : la valeur CITÉE de l'attribut seule
+        LiteralTweak.Bool xml = LiteralTweak.boolAt(
+                "android:clickable=\"true\"", 22, Mode.MARKUP);
+        assertEquals(true, xml.value());
+        assertEquals("false", xml.toggled());
+        // hors citation : rien
+        assertNull(LiteralTweak.boolAt("true", 1, Mode.MARKUP));
+    }
+
+    @org.junit.Test
+    public void laBasculeSeReecrit() {
+        // true → false, false → true (le texte de l'autre état)
+        assertEquals("false", boolAt("true", 1).toggled());
+        assertEquals("true", boolAt("false", 1).toggled());
+}
 }

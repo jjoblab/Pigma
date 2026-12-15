@@ -493,6 +493,14 @@ public final class EditorView extends View {
     int diagnosticBadgeLine = -1;
     int diagnosticBadgeColumn;
 
+    /** L'ÉTENDUE du mot diagnostiqué (colonnes — l'ampoule s'y CENTRE,
+     * la leçon de la référence : son repère vit AU-DESSUS DU MOT). */
+    int diagnosticBadgeSpan;
+
+    /** La SÉVITÉ de la pastille (1 : erreur — l'ampoule ROUGE ; 2 :
+     * avertissement — l'ampoule JAUNE ; autre : l'accent). */
+    int diagnosticBadgeSeverity;
+
     final Paint badgeBulbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     final BadgePop badgePop = new BadgePop();
@@ -805,7 +813,11 @@ public final class EditorView extends View {
     final SelectionState.Listener imeReportListener =
             (caret, anchor) -> imeReporter.scheduleImeReport();
 
-    /** LE MOUVEMENT DU CURSEUR PARLE À LA PASTILLE DU NOMBRE : la sélection vivante et le littéral mort la rangent ; le même littéral la garde (pas de clignotement) ; le littéral neuf s'y diffère (l'anti-clignotement de cent millièmes). */
+    /** LE MOUVEMENT DU CURSEUR PARLE À LA PASTILLE DU NOMBRE (et à
+     * L'INTERRUPTTEUR booléen) : la sélection vivante et le littéral
+     * mort la rangent ; le même littéral la garde (pas de clignotement)
+     * ; le littéral neuf s'y diffère (l'anti-clignotement de cent
+     * millièmes). */
     final SelectionState.Listener numberTweakListener = (caret, anchor) -> {
         if (numberTweakCard == null) {
             return;
@@ -818,13 +830,21 @@ public final class EditorView extends View {
             return;
         }
         LiteralTweak.Number live = numberAtCaret();
-        if (live == null) {
+        LiteralTweak.Bool liveBool = live == null ? boolAtCaret() : null;
+        if (live == null && liveBool == null) {
             closeNumberTweak();
             return;
         }
-        if (numberTweakCard.isShown() && numberTweakCard.literal() != null
+        if (numberTweakCard.isShown()
+                && live != null && numberTweakCard.literal() != null
                 && live.start() == numberTweakCard.literal().start()
                 && live.end() == numberTweakCard.literal().end()) {
+            return;
+        }
+        if (numberTweakCard.isShown()
+                && liveBool != null && numberTweakCard.boolLiteral() != null
+                && liveBool.start() == numberTweakCard.boolLiteral().start()
+                && liveBool.end() == numberTweakCard.boolLiteral().end()) {
             return;
         }
         closeNumberTweak();
@@ -842,6 +862,18 @@ public final class EditorView extends View {
         }
         int caret = Math.min(selection.caret(), buffer.length());
         return LiteralTweak.numberAt(buffer, caret,
+                NumberTweakGate.modeOf(served.name()));
+    }
+
+    /** LE LITTÉRAL BOOLÉEN SOUS LE CURSEUR (le regard de
+     * L'INTERRUPTTEUR — le « true/false → switch » du plan H). */
+    LiteralTweak.Bool boolAtCaret() {
+        LanguageSyntax served = documents.language();
+        if (served == null) {
+            return null;
+        }
+        int caret = Math.min(selection.caret(), buffer.length());
+        return LiteralTweak.boolAt(buffer, caret,
                 NumberTweakGate.modeOf(served.name()));
     }
 
@@ -873,18 +905,26 @@ public final class EditorView extends View {
         return numberTweakEnabled;
     }
 
-    /** LA NAISSANCE DIFFÉRÉE de la pastille du nombre (les règles y se relisent au moment venu). */
+    /** LA NAISSANCE DIFFÉRÉE de la pastille du nombre (les règles y
+     * se relisent au moment venu) — L'INTERRUPTTEUR BOOLÉEN y naît
+     * pareillement (le « true/false → switch » du plan H). */
     void revealNumberTweak() {
         if (numberTweakCard == null || !numberTweakEnabled) {
             return;
         }
         LiteralTweak.Number literal = numberAtCaret();
+        LiteralTweak.Bool bool = literal == null ? boolAtCaret() : null;
         if (!NumberTweakGate.reveals(hasSelection(), composingStart >= 0,
                 completionCard != null && completionCard.isShown(),
-                signatureCard != null && signatureCard.isShown(), literal)) {
+                signatureCard != null && signatureCard.isShown(),
+                literal != null || bool != null)) {
             return;
         }
-        numberTweakCard.open(literal);
+        if (bool != null) {
+            numberTweakCard.openBool(bool);
+        } else {
+            numberTweakCard.open(literal);
+        }
         popups.shown(numberTweakCard);
         invalidate();
     }
@@ -935,8 +975,11 @@ public final class EditorView extends View {
                 numberTweakGuard = false;
             }
             LiteralTweak.Number fresh = numberAtCaret();
+            LiteralTweak.Bool freshBool = fresh == null ? boolAtCaret() : null;
             if (fresh != null) {
                 numberTweakCard.retarget(fresh);
+            } else if (freshBool != null) {
+                numberTweakCard.retargetBool(freshBool);
             } else {
                 closeNumberTweak();
             }

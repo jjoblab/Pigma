@@ -30,8 +30,27 @@ public final class NumberTweakGate {
     public static boolean reveals(boolean selectionAlive, boolean composing,
             boolean completionLive, boolean signatureLive,
             LiteralTweak.Number literal) {
+        return reveals(selectionAlive, composing, completionLive,
+                signatureLive, literal != null);
+    }
+
+    /**
+     * La pastille naît-elle ? La forme de L'UNION des littéraux — le
+     * nombre ET le booléen de L'INTERRUPTTEUR (le « true/false →
+     * switch » du plan H) y vivent de la même porte.
+     *
+     * @param selectionAlive la sélection vit-elle (curseur ≠ ancre)
+     * @param composing      la composition du clavier vit-elle
+     * @param completionLive la carte de complétion vit-elle
+     * @param signatureLive  la carte d'aide aux paramètres vit-elle
+     * @param literalAlive   un littéral ajustable vit sous le curseur
+     * @return vrai quand la pastille peut naître
+     */
+    public static boolean reveals(boolean selectionAlive, boolean composing,
+            boolean completionLive, boolean signatureLive,
+            boolean literalAlive) {
         return !selectionAlive && !composing && !completionLive
-                && !signatureLive && literal != null;
+                && !signatureLive && literalAlive;
     }
 
     /**
