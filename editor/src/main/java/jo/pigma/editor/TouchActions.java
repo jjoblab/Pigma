@@ -454,11 +454,14 @@ public final class TouchActions {
 
     /**
      * L'abscisse du CENTRE de l'ampoule vivante : le MOT la porte —
-     * le premier caractère de la plage diagnostiquée (la leçon de la
-     * référence : son ampoule se pose au-dessus du curseur) — BORNÉE
-     * au texte (le mur gauche de la gouttière, le mur droit de la
-     * vue : la pastille ne retourne jamais dans la gouttière, les
-     * marqueurs y vivent leur vie).
+     * le CENTRE de la plage diagnostiquée (la leçon de la
+     * référence : son repère vit AU-DESSUS DU MOT) — et LE
+     * DÉFILEMENT HORIZONTAL s'y déduit (le retour du terrain :
+     * l'ampoule doit rester ANCRÉE au mot au scroll horizontal, pas
+     * y rester clouée au pixel de sa naissance) ; BORNÉE au texte
+     * (le mur gauche de la gouttière, le mur droit de la vue : la
+     * pastille ne retourne jamais dans la gouttière, les marqueurs
+     * y vivent leur vie).
      *
      * @return l'abscisse en pixels, {@link Float#MAX_VALUE} si aucune
      *         pastille ne vit
@@ -468,9 +471,9 @@ public final class TouchActions {
             return Float.MAX_VALUE;
         }
         float side = view.dp(18);
-        float x = view.getPaddingLeft()
-                + view.diagnosticBadgeColumn * view.charWidth
-                + view.charWidth / 2.0f;
+        float middle = view.diagnosticBadgeColumn
+                + Math.max(1, view.diagnosticBadgeSpan) / 2.0f;
+        float x = view.getPaddingLeft() + middle * view.charWidth - view.scrollX;
         return view.clampToRange(x, view.getPaddingLeft() + side / 2.0f,
                 Math.max(view.getPaddingLeft() + side / 2.0f,
                         view.getWidth() - side / 2.0f));
@@ -624,11 +627,31 @@ public final class TouchActions {
         // mot entier) ; le fournisseur de l'hôte ne dit pas sa plage —
         // la colonne tapée y tient lieu de mot
         int column = -1;
+        int span = 1;
+        int severity = 1;
         if (view.diagnostics != null && view.analysisRevision == view.buffer.getRevision()) {
             for (DiagnosticsDocument.Diagnostic diagnostic
                     : view.diagnostics.betweenLines(line, line)) {
                 if (diagnostic.start() <= offset && offset < diagnostic.end()) {
                     column = Math.max(diagnostic.start(), lineStart) - lineStart;
+                    span = Math.max(1, Math.min(diagnostic.end(),
+                            view.buffer.getLineEnd(line)) - lineStart - column);
+                    break;
+                }
+            }
+        }
+        if (column < 0 && view.serverDiagnostics != null) {
+            // LA PLAGE DU SERVEUR : sa sévérité y vit (l'ampoule ROUGE
+            // d'une erreur, JAUNE d'un avertissement — la leçon de la
+            // référence : son icône suit la sévérité)
+            for (jo.pigma.lsp.LspDiagnostic served : view.serverDiagnostics) {
+                if (served.range().start().line() == line
+                        && served.range().start().character() <= offset - lineStart
+                        && offset - lineStart <= served.range().end().character()) {
+                    column = Math.max(0, served.range().start().character());
+                    span = Math.max(1, served.range().end().character() - column);
+                    severity = served.severity() >= 1 && served.severity() <= 2
+                            ? served.severity() : 3;
                     break;
                 }
             }
@@ -641,6 +664,8 @@ public final class TouchActions {
         if (column >= 0) {
             view.diagnosticBadgeLine = line;
             view.diagnosticBadgeColumn = column;
+            view.diagnosticBadgeSpan = span;
+            view.diagnosticBadgeSeverity = severity;
             view.diagnosticBadgeUntilNanos = System.nanoTime()
                     + EditorView.BADGE_LIFETIME_NANOS;
             view.badgePop.born();
