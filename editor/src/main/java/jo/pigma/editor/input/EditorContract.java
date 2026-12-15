@@ -126,6 +126,17 @@ public interface EditorContract {
     boolean completionEnterTaken();
 
     /**
+     * LA CARTE DE COMPLÉTION PREND-ELLE LE CARACTÈRE ? (les
+     * commitCharacters du protocole : la frappe d'un caractère de
+     * validation POSE le candidat retenu — le caractère se tapera
+     * APRÈS lui, par sa voie ordinaire).
+     *
+     * @param ch le caractère tapé
+     * @return vrai quand le candidat retenu s'est posé
+     */
+    boolean completionCommitTaken(char ch);
+
+    /**
      * LA CARTE OUVERTE PREND-ELLE LE RETOUR ARRIÈRE ? (le champ
      * s'y efface — les chiffres de l'aller-à, la requête de la
      * recherche ; le tampon n'y perd rien tant que la carte vit).

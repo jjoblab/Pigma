@@ -224,4 +224,28 @@ public class SmartTyperTest {
         assertEquals("foo\n", fake.text());
         assertEquals(4, fake.caret);
     }
+
+    @Test
+    public void leCommitDeValidationPoseLeCandidatPuisSeTape() {
+        // LE CARACTÈRE DE VALIDATION (les commitCharacters du
+        // protocole) : le candidat RETENU se pose D'ABORD — le
+        // caractère se tape APRÈS lui, par sa voie ORDINAIRE (la
+        // paire intelligente y vit aussi)
+        FakeEditorContract fake = new FakeEditorContract("val pre", 7);
+        fake.commitCharacters = "(";
+        new SmartTyper(fake).typeChar('(');
+        assertTrue("le candidat s'est posé avant l'édition",
+                fake.journal.get(0).equals("C("));
+        assertEquals("la paire intelligente vit après la pose",
+                "val pre()", fake.text());
+        assertEquals(8, fake.caret);
+        // le caractère ORDINAIRE ne pose rien (la frappe demeure)
+        FakeEditorContract ordinaire = new FakeEditorContract("val pre", 7);
+        ordinaire.commitCharacters = "(";
+        new SmartTyper(ordinaire).typeChar('x');
+        assertTrue("le caractère ordinaire ne pose pas de candidat",
+                ordinaire.journal.isEmpty()
+                        || !ordinaire.journal.get(0).startsWith("C"));
+        assertEquals("val prex", ordinaire.text());
+    }
 }

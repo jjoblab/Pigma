@@ -36,6 +36,9 @@ class FakeEditorContract implements EditorContract {
     /** La carte de complétion prend-elle la validation ? */
     boolean completionTaken;
 
+    /** Les caractères de validation de la complétion (collés — leur frappe pose le candidat retenu). */
+    String commitCharacters = "";
+
     /** La carte à champ prend-elle l'effacement ? */
     boolean backspaceTaken;
 
@@ -154,6 +157,15 @@ class FakeEditorContract implements EditorContract {
     @Override
     public boolean completionEnterTaken() {
         return completionTaken;
+    }
+
+    @Override
+    public boolean completionCommitTaken(char ch) {
+        if (commitCharacters.indexOf(ch) >= 0) {
+            journal.add("C" + ch);
+            return true;
+        }
+        return false;
     }
 
     @Override

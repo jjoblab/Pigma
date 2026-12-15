@@ -115,16 +115,20 @@ public final class CompletionCard {
      * @param insertText le texte à poser, vide : le nom se pose
      * @param insertStart le début de la plage remplacée, -1 : le mot tapé
      * @param insertEnd   la fin de la plage remplacée, -1 : le curseur
+     * @param commitCharacters les caractères dont la frappe POSE le
+     *                        candidat retenu (collés, vide pour aucun)
      */
     public record Entry(String name, String origin, String detail, int kind,
             boolean deprecated, String documentation, boolean markdownDoc,
-            String insertText, int insertStart, int insertEnd) {
+            String insertText, int insertStart, int insertEnd,
+            String commitCharacters) {
 
         /** Le candidat normalisé : les textes jamais nuls, la plage saine. */
         public Entry {
             origin = origin == null ? "" : origin;
             documentation = documentation == null ? "" : documentation;
             insertText = insertText == null ? "" : insertText;
+            commitCharacters = commitCharacters == null ? "" : commitCharacters;
             if (insertStart < 0 || insertEnd < insertStart) {
                 insertStart = -1;
                 insertEnd = -1;
@@ -132,8 +136,9 @@ public final class CompletionCard {
         }
 
         /**
-         * Le candidat d'avant (sans origine) : la rangée d'une ligne
-         * de l'ancienne facture — l'origine s'y vit vide.
+         * Le candidat d'avant (sans origine ni caractère de
+         * validation) : la rangée d'une ligne de l'ancienne
+         * facture — l'origine s'y vit vide.
          *
          * @param name   le nom insérable, jamais vide
          * @param detail le détail de droite, vide pour aucun
@@ -149,7 +154,29 @@ public final class CompletionCard {
                 String documentation, boolean markdownDoc, String insertText,
                 int insertStart, int insertEnd) {
             this(name, "", detail, kind, deprecated, documentation,
-                    markdownDoc, insertText, insertStart, insertEnd);
+                    markdownDoc, insertText, insertStart, insertEnd, "");
+        }
+
+        /**
+         * Le candidat d'avant (sans caractère de validation) : la
+         * rangée d'origine de la facture complète.
+         *
+         * @param name       le nom insérable, jamais vide
+         * @param origin     le FQN sous le nom, vide pour aucun
+         * @param detail     le type / la signature, vide pour aucun
+         * @param kind       la nature, une des constantes KIND_ de la carte
+         * @param deprecated le candidat est-il obsolète (le barré) ?
+         * @param documentation la documentation du candidat, vide pour aucune
+         * @param markdownDoc  la documentation est-elle balisée ?
+         * @param insertText le texte à poser, vide : le nom se pose
+         * @param insertStart le début de la plage remplacée, -1 : le mot tapé
+         * @param insertEnd   la fin de la plage remplacée, -1 : le curseur
+         */
+        public Entry(String name, String origin, String detail, int kind,
+                boolean deprecated, String documentation, boolean markdownDoc,
+                String insertText, int insertStart, int insertEnd) {
+            this(name, origin, detail, kind, deprecated, documentation,
+                    markdownDoc, insertText, insertStart, insertEnd, "");
         }
 
         /**
@@ -161,7 +188,7 @@ public final class CompletionCard {
          * @param kind   la nature, une des constantes KIND_ de la carte
          */
         public Entry(String name, String detail, int kind) {
-            this(name, "", detail, kind, false, "", false, "", -1, -1);
+            this(name, "", detail, kind, false, "", false, "", -1, -1, "");
         }
     }
 
@@ -173,9 +200,6 @@ public final class CompletionCard {
 
     /** La marge entre la carte et le panneau de documentation (dp). */
     private static final int DOC_GAP_DP = 6;
-
-    /** Le plafond de rangées du panneau de documentation. */
-    private static final int DOC_MAX_ROWS = 16;
 
     /** Le pinceau du barré des candidats obsolètes. */
     private final Paint strikePaint = new Paint();
@@ -504,6 +528,24 @@ public final class CompletionCard {
     /** Le relâchement rangera le panneau plein cadre (le « ‹ Retour » armé). */
     private boolean armedDismissDoc;
 
+    /** Le défilement du panneau de documentation (px — le doigt y traîne, la documentation y vit ENTIÈRE). */
+    private float docScrollY;
+
+    /** La hauteur du CONTENU du panneau de documentation (px, dernier dessin). */
+    private float docContentH;
+
+    /** La hauteur de la FENÊTRE du panneau de documentation (px, dernier dessin). */
+    private float docWindowH;
+
+    /** Le bord gauche du panneau de documentation à côté (px, dernier dessin — le doigt s'y vise). */
+    private float docPaneX;
+
+    /** La largeur du panneau de documentation à côté (px, dernier dessin). */
+    private float docPaneW;
+
+    /** Le nom du candidat dont la documentation est défilée (le changement y remet le rouleau à zéro). */
+    private String docScrolledFor;
+
     /** La première rangée de la fenêtre courante. */
     public int topRow() {
         return topRow;
@@ -590,6 +632,28 @@ public final class CompletionCard {
         return true;
     }
 
+    /**
+     * LE CARACTÈRE DE VALIDATION (les commitCharacters du protocole)
+     * : sa frappe POSE le candidat RETENU (le clavier y parlait déjà
+     * par l'Entrée — le caractère se tapera APRÈS lui, par sa voie
+     * ordinaire) ; le candidat sans le caractère ne se pose pas (la
+     * frappe ordinaire demeure).
+     *
+     * @param ch le caractère tapé
+     * @return vrai quand le candidat retenu s'est posé
+     */
+    public boolean onCommitChar(char ch) {
+        if (!isShown() || highlighted < 0 || highlighted >= entries.size()) {
+            return false;
+        }
+        Entry entry = entries.get(highlighted);
+        if (entry.commitCharacters().indexOf(ch) < 0) {
+            return false;
+        }
+        insert(entry);
+        return true;
+    }
+
     /** Le reste du défilement à la rangée près (les traînées partielles s'y accumulent). */
     private float dragRemainder;
 
@@ -631,8 +695,15 @@ public final class CompletionCard {
      * @return vrai quand la fenêtre a bougé (le résidu se peint)
      */
     public boolean dragRows(float dy) {
-        if (!isShown() || docFlippedNow) {
+        if (!isShown()) {
             return false;
+        }
+        // LA DOCUMENTATION SE DÉFILE AU DOIGT (à côté comme en plein
+        // cadre) : la documentation du candidat y vit ENTIÈRE — le
+        // doigt tombé dans le panneau y traîne, le plein cadre y
+        // défile pareillement
+        if (docFlippedNow || docDownInPane) {
+            return docScrolled(dy);
         }
         dragRemainder += dy;
         float rowH = rowHeight();
@@ -662,6 +733,27 @@ public final class CompletionCard {
     /** Le rang armé au DOWN (−1 : rien) — l'UP joue, la traîne défile. */
     private int armedRow = -1;
 
+    /** Le doigt est-il tombé dans le PANNEAU de documentation à côté (sa traîne y défile) ? */
+    private boolean docDownInPane;
+
+    /**
+     * Le panneau de documentation DÉFILE au doigt : sa surface se
+     * prend comme une carte (la documentation vit ENTIÈRE — la
+     * fenêtre y glisse, px par px, bornée à ses murs).
+     *
+     * @param dy le delta du doigt (px, positif vers le bas)
+     * @return vrai quand la fenêtre a bougé
+     */
+    private boolean docScrolled(float dy) {
+        float room = docContentH - docWindowH;
+        if (room <= 0.0f) {
+            return false;
+        }
+        float before = docScrollY;
+        docScrollY = Math.max(0.0f, Math.min(room, docScrollY - dy));
+        return docScrollY != before;
+    }
+
     /**
      * Le doigt tombé sur la carte lui appartient : la rangée s'ARME
      * au DOWN (l'UP la joue — le terrain du terrain : « la
@@ -676,10 +768,27 @@ public final class CompletionCard {
      * @return vrai quand la carte a pris le geste
      */
     public boolean onTouchArea(float x, float y) {
-        if (!isShown() || x < poseX || x >= poseX + cardW
-                || y < poseY || y >= poseY + cardH) {
+        if (!isShown() || y < poseY || y >= poseY + cardH) {
             return false;
         }
+        // LE PANNEAU DE DOCUMENTATION À CÔTÉ : sa surface se prend
+        // comme la carte — le doigt tombé dedans y traînera le
+        // défilement de la documentation (la documentation vit
+        // ENTIÈRE, la fenêtre y glisse)
+        if (x >= poseX + cardW) {
+            if (x < docPaneX || x >= docPaneX + docPaneW) {
+                return false;
+            }
+            armedRow = -1;
+            armedInfoRow = -1;
+            armedDismissDoc = false;
+            docDownInPane = true;
+            return true;
+        }
+        if (x < poseX) {
+            return false;
+        }
+        docDownInPane = false;
         // LA DOCUMENTATION PLEIN CADRE (petit écran) : tout tap y
         // RANGÉ le panneau — le retour prime, la liste renaît
         if (docFlippedNow) {
@@ -983,7 +1092,9 @@ public final class CompletionCard {
         canvas.drawLines(new float[] {
                 poseX + dp(8), poseY + pad + backH,
                 poseX + cardW - dp(8), poseY + pad + backH }, footerRulePaint);
-        // LE CORPS (la documentation balisée ou nue du candidat)
+        // LE CORPS (la documentation balisée ou nue du candidat) —
+        // la documentation vit ENTIÈRE : la fenêtre y DÉFILE au
+        // doigt (le rouleau se remet à zéro au candidat neuf)
         boolean rich = entry.markdownDoc()
                 || MarkdownDoc.isRich(entry.documentation());
         List<MarkdownDoc.Block> blocks = rich
@@ -993,16 +1104,16 @@ public final class CompletionCard {
         float contentW = cardW - 2 * dp(8);
         float contentTop = poseY + pad + backH + dp(4);
         float avail = poseY + cardH - dp(FOOTER_DP) - dp(4) - contentTop;
-        List<MarkdownPane.Row> laid = docPane.layout(blocks, contentW, 1);
-        for (int rows = DOC_MAX_ROWS; rows > 0; rows--) {
-            laid = docPane.layout(blocks, contentW, rows);
-            if (docPane.height(laid) <= avail) {
-                break;
-            }
-        }
+        List<MarkdownPane.Row> laid = docPane.layout(blocks, contentW, 0);
+        docResetScrollIfNew(entry.name());
+        docContentH = docPane.height(laid);
+        docWindowH = avail;
+        float room = Math.max(0.0f, docContentH - docWindowH);
+        docScrollY = Math.max(0.0f, Math.min(docScrollY, room));
         canvas.save();
         canvas.clipRect(contentX, contentTop, contentX + contentW,
                 poseY + cardH - dp(FOOTER_DP));
+        canvas.translate(0.0f, -docScrollY);
         docPane.draw(canvas, laid, contentX, contentTop, contentW);
         canvas.restore();
     }
@@ -1035,19 +1146,35 @@ public final class CompletionCard {
         // (wantsFlippedDoc l'a déjà décidé — le panneau à côté ne
         // s'y peint pas)
         if (roomRight < dp(DOC_MIN_DP)) {
+            docPaneX = 0.0f;
+            docPaneW = 0.0f;
             return;
         }
         float paneW = Math.min(roomRight, dp(DOC_MAX_DP));
         float paneX = poseX + cardW + gap;
         float paneY = poseY;
         float paneH = cardH;
+        // LA DOCUMENTATION VIT ENTIÈRE : le panneau ne RACCOURCIT
+        // plus la documentation à ses seize rangées — la fenêtre y
+        // DÉFILE au doigt (le rouleau se remet à zéro au candidat neuf)
+        docResetScrollIfNew(entry.name());
         List<MarkdownPane.Row> rows = docPane.layout(blocks,
-                paneW - 2 * dp(8), DOC_MAX_ROWS);
+                paneW - 2 * dp(8), 0);
         float contentH = docPane.height(rows);
         paneH = Math.min(paneH, contentH + 2 * dp(8));
         if (paneH < dp(40)) {
+            docPaneX = 0.0f;
+            docPaneW = 0.0f;
             return;
         }
+        // LA SURFACE DU PANNEAU SE PREND AU DOIGT (son défilement
+        // s'y joue — le doigt tombé dedans y traîne)
+        docPaneX = paneX;
+        docPaneW = paneW;
+        docContentH = contentH;
+        docWindowH = paneH - 2 * dp(8);
+        float room = Math.max(0.0f, docContentH - docWindowH);
+        docScrollY = Math.max(0.0f, Math.min(docScrollY, room));
         canvas.drawRoundRect(paneX, paneY, paneX + paneW, paneY + paneH,
                 dp(style.cornerRadiusDp()), dp(style.cornerRadiusDp()), cardPaint);
         canvas.drawRoundRect(paneX, paneY, paneX + paneW, paneY + paneH,
@@ -1055,9 +1182,22 @@ public final class CompletionCard {
         int save = canvas.save();
         canvas.clipRect(paneX + dp(2), paneY + dp(2),
                 paneX + paneW - dp(2), paneY + paneH - dp(2));
+        canvas.translate(0.0f, -docScrollY);
         docPane.draw(canvas, rows, paneX + dp(8), paneY + dp(8),
                 paneW - 2 * dp(8));
         canvas.restoreToCount(save);
+    }
+
+    /**
+     * Le rouleau de la documentation se remet à zéro au candidat
+     * NEUF (le candidat neuf parle d'ailleurs — sa documentation
+     * repart de sa tête).
+     */
+    private void docResetScrollIfNew(String name) {
+        if (!java.util.Objects.equals(docScrolledFor, name)) {
+            docScrolledFor = name;
+            docScrollY = 0.0f;
+        }
     }
 
     /** Les paragraphes d'un texte NU (le panneau y fait la même facture). */

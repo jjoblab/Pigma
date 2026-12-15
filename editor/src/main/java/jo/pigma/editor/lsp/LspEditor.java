@@ -415,7 +415,8 @@ public final class LspEditor {
         return new CompletionCard.Entry(candidate.label(), origin, type,
                 kindOf(candidate.kind()), candidate.deprecated(),
                 candidate.documentation(), candidate.markdownDoc(),
-                insert, insertStart, insertEnd);
+                insert, insertStart, insertEnd,
+                candidate.commitCharacters());
     }
 
     /**

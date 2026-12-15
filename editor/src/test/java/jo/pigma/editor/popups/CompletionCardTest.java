@@ -190,4 +190,29 @@ public class CompletionCardTest {
         assertFalse("la documentation vit à côté (grand écran)",
                 card.docFlipped());
     }
+
+    /**
+     * LE CARACTÈRE DE VALIDATION (les commitCharacters du protocole)
+     * : sa frappe POSE le candidat RETENU ; le candidat sans le
+     * caractère ne se pose pas (la frappe ordinaire demeure) ; la
+     * carte rangée n'en pose jamais.
+     */
+    @Test
+    public void theCommitCharacterPosesTheRetainedCandidate() {
+        card.set(List.of(new CompletionCard.Entry("premiere", "",
+                "la fonction", CompletionCard.KIND_FUNCTION, false, "", false,
+                "", -1, -1, "(.")), "pre");
+        assertTrue("le caractère de validation pose le candidat",
+                card.onCommitChar('('));
+        // le caractère ABSENT ne pose rien (la frappe ordinaire demeure)
+        card.set(List.of(new CompletionCard.Entry("premiere", "",
+                "la fonction", CompletionCard.KIND_FUNCTION, false, "", false,
+                "", -1, -1, "(.")), "pre");
+        assertFalse("le caractère absent ne pose rien",
+                card.onCommitChar('x'));
+        // la carte RANGÉE n'en pose jamais
+        card.set(java.util.List.of(), "");
+        assertFalse("la carte rangée n'en pose jamais",
+                card.onCommitChar('('));
+    }
 }

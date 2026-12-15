@@ -75,6 +75,11 @@ public final class SmartTyper {
             pressEnter();
             return;
         }
+        // LE CARACTÈRE DE VALIDATION DE LA COMPLÉTION (les
+        // commitCharacters du protocole) : le candidat RETENU se pose
+        // D'ABORD — le caractère se tape après lui, par sa voie
+        // ORDINAIRE (la paire intelligente y vit aussi)
+        editor.completionCommitTaken(ch);
         int start = editStart();
         int end = editEnd();
         if (editor.composingStart() < 0 && !editor.hasSelection()

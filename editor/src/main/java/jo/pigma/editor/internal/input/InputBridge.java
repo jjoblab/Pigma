@@ -253,6 +253,19 @@ public final class InputBridge implements EditorContract {
     }
 
     /**
+     * LE CARACTÈRE DE VALIDATION DE LA COMPLÉTION (les
+     * commitCharacters du protocole) : le candidat RETENU se pose
+     * — le caractère se tapera après lui, par sa voie ordinaire.
+     *
+     * @param ch le caractère tapé
+     * @return vrai quand le candidat retenu s'est posé
+     */
+    @Override
+    public boolean completionCommitTaken(char ch) {
+        return host.completionCard().onCommitChar(ch);
+    }
+
+    /**
      * LA CARTE OUVERTE PREND LE RETOUR ARRIÈRE : le champ s'y efface
      * (les chiffres de l'aller-à, la requête de la recherche) — le
      * tampon n'y perd rien tant que la carte vit. La touche y passe

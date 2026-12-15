@@ -75,6 +75,13 @@ public final class LspCompletionItem {
      */
     private final String packageHint;
 
+    /**
+     * LES CARACTÈRES DE VALIDATION (les commitCharacters du
+     * protocole — leur frappe POSE le candidat retenu, le caractère
+     * se tape après lui).
+     */
+    private final String commitCharacters;
+
     /** Le billet du protocole — la résolution le renverra (jamais rendu). */
     private final CompletionItem raw;
 
@@ -82,7 +89,7 @@ public final class LspCompletionItem {
             String documentation, boolean markdownDoc, String insertText,
             LspTextEdit textEdit, List<LspTextEdit> additionalTextEdits,
             String sortText, String filterText, boolean deprecated,
-            String labelShape, String packageHint,
+            String labelShape, String packageHint, String commitCharacters,
             CompletionItem raw) {
         this.label = label;
         this.kind = kind;
@@ -97,6 +104,7 @@ public final class LspCompletionItem {
         this.deprecated = deprecated;
         this.labelShape = labelShape;
         this.packageHint = packageHint;
+        this.commitCharacters = commitCharacters == null ? "" : commitCharacters;
         this.raw = raw;
     }
 
@@ -136,6 +144,7 @@ public final class LspCompletionItem {
                 Boolean.TRUE.equals(item.getDeprecated()),
                 details == null ? "" : text(details.getDetail()),
                 details == null ? "" : text(details.getDescription()),
+                commitsOf(item.getCommitCharacters()),
                 item);
     }
 
@@ -179,6 +188,7 @@ public final class LspCompletionItem {
                 deprecated,
                 labelShape,
                 packageHint,
+                commitCharacters,
                 raw);
     }
 
@@ -258,6 +268,15 @@ public final class LspCompletionItem {
         return packageHint;
     }
 
+    /**
+     * LES CARACTÈRES DE VALIDATION du candidat (les commitCharacters
+     * du protocole, collés — vide quand le serveur n'en porte pas :
+     * la frappe ordinaire demeure).
+     */
+    public String commitCharacters() {
+        return commitCharacters;
+    }
+
     /** Le billet du protocole (la résolution le renvoie — package seul). */
     CompletionItem raw() {
         return raw;
@@ -266,6 +285,23 @@ public final class LspCompletionItem {
     /** Le texte d'un champ nu (null devient vide). */
     private static String text(String value) {
         return value == null ? "" : value;
+    }
+
+    /**
+     * Les caractères de validation collés (null ou vide du protocole
+     * : aucun caractère ne valide).
+     */
+    private static String commitsOf(List<String> characters) {
+        if (characters == null || characters.isEmpty()) {
+            return "";
+        }
+        StringBuilder joined = new StringBuilder();
+        for (String character : characters) {
+            if (character != null && !character.isEmpty()) {
+                joined.append(character.charAt(0));
+            }
+        }
+        return joined.toString();
     }
 
     /** Le texte d'une documentation du protocole (nue ou balisée). */
