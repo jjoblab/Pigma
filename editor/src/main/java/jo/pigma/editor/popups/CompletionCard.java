@@ -386,10 +386,27 @@ public final class CompletionCard {
         if (changed && highlighted >= 0 && highlighted < entries.size()) {
             kept = entries.get(highlighted).name();
         }
+        // LA MAIN ARMÉE SURVIT PAR SON NOM : le doigt tombé sur une
+        // rangée (DOWN) peut voir la liste se REMPLACER avant son
+        // relâchement (UP) — la réponse du serveur y arrive, la carte
+        // se re-filtre (le terrain : « IndexOutOfBoundsException » du
+        // relâchement — la rangée armée 0, la liste devenue VIDE, la
+        // main ne pose plus ce qui n'existe plus). La rangée armée se
+        // RETROUVE par son nom dans la liste neuuve — le candidat
+        // visé vit encore ; disparu, la main se RANGE (l'UP ne joue
+        // rien). Le miroir exact du candidat courant retenu (le kept
+        // ci-dessus) — la main et le regard y suivent la même liste.
+        String armedName = changed && armedRow >= 0 && armedRow < entries.size()
+                ? entries.get(armedRow).name() : null;
+        String armedInfoName = changed && armedInfoRow >= 0
+                && armedInfoRow < entries.size()
+                ? entries.get(armedInfoRow).name() : null;
         boolean wasEmpty = entries.isEmpty();
         entries = fresh;
         prefix = typedPrefix == null ? "" : typedPrefix;
         if (changed) {
+            armedRow = indexOfName(armedName);
+            armedInfoRow = indexOfName(armedInfoName);
             // le mot neuf range l'écart de documentation d'avant (le
             // « ‹ Retour » du plein cadre ne survit pas à la liste
             // qui re-naît)
@@ -429,6 +446,25 @@ public final class CompletionCard {
             }
             keepCurrentVisible();
         }
+    }
+
+    /**
+     * Le rang du premier porteur du nom (−1 : absent) — la main armée
+     * et le candidat courant s'y retrouvent quand la liste re-naît.
+     *
+     * @param name le nom cherché, null pour « rien à retrouver »
+     * @return le rang du porteur, −1 sinon
+     */
+    private int indexOfName(String name) {
+        if (name == null) {
+            return -1;
+        }
+        for (int at = 0; at < entries.size(); at++) {
+            if (entries.get(at).name().equals(name)) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -866,7 +902,13 @@ public final class CompletionCard {
             keepCurrentVisible();
             return true;
         }
-        if (armedRow < 0) {
+        // LA MAIN NE POSE PAS CE QUI N'EXISTE PLUS : la rangée armée
+        // vivait dans une liste remplacée depuis (la garde de la
+        // re-naissance par le nom tient l'ordinaire — le terrain du
+        // crash : « Index 0 out of bounds for length 0 », la liste
+        // VIDE au relâchement ; la borne tient le reste)
+        if (armedRow < 0 || armedRow >= entries.size()) {
+            armedRow = -1;
             return false;
         }
         Entry chosen = entries.get(armedRow);

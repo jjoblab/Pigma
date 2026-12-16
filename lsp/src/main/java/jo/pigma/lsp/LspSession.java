@@ -101,6 +101,14 @@ import org.eclipse.lsp4j.services.LanguageServer;
 public final class LspSession {
 
     /**
+     * La taille des tubes de la liaison partagée ({@link #beside}) : le
+     * défaut du protocole partagé ne porte que 1024 octets — un didChange
+     * plein texte y remplit le tampon d'un souffle. Le large tampon y
+     * respire ; le fil écrivain (voir son champ) tient le reste.
+     */
+    private static final int PIPE_SIZE = 1 << 18;
+
+    /**
      * L'écouteur des notifications du serveur : les diagnostics
      * publiés et les messages de journal. Les méthodes courent sur le
      * fil de lecture de lsp4j — l'hôte marshalle vers son fil
@@ -201,11 +209,30 @@ public final class LspSession {
         }
     }
 
-    /** Le lanceur du client : le proxy du serveur y vit, la lecture y tourne. */
-    private final Launcher<LanguageServer> launcher;
-
     /** Ce que l'arrêt doit fermer (le processus, les tubes — pas les flux d'autrui). */
     private final List<AutoCloseable> toClose;
+
+    /**
+     * LE FIL ÉCRIVAIN — TOUTES les écritures au serveur y passent (un
+     * seul fil, FIFO : l'ORDRE DU PROTOCOLE y tient — la notification
+     * d'avant la requête y arrive devant). Le défaut du terrain : le
+     * fil d'appel écrivait LUI-MÊME au tube (le didChange du texte
+     * ENTIER — la synchronisation pleine du serveur — depuis le fil
+     * d'interface) ; le tube de la liaison partagée ne porte que 1024
+     * octets de tampon, le serveur in-process y lit ses messages sur
+     * UN fil — pendant son analyse (la complétion du classpath), il
+     * ne lit PAS, le tampon se remplit, l'écriture y GÈLE le fil
+     * d'interface : l'ANR de la frappe. Le fil écrivain prend le gel
+     * à sa place (les messages y attendent en file — l'écran ne les
+     * voit jamais), le fil d'appel ne fait qu'y REMETTRE.
+     */
+    private final java.util.concurrent.ExecutorService writer;
+
+    /**
+     * Le proxy distant ENVELOPPÉ DU FIL ÉCRIVAIN — le standard et les
+     * requêtes expérimentales (le même billet, les deux contrats).
+     */
+    private final LanguageServer remote;
 
     /**
      * La racine de l'espace de travail de la négociation (les
@@ -269,12 +296,155 @@ public final class LspSession {
             java.util.Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics,
             Listener listener) {
         this.rawDiagnostics = rawDiagnostics;
-        this.launcher = launcher;
         this.toClose = toClose;
         this.listener = listener;
         this.running = true;
-        this.experimental = launcher.getRemoteProxy()
-                instanceof ExperimentalService service ? service : null;
+        this.writer = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "lsp-ecrivain");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.remote = onWriter(launcher.getRemoteProxy());
+        this.experimental = remote instanceof ExperimentalService service
+                ? service : null;
+    }
+
+    /**
+     * Le service ENVELOPPÉ DU FIL ÉCRIVAIN : chaque appel y part au fil
+     * — la REQUÊTE (le futur du protocole) y est envoyée puis rendue,
+     * la NOTIFICATION (le void) y part seule, le sous-service (le
+     * service du document, celui de l'espace) s'y enveloppe aussi (son
+     * appel ne doit pas contourner le fil). L'ORDRE FIFO y tient (un
+     * seul fil, la file est l'ordre d'appel) — le protocole l'exige :
+     * le didChange doit devancer la complétion qui l'interroge.
+     *
+     * @param service le service nu du lanceur, jamais null
+     * @return le même service, ses écritures au fil
+     */
+    private <T> T onWriter(T service) {
+        List<Class<?>> faces = new ArrayList<>();
+        for (Class<?> type = service.getClass(); type != null;
+                type = type.getSuperclass()) {
+            for (Class<?> face : type.getInterfaces()) {
+                if (!faces.contains(face)) {
+                    faces.add(face);
+                }
+            }
+        }
+        Object wrapped = java.lang.reflect.Proxy.newProxyInstance(
+                service.getClass().getClassLoader(),
+                faces.toArray(new Class<?>[0]),
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        if ("equals".equals(method.getName()) && args != null) {
+                            return proxy == args[0];
+                        }
+                        if ("hashCode".equals(method.getName())) {
+                            return System.identityHashCode(proxy);
+                        }
+                        if ("toString".equals(method.getName())) {
+                            return "au-fil-ecrivain(" + service + ")";
+                        }
+                        return null;
+                    }
+                    Class<?> answer = method.getReturnType();
+                    if (CompletableFuture.class.isAssignableFrom(answer)) {
+                        return writerCall(() -> {
+                            try {
+                                @SuppressWarnings("unchecked")
+                                CompletableFuture<?> ticket =
+                                        (CompletableFuture<?>) method.invoke(service, args);
+                                return ticket;
+                            } catch (java.lang.reflect.InvocationTargetException target) {
+                                throw new java.util.concurrent.CompletionException(
+                                        target.getCause() == null ? target : target.getCause());
+                            } catch (IllegalAccessException impossible) {
+                                // une méthode PUBLIQUE d'interface : la
+                                // réflexion n'y refuse jamais — le mort
+                                // théorique se dit quand même
+                                throw new IllegalStateException(impossible);
+                            }
+                        });
+                    }
+                    if (answer == org.eclipse.lsp4j.services.TextDocumentService.class
+                            || answer == org.eclipse.lsp4j.services.WorkspaceService.class) {
+                        return onWriter(method.invoke(service, args));
+                    }
+                    // LA NOTIFICATION (le void) : l'ordre FIFO y suffit,
+                    // l'appelant n'attend jamais
+                    try {
+                        writer.execute(() -> {
+                            try {
+                                method.invoke(service, args);
+                            } catch (Exception sendFailed) {
+                                // le canal peut être mort : la
+                                // notification ne remonte jamais
+                            }
+                        });
+                    } catch (Exception queueClosed) {
+                        // la liaison s'est arrêtée : l'écouteur le dira
+                    }
+                    return null;
+                });
+        @SuppressWarnings("unchecked")
+        T cast = (T) wrapped;
+        return cast;
+    }
+
+    /**
+     * LA REQUÊTE AU FIL : l'envoi part au fil écrivain (FIFO — il y
+     * suit les notifications d'avant), la réponse du billet rend au
+     * futur rendu. L'ANNULATION du futur rendu COUPE la requête : le
+     * billet du fil ({@code $/cancelRequest} — lsp4j l'envoie à
+     * l'annulation du futur DE LA REQUÊTE, jamais d'un dérivé) s'y
+     * annule avec — l'anti-rebond du popup en vit.
+     *
+     * @param call l'envoi de la requête (au fil)
+     * @return le futur de la réponse, coupable à l'annulation
+     */
+    private CompletableFuture<Object> writerCall(
+            java.util.function.Supplier<CompletableFuture<?>> call) {
+        CompletableFuture<Object> answer = new CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<?>> ticket =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        CompletableFuture<CompletableFuture<?>> sending;
+        try {
+            sending = CompletableFuture.supplyAsync(call::get, writer);
+        } catch (Exception queueClosed) {
+            // la liaison s'est arrêtée : la requête ne partira pas
+            return CompletableFuture.failedFuture(queueClosed);
+        }
+        sending.whenComplete((wire, failure) -> {
+            if (failure != null) {
+                answer.completeExceptionally(failure.getCause() == null
+                        ? failure : failure.getCause());
+                return;
+            }
+            ticket.set(wire);
+            if (answer.isCancelled()) {
+                // coupée pendant l'envoi : le billet part quand même
+                // (le fil l'a pris) — la coupe lui dit son annulation
+                wire.cancel(true);
+                return;
+            }
+            wire.whenComplete((value, wireFailure) -> {
+                if (wireFailure != null) {
+                    answer.completeExceptionally(wireFailure);
+                } else {
+                    answer.complete(value);
+                }
+            });
+        });
+        answer.whenComplete((value, failure) -> {
+            if (failure instanceof java.util.concurrent.CancellationException) {
+                sending.cancel(true);
+                CompletableFuture<?> wire = ticket.get();
+                if (wire != null) {
+                    wire.cancel(true);
+                }
+            }
+        });
+        return answer;
     }
 
     /**
@@ -327,9 +497,16 @@ public final class LspSession {
     public static LspSession beside(LanguageServer server, Listener listener)
             throws IOException {
         Objects.requireNonNull(server);
-        PipedInputStream clientIn = new PipedInputStream();
+        // LES TUBES LARGE : le défaut du protocole partagé ne portait
+        // que 1024 octets de tampon — le didChange du texte ENTIER y
+        // remplissait le tampon dès la première synchronisation, le
+        // fil écrivain y gelait le temps que le serveur lise (et le fil
+        // d'interface gelait avec lui avant le fil écrivain). Le
+        // large tampon y respire (256 Ko) ; le fil écrivain tient le
+        // reste — jamais le gel ne remonte au fil d'interface.
+        PipedInputStream clientIn = new PipedInputStream(PIPE_SIZE);
         PipedOutputStream serverOut = new PipedOutputStream(clientIn);
-        PipedInputStream serverIn = new PipedInputStream();
+        PipedInputStream serverIn = new PipedInputStream(PIPE_SIZE);
         PipedOutputStream clientOut = new PipedOutputStream(serverIn);
         ClientEndpoint endpoint = new ClientEndpoint(listener);
         Launcher<LanguageServer> clientSide = clientLauncher(
@@ -606,11 +783,11 @@ public final class LspSession {
         folder.setUri(rootUri);
         folder.setName("pigma");
         params.setWorkspaceFolders(java.util.List.of(folder));
-        return launcher.getRemoteProxy().initialize(params).thenApply(result -> {
+        return remote.initialize(params).thenApply(result -> {
             incrementalSync = declaresIncrementalSync(result);
             capabilities = LspCapabilities.fromResult(result);
             captureSemanticLegend(result);
-            launcher.getRemoteProxy().initialized(new InitializedParams());
+            remote.initialized(new InitializedParams());
             return result;
         });
     }
@@ -791,7 +968,7 @@ public final class LspSession {
     public void didOpen(String uri, String text, String languageId) {
         documentShadows.put(uri, text);
         documentVersions.put(uri, new AtomicInteger());
-        launcher.getRemoteProxy().getTextDocumentService().didOpen(
+        remote.getTextDocumentService().didOpen(
                 new DidOpenTextDocumentParams(
                         new TextDocumentItem(uri, languageId, 1, text)));
     }
@@ -812,7 +989,7 @@ public final class LspSession {
                         new TextDocumentIdentifier(uri));
         params.setText(text);
         try {
-            launcher.getRemoteProxy().getTextDocumentService().didSave(params);
+            remote.getTextDocumentService().didSave(params);
         } catch (Exception sendFailed) {
             // le canal peut être mort : la sauvegarde locale n'en
             // dépend pas
@@ -832,7 +1009,7 @@ public final class LspSession {
         documentShadows.remove(uri);
         documentVersions.remove(uri);
         try {
-            launcher.getRemoteProxy().getTextDocumentService().didClose(
+            remote.getTextDocumentService().didClose(
                     new DidCloseTextDocumentParams(
                             new TextDocumentIdentifier(uri)));
         } catch (Exception sendFailed) {
@@ -884,7 +1061,7 @@ public final class LspSession {
         params.setTextDocument(new VersionedTextDocumentIdentifier(uri,
                 version));
         params.setContentChanges(List.of(change));
-        launcher.getRemoteProxy().getTextDocumentService().didChange(params);
+        remote.getTextDocumentService().didChange(params);
     }
 
     /**
@@ -966,7 +1143,7 @@ public final class LspSession {
     public CompletableFuture<LspHover> hover(String uri, LspPosition position) {
         HoverParams params = new HoverParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .hover(params).thenApply(LspHover::fromLsp);
     }
 
@@ -986,7 +1163,7 @@ public final class LspSession {
             String uri, LspPosition position) {
         CompletionParams params = new CompletionParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .completion(params).thenApply(LspSession::completionItems);
     }
 
@@ -1062,8 +1239,8 @@ public final class LspSession {
         CompletionParams params = new CompletionParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
         java.util.concurrent.CompletableFuture<
-                Either<List<CompletionItem>, CompletionList>> raw = launcher
-                .getRemoteProxy().getTextDocumentService().completion(params);
+                Either<List<CompletionItem>, CompletionList>> raw = remote
+                .getTextDocumentService().completion(params);
         // la COUPE se dit AVANT les candidats (l'écouteur du drapeau y
         // court le premier — le client tient l'honnêteté de sa liste
         // avant de la remplir)
@@ -1103,7 +1280,7 @@ public final class LspSession {
             LspPosition position) {
         SignatureHelpParams params = new SignatureHelpParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .signatureHelp(params).thenApply(LspSignatureHelp::fromLsp);
     }
 
@@ -1121,7 +1298,7 @@ public final class LspSession {
             LspPosition position) {
         DefinitionParams params = new DefinitionParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .definition(params).thenApply(LspLocation::fromAnswer);
     }
 
@@ -1137,7 +1314,7 @@ public final class LspSession {
             LspPosition position) {
         DeclarationParams params = new DeclarationParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .declaration(params).thenApply(LspLocation::fromAnswer);
     }
 
@@ -1154,7 +1331,7 @@ public final class LspSession {
             LspPosition position) {
         ImplementationParams params = new ImplementationParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .implementation(params).thenApply(LspLocation::fromAnswer);
     }
 
@@ -1170,7 +1347,7 @@ public final class LspSession {
             LspPosition position) {
         TypeDefinitionParams params = new TypeDefinitionParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .typeDefinition(params).thenApply(LspLocation::fromAnswer);
     }
 
@@ -1229,7 +1406,7 @@ public final class LspSession {
         ReferenceParams params = new ReferenceParams(
                 new TextDocumentIdentifier(uri), position.toLsp(),
                 new ReferenceContext(includeDeclaration));
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .references(params).thenApply(LspLocation::fromLsp);
     }
 
@@ -1256,7 +1433,7 @@ public final class LspSession {
         CodeActionParams params = new CodeActionParams(
                 new TextDocumentIdentifier(uri), range.toLsp(),
                 new CodeActionContext(diagnosticsOfContext(uri, context)));
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .codeAction(params).thenCompose(answer -> {
                     // LES CORRECTIFS PARESSEUX : un serveur réel rend souvent
                     // l'action SANS ses remplacements (le titre et des
@@ -1275,7 +1452,7 @@ public final class LspSession {
                                 }
                                 resolving++;
                                 final CodeAction lazy = entry.getRight();
-                                pending.add(launcher.getRemoteProxy()
+                                pending.add(remote
                                         .getTextDocumentService()
                                         .resolveCodeAction(lazy)
                                         .handle((resolved, failure) ->
@@ -1318,7 +1495,7 @@ public final class LspSession {
         org.eclipse.lsp4j.ExecuteCommandParams params =
                 new org.eclipse.lsp4j.ExecuteCommandParams(command,
                         arguments == null ? List.of() : arguments);
-        return launcher.getRemoteProxy().getWorkspaceService().executeCommand(params);
+        return remote.getWorkspaceService().executeCommand(params);
     }
 
     /** Le plafond d'actions résolues paresseusement par question. */
@@ -1390,7 +1567,7 @@ public final class LspSession {
             LspPosition position) {
         PrepareRenameParams params = new PrepareRenameParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .prepareRename(params).thenApply(LspSession::prepareRenameRange);
     }
 
@@ -1433,7 +1610,7 @@ public final class LspSession {
             LspPosition position, String newName) {
         RenameParams params = new RenameParams(
                 new TextDocumentIdentifier(uri), position.toLsp(), newName);
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .rename(params).thenApply(edit -> LspCodeAction.editsOf(edit, uri));
     }
 
@@ -1451,7 +1628,7 @@ public final class LspSession {
             String uri, LspPosition position, String newName) {
         RenameParams params = new RenameParams(
                 new TextDocumentIdentifier(uri), position.toLsp(), newName);
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .rename(params).thenApply(LspCodeAction::editsByUri);
     }
 
@@ -1467,7 +1644,7 @@ public final class LspSession {
             LspPosition position) {
         DocumentHighlightParams params = new DocumentHighlightParams(
                 new TextDocumentIdentifier(uri), position.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .documentHighlight(params).thenApply(answer -> {
                     List<LspRange> ranges = new ArrayList<>();
                     if (answer != null) {
@@ -1497,7 +1674,7 @@ public final class LspSession {
         DocumentFormattingParams params = new DocumentFormattingParams(
                 new TextDocumentIdentifier(uri),
                 new FormattingOptions(tabSize, insertSpaces));
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .formatting(params).thenApply(LspSession::textEditsOf);
     }
 
@@ -1514,7 +1691,7 @@ public final class LspSession {
     public CompletableFuture<List<LspDocumentSymbol>> documentSymbol(String uri) {
         DocumentSymbolParams params = new DocumentSymbolParams(
                 new TextDocumentIdentifier(uri));
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .documentSymbol(params).thenApply(LspDocumentSymbol::fromAnswer);
     }
 
@@ -1532,7 +1709,7 @@ public final class LspSession {
     public CompletableFuture<List<LspWorkspaceSymbol>> workspaceSymbol(String query) {
         WorkspaceSymbolParams params = new WorkspaceSymbolParams(
                 query == null ? "" : query);
-        return launcher.getRemoteProxy().getWorkspaceService()
+        return remote.getWorkspaceService()
                 .symbol(params).thenApply(LspWorkspaceSymbol::fromAnswer);
     }
 
@@ -1548,7 +1725,7 @@ public final class LspSession {
     public CompletableFuture<List<LspFoldingRange>> foldingRanges(String uri) {
         FoldingRangeRequestParams params = new FoldingRangeRequestParams(
                 new TextDocumentIdentifier(uri));
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .foldingRange(params).thenApply(LspFoldingRange::fromLsp);
     }
 
@@ -1565,7 +1742,7 @@ public final class LspSession {
     public CompletableFuture<List<LspInlayHint>> inlayHints(String uri, LspRange range) {
         InlayHintParams params = new InlayHintParams(
                 new TextDocumentIdentifier(uri), range.toLsp());
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .inlayHint(params).thenApply(LspInlayHint::fromLsp);
     }
 
@@ -1582,7 +1759,7 @@ public final class LspSession {
     public CompletableFuture<List<LspSemanticToken>> semanticTokens(String uri) {
         SemanticTokensParams params = new SemanticTokensParams(
                 new TextDocumentIdentifier(uri));
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .semanticTokensFull(params).thenApply(answer -> {
                     List<Integer> data = answer == null ? null : answer.getData();
                     return LspSemanticToken.decode(data, semanticTokenTypes,
@@ -1629,7 +1806,7 @@ public final class LspSession {
         if (candidate == null) {
             return CompletableFuture.completedFuture(null);
         }
-        return launcher.getRemoteProxy().getTextDocumentService()
+        return remote.getTextDocumentService()
                 .resolveCompletionItem(candidate.raw())
                 .thenApply(candidate::merged)
                 .exceptionally(failed -> candidate);
@@ -1646,12 +1823,12 @@ public final class LspSession {
     public void shutdown() {
         running = false;
         try {
-            launcher.getRemoteProxy().shutdown().get(1, TimeUnit.SECONDS);
+            remote.shutdown().get(1, TimeUnit.SECONDS);
         } catch (Exception waitFailed) {
             // le serveur peut déjà être mort : la fermeture n'en dépend pas
         }
         try {
-            launcher.getRemoteProxy().exit();
+            remote.exit();
         } catch (Exception sendFailed) {
             // le canal peut être cassé : les closes suivent quand même
         }
@@ -1662,6 +1839,11 @@ public final class LspSession {
                 // chaque canal se ferme pour soi
             }
         }
+        // LE FIL ÉCRIVAIN SE REND le dernier : les messages en file y
+        // finissent leur envoi (la sortie y suit l'arrêt — l'ordre y
+        // tient), puis le fil meurt (daemon — il ne survivra pas à la
+        // liaison)
+        writer.shutdown();
     }
 
     /** La liaison vit-elle encore ? (le diagnostic de la liaison) */

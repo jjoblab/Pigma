@@ -1431,4 +1431,235 @@ public class LspSessionTest {
                 tokens.get(1).modifiers().isEmpty());
         session.shutdown();
     }
+
+    // =====================================================================
+    // LE FIL ÉCRIVAIN — les écritures au serveur ne gèlent plus le fil
+    // d'appel. Le terrain : « il y a parfois des ANR quand je tape » —
+    // le didChange PLEIN TEXTE (la synchronisation déclarée du serveur
+    // in-process) remplissait le tube de la liaison, le serveur y
+    // analysait sans lire, l'écriture gélait le FIL D'INTERFACE.
+    // =====================================================================
+
+    /**
+     * Le serveur qui TRAVAILLE sans lire : son didChange tient le fil
+     * du protocole (l'analyse du serveur in-process), le client y
+     * envoie quand même — l'ordre d'arrivée s'y compte, la complétion
+     * s'y laisse COUPER (le {@code CancelChecker} du protocole).
+     */
+    private static final class BusyServer implements LanguageServer,
+            TextDocumentService {
+
+        /** Vrai : le premier didChange y TIENT jusqu'au compte à rebours. */
+        volatile boolean hold;
+
+        /** Le compte à rebours qui libère le didChange tenu. */
+        final java.util.concurrent.CountDownLatch working =
+                new java.util.concurrent.CountDownLatch(1);
+
+        /** La sieste de chaque didChange (ms) quand il ne tient pas. */
+        volatile long napMs;
+
+        /** Le nombre de didChange arrivés. */
+        final java.util.concurrent.atomic.AtomicInteger changes =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        /** L'ordre d'arrivée des messages (leurs noms, dans l'ordre). */
+        final List<String> arrivals = java.util.Collections
+                .synchronizedList(new java.util.ArrayList<>());
+
+        /**
+         * Vrai : la complétion y reste EN VOL (jamais répondue — la
+         * coupe du framework y vit) ; faux : elle répond une liste
+         * vide d'emblée.
+         */
+        volatile boolean completionWaits;
+
+        /**
+         * La complétion EN VOL côté serveur : le cadre y annule le
+         * futur quand {@code $/cancelRequest} arrive (RemoteEndpoint
+         * cancel le futur reçu) — le test y lit la coupe.
+         */
+        final java.util.concurrent.atomic.AtomicReference<CompletableFuture<
+                Either<List<CompletionItem>, CompletionList>>> flying =
+                new java.util.concurrent.atomic.AtomicReference<>();
+
+        @Override
+        public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
+            ServerCapabilities capabilities = new ServerCapabilities();
+            capabilities.setTextDocumentSync(TextDocumentSyncKind.Full);
+            return CompletableFuture.completedFuture(new InitializeResult(capabilities));
+        }
+
+        @Override
+        public CompletableFuture<Object> shutdown() {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void exit() {
+        }
+
+        @Override
+        public TextDocumentService getTextDocumentService() {
+            return this;
+        }
+
+        @Override
+        public org.eclipse.lsp4j.services.WorkspaceService getWorkspaceService() {
+            return new org.eclipse.lsp4j.services.WorkspaceService() {
+                @Override
+                public void didChangeConfiguration(
+                        org.eclipse.lsp4j.DidChangeConfigurationParams params) {
+                }
+
+                @Override
+                public void didChangeWatchedFiles(
+                        org.eclipse.lsp4j.DidChangeWatchedFilesParams params) {
+                }
+            };
+        }
+
+        @Override
+        public void didOpen(DidOpenTextDocumentParams params) {
+            arrivals.add("didOpen");
+        }
+
+        @Override
+        public void didChange(DidChangeTextDocumentParams params) {
+            arrivals.add("didChange" + changes.incrementAndGet());
+            if (hold) {
+                try {
+                    working.await(20L, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            } else if (napMs > 0L) {
+                try {
+                    Thread.sleep(napMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        @Override
+        public void didSave(DidSaveTextDocumentParams params) {
+        }
+
+        @Override
+        public void didClose(DidCloseTextDocumentParams params) {
+        }
+
+        @Override
+        public CompletableFuture<Either<List<CompletionItem>, CompletionList>> completion(
+                CompletionParams params) {
+            arrivals.add("completion");
+            if (!completionWaits) {
+                return CompletableFuture.completedFuture(Either.forLeft(List.of()));
+            }
+            CompletableFuture<Either<List<CompletionItem>, CompletionList>> answer =
+                    new CompletableFuture<>();
+            flying.set(answer);
+            return answer;
+        }
+    }
+
+    /**
+     * LE FIL D'APPEL NE GÈLE JAMAIS SUR LE TUBE PLEIN : le serveur tient
+     * son didChange (il analyse — il ne lit plus), le client y pousse
+     * DEUX didChange PLEIN TEXTE de 300 Ko (plus que le tube de la
+     * liaison) — le fil écrivain prend le gel à sa place, le fil
+     * d'appel rend LA MAIN. Le défaut du terrain : l'écriture vivait au
+     * fil d'appel (le fil d'interface de l'atelier — l'ANR de la
+     * frappe) ; le test y serait resté COLLÉ au second didChange.
+     */
+    @Test(timeout = 30_000L)
+    public void theCallingThreadNeverBlocksOnTheFullPipe() throws Exception {
+        BusyServer server = new BusyServer();
+        server.hold = true;
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        // 300 Ko : plus que le tube de la liaison — l'écriture y gèle
+        // tant que le serveur ne lit pas
+        String big = "x".repeat(300 * 1024);
+        session.didOpen("file:///demo.java", big, "java");
+        long start = System.nanoTime();
+        session.didChange("file:///demo.java", big + "y");
+        session.didChange("file:///demo.java", big + "z");
+        long heldMs = (System.nanoTime() - start) / 1_000_000L;
+        assertTrue("le fil d'appel rend la main (" + heldMs + " ms)",
+                heldMs < 1_500L);
+        // le serveur se réveille : les deux didChange y finissent
+        server.working.countDown();
+        long deadline = System.currentTimeMillis() + 10_000L;
+        while (server.changes.get() < 2
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20L);
+        }
+        assertEquals("les deux didChange arrivent", 2, server.changes.get());
+        session.shutdown();
+    }
+
+    /**
+     * L'ORDRE DU PROTOCOLE TIENT AU FIL ÉCRIVAIN : la notification
+     * d'avant la requête y arrive DEVANT (le didChange doit devancer la
+     * complétion qui l'interroge — le serveur répondrait sur le texte
+     * d'avant sinon). La sieste du didChange y étire l'écart : une
+     * requête qui CONTOURNERAIT le fil y sauterait devant.
+     */
+    @Test(timeout = 30_000L)
+    public void theProtocolOrderHoldsOnTheWriterThread() throws Exception {
+        BusyServer server = new BusyServer();
+        server.napMs = 400L;
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        session.didOpen("file:///demo.java", "abc", "java");
+        // la notification part, le serveur y dort 400 ms — la requête
+        // part JUSTE APRÈS depuis le MÊME fil : elle ne peut pas le
+        // devancer
+        session.didChange("file:///demo.java", "abcd");
+        List<LspCompletionItem> candidates = session.completion(
+                "file:///demo.java", new LspPosition(0, 4)).get(5, TimeUnit.SECONDS);
+        assertTrue("la complétion répond", candidates.isEmpty());
+        assertEquals("le didChange arrive devant la complétion",
+                List.of("didOpen", "didChange1", "completion"),
+                server.arrivals);
+        session.shutdown();
+    }
+
+    /**
+     * L'ANNULATION SE PROPAGE AU FIL : la coupe du futur rendu retire la
+     * requête ({@code $/cancelRequest} part au serveur — lsp4j l'envoie
+     * à l'annulation du futur DE LA REQUÊTE, jamais d'un dérivé) — le
+     * cadre du serveur y COUPE le futur reçu (RemoteEndpoint cancel le
+     * futur de la requête en vol). L'anti-rebond du popup en vit (la
+     * frappe retire la requête d'avant).
+     */
+    @Test(timeout = 30_000L)
+    public void theCancellationReachesTheWire() throws Exception {
+        BusyServer server = new BusyServer();
+        server.completionWaits = true;
+        LspSession session = LspSession.beside(server, null);
+        session.initialize("pigma-test").get(5, TimeUnit.SECONDS);
+        LspSession.CompletionRequest request = session.completionCancellable(
+                "file:///demo.java", new LspPosition(0, 0));
+        // la requête vole : le serveur y tient son futur sans réponse
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (server.flying.get() == null
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20L);
+        }
+        assertNotNull("la complétion arrive au serveur", server.flying.get());
+        assertTrue("la coupe se dit", request.cancel());
+        long cutDeadline = System.currentTimeMillis() + 5_000L;
+        while ((server.flying.get() == null || !server.flying.get().isCancelled())
+                && System.currentTimeMillis() < cutDeadline) {
+            Thread.sleep(20L);
+        }
+        assertNotNull("le futur du serveur vit",
+                server.flying.get());
+        assertTrue("le $/cancelRequest atteint le serveur (son futur y est coupé)",
+                server.flying.get().isCancelled());
+        session.shutdown();
+    }
 }

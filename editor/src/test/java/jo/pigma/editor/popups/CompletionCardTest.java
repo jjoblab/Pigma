@@ -215,4 +215,53 @@ public class CompletionCardTest {
         assertFalse("la carte rangée n'en pose jamais",
                 card.onCommitChar('('));
     }
+
+    /**
+     * LA MAIN ARMÉE SURVIT À LA LISTE REMPLACÉE : le doigt armé au DOWN
+     * peut voir la liste se REMPLACER avant son relâchement (la réponse
+     * du serveur y remplace la carte, sa consommation aussi) — le
+     * relâchement ne crashe plus (le terrain : « Index 0 out of bounds
+     * for length 0 » au relâchement, la liste devenue VIDE sous le
+     * doigt) ; la main ne pose plus ce qui n'existe plus, elle RETROUVE
+     * le candidat qui survit (par son nom — le miroir du candidat
+     * courant retenu).
+     */
+    @Test
+    public void theArmedHandSurvivesTheReplacedList() {
+        PopupMetrics metrics = new PopupMetrics(78.0f, 16.0f, 16.0f, 16.0f,
+                1080.0f, 1920.0f, 60.0f, 20.0f, 1.0f, 120.0f, 500.0f);
+        // LA LISTE SE VIDE entre l'appui et le relâchement (le crash du
+        // terrain : la rangée armée 0, la liste de longueur 0)
+        card.set(List.of(new CompletionCard.Entry("premiere", "",
+                CompletionCard.KIND_WORD)), "pre");
+        card.draw(new android.graphics.Canvas(), metrics);
+        assertTrue("le tap sur la rangée se consomme",
+                card.onTouchArea(card.poseX() + 40.0f, card.rowCenterY(0)));
+        card.set(List.of(), "");
+        assertFalse("la main ne pose plus ce qui n'existe plus",
+                card.onRelease());
+        // LE CANDIDAT QUI SURVIT se retrouve et se pose (la réponse du
+        // serveur remplace la liste — le nom armé y vit encore)
+        card.set(List.of(new CompletionCard.Entry("premiere", "",
+                CompletionCard.KIND_WORD)), "pre");
+        card.draw(new android.graphics.Canvas(), metrics);
+        assertTrue("le tap sur la rangée se consomme",
+                card.onTouchArea(card.poseX() + 40.0f, card.rowCenterY(0)));
+        card.set(List.of(new CompletionCard.Entry("premiere", "",
+                        CompletionCard.KIND_WORD),
+                new CompletionCard.Entry("premiere-bis", "",
+                        CompletionCard.KIND_WORD)), "prem");
+        assertTrue("la main retrouve le candidat vivant",
+                card.onRelease());
+        // LE CANDIDAT DISPARU désarme la main (l'UP ne joue rien)
+        card.set(List.of(new CompletionCard.Entry("premiere", "",
+                CompletionCard.KIND_WORD)), "pre");
+        card.draw(new android.graphics.Canvas(), metrics);
+        assertTrue("le tap sur la rangée se consomme",
+                card.onTouchArea(card.poseX() + 40.0f, card.rowCenterY(0)));
+        card.set(List.of(new CompletionCard.Entry("autre", "",
+                CompletionCard.KIND_WORD)), "au");
+        assertFalse("la main ne pose pas le candidat disparu",
+                card.onRelease());
+    }
 }

@@ -621,15 +621,24 @@ public final class LspEditor {
             }
         };
         view.postDelayed(fallback, 800L);
-        session.resolveCompletionItem(item).whenComplete((resolved, failure) ->
-                view.post(() -> {
-                    if (done.compareAndSet(false, true)
-                            && revision == editRevision.get()) {
-                        view.removeCallbacks(fallback);
-                        applyCompletion(resolved != null ? resolved : item,
-                                entry);
-                    }
-                }));
+        // LE CHOIX SE JOUE À LA RÉPONSE, PAS AU FIL DE LA VUE : le CAS
+        // part au fil QUI RÉPOND — la pose seule se poste au fil de la
+        // vue. Le défaut du terrain : le CAS vivait DANS le post de la
+        // vue ; la file encombrée (le serveur qui analyse y bloque la
+        // trame) laissait passer le garde-fou de 800 ms DEVANT la pose
+        // résolue — le texte se posait SANS l'import, la réponse
+        // résolue (qui le portait) tombait sur un CAS consommé et se
+        // perdait : « l'import n'est toujours pas ajouté ». Le CAS au
+        // fil de la réponse gagne TOUJOURS quand la réponse vit (le
+        // garde-fou ne sert qu'au serveur muet).
+        session.resolveCompletionItem(item).whenComplete((resolved, failure) -> {
+            if (done.compareAndSet(false, true)
+                    && revision == editRevision.get()) {
+                view.removeCallbacks(fallback);
+                view.post(() -> applyCompletion(
+                        resolved != null ? resolved : item, entry));
+            }
+        });
         return true;
     }
 
@@ -1415,6 +1424,15 @@ public final class LspEditor {
             view.removeCallbacks(documentSync);
             view.removeCallbacks(highlightSync);
             view.removeCallbacks(importSync);
+            // LES DIAGNOSTICS S'OUBLIENT VRAIMENT (la javadoc le
+            // promettait, le code ne le faisait pas) : la liaison
+            // morte ne publie plus — le compte périmé du dernier avis
+            // ne doit plus se lire à la gouttière ni au panneau (le
+            // terrain du harnais : le refresh EN RETARD du dernier
+            // publish d'une liaison fermée y posait son compte d'avant
+            // — l'écran d'après le lisait pour du frais)
+            diagnostics = List.of();
+            view.analysisBridge().setServerDiagnostics(List.of());
             view.serverMenus().setInfoProvider(null);
             view.completionEngine().setSuggestionProvider(null);
             view.completionEngine().setCompletionAcceptHandler(null);
@@ -1453,6 +1471,10 @@ public final class LspEditor {
         view.removeCallbacks(documentSync);
         view.removeCallbacks(highlightSync);
         view.removeCallbacks(importSync);
+        // LES DIAGNOSTICS S'OUBLIENT VRAIMENT (la voie directe pareil —
+        // la javadoc le promettait, le code ne le faisait pas)
+        diagnostics = List.of();
+        view.analysisBridge().setServerDiagnostics(List.of());
         view.serverMenus().setInfoProvider(null);
         view.completionEngine().setSuggestionProvider(null);
         view.completionEngine().setCompletionAcceptHandler(null);
