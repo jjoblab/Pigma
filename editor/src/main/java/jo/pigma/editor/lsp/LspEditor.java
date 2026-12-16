@@ -403,7 +403,7 @@ public final class LspEditor {
         // « java.util.ArrayList ») vit sous le nom comme l'ORIGINE ;
         // une signature ou un type (« (E) -> Boolean », « int »)
         // demeure le TYPE à droite — la facture de la référence
-        String origin = candidate.packageHint();
+        String origin = originOf(candidate);
         String type = candidate.labelShape();
         if (origin.isEmpty() && isQualifiedName(candidate.detail())) {
             origin = candidate.detail();
@@ -416,6 +416,63 @@ public final class LspEditor {
                 candidate.documentation(), candidate.markdownDoc(),
                 insert, insertStart, insertEnd,
                 candidate.commitCharacters());
+    }
+
+    /**
+     * L'ORIGINE DU CANDIDAT — le FQN sous le nom : la description du
+     * labelDetails du protocole d'abord (le paquet d'un appelable, la
+     * classe déclarante d'un membre), le détail QUALIFIÉ du serveur
+     * en repli (les serveurs d'avant), vide sinon. La liaison
+     * HOMONYME (le choix d'un candidat parmi les porteurs du MÊME
+     * nom) s'y lit : l'ORIGINE seule départage les deux `Modifier`.
+     *
+     * @param candidate le candidat du serveur
+     * @return l'origine sous le nom, vide pour aucun
+     */
+    static String originOf(jo.pigma.lsp.LspCompletionItem candidate) {
+        if (!candidate.packageHint().isEmpty()) {
+            return candidate.packageHint();
+        }
+        return isQualifiedName(candidate.detail()) ? candidate.detail() : "";
+    }
+
+    /**
+     * LA LIAISON HOMONYME : le candidat du cache que la rangée CHOISIE
+     * désigne. Le LIBELLÉ seul ne suffit plus (le terrain du retour : «
+     * l'import n'est pas ajouté [à la sélection de Modifier] » — les
+     * DEUX `Modifier` vivent ensemble depuis le serveur, chacun avec
+     * son paquet) : le PREMIER porteur du nom faisait la
+     * liaison à sa place — le resolve rendait l'import de L'AUTRE
+     * paquet (ou rien au second geste : déjà importé de la première
+     * pose — la boucle du terrain), le candidat tapé ne se posait
+     * JAMAIS. L'ORIGINE de la rangée (le FQN sous le nom) départage :
+     * le porteur du nom DONT l'origine est celle de la rangée ; sans
+     * origine sur la rangée (un local, un mot-clé), le premier
+     * porteur du nom demeure.
+     *
+     * @param cache les candidats du serveur (l'ordre d'arrivée)
+     * @param label le libellé de la rangée choisie
+     * @param origin l'origine de la rangée choisie (vide pour aucune)
+     * @return le candidat lié ; `null` quand le porteur du nom manque
+     */
+    static jo.pigma.lsp.LspCompletionItem bindByNameAndOrigin(
+            List<jo.pigma.lsp.LspCompletionItem> cache, String label, String origin) {
+        jo.pigma.lsp.LspCompletionItem firstByName = null;
+        for (jo.pigma.lsp.LspCompletionItem candidate : cache) {
+            if (!candidate.label().equals(label)) {
+                continue;
+            }
+            if (firstByName == null) {
+                firstByName = candidate;
+            }
+            if (!origin.isEmpty() && origin.equals(originOf(candidate))) {
+                return candidate;
+            }
+        }
+        // Sans origine attendue (ou sans porteur de cette origine — un
+        // cache d'avant la rangée), le PREMIER porteur du nom demeure
+        // (la liaison d'avant, jamais null silencieux).
+        return firstByName;
     }
 
     /**
@@ -533,14 +590,13 @@ public final class LspEditor {
         if (!completionEnabled || session == null) {
             return false;
         }
-        jo.pigma.lsp.LspCompletionItem found = null;
+        jo.pigma.lsp.LspCompletionItem found;
         synchronized (completionCache) {
-            for (jo.pigma.lsp.LspCompletionItem candidate : completionCache) {
-                if (candidate.label().equals(entry.name())) {
-                    found = candidate;
-                    break;
-                }
-            }
+            // LA LIAISON HOMONYME : l'ORIGINE de la rangée (le FQN sous
+            // le nom — le paquet d'un appelable, la classe déclarante
+            // d'un membre) départage les porteurs du MÊME nom (le
+            // terrain : les DEUX `Modifier`, chacun avec son paquet).
+            found = bindByNameAndOrigin(completionCache, entry.name(), entry.origin());
         }
         if (found == null) {
             return false;
@@ -3552,27 +3608,33 @@ public final class LspEditor {
                 answer.answer(null, false);
                 return;
             }
+            // LA LIAISON HOMONYME (le miroir du choix) : l'ORIGINE de la
+            // rangée départage les porteurs du MÊME nom — la documentation
+            // de L'AUTRE paquet ne se lit pas sur la rangée tapée (le
+            // terrain : les DEUX `Modifier`, chacun avec son paquet).
+            final jo.pigma.lsp.LspCompletionItem found;
             synchronized (completionCache) {
-                for (int at = 0; at < completionCache.size(); at++) {
-                    if (completionCache.get(at).label().equals(entry.name())) {
-                        final int slot = at;
-                        session.resolveCompletionItem(completionCache.get(at))
-                                .whenComplete((resolved, failure) -> {
-                                    if (resolved != null && slot < completionCache.size()
-                                            && completionCache.get(slot).label()
-                                                    .equals(entry.name())) {
-                                        completionCache.set(slot, resolved);
-                                    }
-                                    answer.answer(resolved == null
-                                            ? null : resolved.documentation(),
-                                            resolved != null
-                                                    && resolved.markdownDoc());
-                                });
-                        return;
-                    }
-                }
+                found = bindByNameAndOrigin(completionCache, entry.name(), entry.origin());
             }
-            answer.answer(null, false);
+            final int slot;
+            synchronized (completionCache) {
+                slot = completionCache.indexOf(found);
+            }
+            if (found == null || slot < 0) {
+                answer.answer(null, false);
+                return;
+            }
+            session.resolveCompletionItem(found)
+                    .whenComplete((resolved, failure) -> {
+                        if (resolved != null && slot < completionCache.size()
+                                && completionCache.get(slot) == found) {
+                            completionCache.set(slot, resolved);
+                        }
+                        answer.answer(resolved == null
+                                ? null : resolved.documentation(),
+                                resolved != null
+                                        && resolved.markdownDoc());
+                    });
         });
         // l'aide aux paramètres du serveur prime : le cache par
         // curseur, la génération déclasse une réponse du texte
